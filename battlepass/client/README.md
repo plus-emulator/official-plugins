@@ -7,52 +7,106 @@ Version 2.0.0. It needs the [server part](../server/README.md) in the emulator: 
 ## What you need
 
 - Volt v1.2.0 or later, with Volt Renderer v1.1.0 or later.
-- The server part of the battle pass in the emulator.
+- The [server part](../server/README.md) of the battle pass in the emulator.
+- Access to the server: SSH on Linux, Remote Desktop on Windows.
 
-## Add it to your client
+Not sure where to type a command? See [Where you type things](../README.md#where-you-type-things).
 
-The paths are those of a hotel made with the PlusEMU installer on Linux. On Windows, use `C:\Hotel` in place of `/var/www/hotel`.
+## Install
 
-1. Copy the folder `dist/battlepass` into the `plugins` folder of the client:
+The steps use the folders that the PlusEMU installer makes. A hotel without the installer: the `plugins` folder is in the Volt folder of the hotel, next to `index.html`, and `ui-config.json` is in its `configuration` folder.
+
+### Linux
+
+Type these commands in a terminal on the server.
+
+1. Download the client part and unpack it into the `plugins` folder of the client:
 
    ```bash
-   sudo cp -r dist/battlepass /var/www/hotel/client/plugins/
+   cd /tmp
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/battlepass-v2.2.0/battlepass-client-2.0.0.zip
+   sudo unzip -o battlepass-client-2.0.0.zip -d /var/www/hotel/client/plugins/
    ```
+
+   When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
 
    You now have `/var/www/hotel/client/plugins/battlepass/plugin.json`. The folder name must stay `battlepass`, because it is the id of the plugin.
 
-   A hotel without the installer: the `plugins` folder is in the Volt folder of the hotel, next to `index.html`. Make the folder when it is not there.
+2. Turn the plugin on. Open the client settings in a text editor:
 
-2. Open `/var/www/hotel/client/configuration/ui-config.json` and add `"battlepass"` to `plugins.enabled`. This is a top-level key:
-
-   ```json
-   {
-       "plugins.enabled": ["battlepass"]
-   }
+   ```bash
+   sudo nano /var/www/hotel/client/configuration/ui-config.json
    ```
 
-   When the list already has other plugins, add `"battlepass"` to it, for example `["clock", "battlepass"]`. Keep all other keys of the file as they are.
+   Make the change in [Turn the plugin on](#turn-the-plugin-on) below. Save with `Ctrl+O`, then `Enter`, and close with `Ctrl+X`.
 
-3. Players load the hotel page again. The battle pass button is now in the toolbar.
+### Windows
 
-## Check that it works
+Type these commands in PowerShell as Administrator on the server.
 
-- In a room, staff type `:clientplugins` in the chat. The plugin status window opens. The line `Battle Pass` must have the state "running".
-- Click the battle pass button in the toolbar. The window shows the season, the tiers and both tracks.
-- When the window says that there is no season, check the server part: type `plugins list` in the server console of the emulator.
+1. Download the client part and unpack it into the `plugins` folder of the client:
+
+   ```powershell
+   cd $env:TEMP
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/battlepass-v2.2.0/battlepass-client-2.0.0.zip -OutFile battlepass-client.zip
+   Expand-Archive battlepass-client.zip -DestinationPath C:\Hotel\client\plugins -Force
+   ```
+
+   You now have `C:\Hotel\client\plugins\battlepass\plugin.json`. The folder name must stay `battlepass`, because it is the id of the plugin.
+
+2. Turn the plugin on. Open the client settings in Notepad:
+
+   ```powershell
+   notepad C:\Hotel\client\configuration\ui-config.json
+   ```
+
+   Make the change in [Turn the plugin on](#turn-the-plugin-on) below, then save with `Ctrl+S` and close Notepad.
+
+### Turn the plugin on
+
+`ui-config.json` is a long list of settings between `{` and `}`. Look for the line with `"plugins.enabled"`:
+
+- **The line is there**, for example `"plugins.enabled": [],` - put `"battlepass"` between the brackets. Keep the rest of the line as it was, also a comma at the end:
+
+  ```json
+  "plugins.enabled": ["battlepass"],
+  ```
+
+  When the list has other plugins already, add it with a comma: `["clock", "battlepass"]`.
+
+- **The line is not there** - add it as the first line after the `{` at the top of the file, with a comma at the end:
+
+  ```json
+  {
+      "plugins.enabled": ["battlepass"],
+      ...the other settings stay as they are...
+  ```
+
+Keep all other lines as they are. A missing comma or quote breaks the whole file, so check your change once more before you save. The installer keeps this setting when you update the hotel.
+
+### Check that it works
+
+1. Load the hotel page again (press `F5`). Players get the plugin the next time they load the page.
+2. The battle pass button is now in the toolbar. Click it: the window shows the season, the tiers and both tracks.
+3. As staff, type `:clientplugins` in the chat of any room. The plugin status window opens. The line `Battle Pass` must have the state "running".
+
+When the window says that there is no season, check the [server part](../server/README.md#check-in-the-hotel). When the button does not show, check `ui-config.json` for a typo.
 
 ## Update
 
-1. Delete the old folder `client/plugins/battlepass`.
-2. Copy the new `dist/battlepass` in its place.
+1. Delete the old folder:
+   - Linux: `sudo rm -r /var/www/hotel/client/plugins/battlepass`
+   - Windows: `Remove-Item C:\Hotel\client\plugins\battlepass -Recurse`
+2. Download and unpack the new `battlepass-client-<version>.zip` from the [releases](https://github.com/plus-emulator/official-plugins/releases), as in [Install](#install) step 1.
 3. Players get the new version when they load the hotel page again.
 
 Delete the old folder first: the file names of the code change with each build, and old files would stay behind.
 
 ## Remove
 
-1. Remove `"battlepass"` from `plugins.enabled` in `ui-config.json`.
-2. Delete the folder `client/plugins/battlepass`.
+1. Remove `"battlepass"` from `plugins.enabled` in `ui-config.json` (see [Turn the plugin on](#turn-the-plugin-on)).
+2. Delete the folder, as in Update step 1.
+3. Remove the server part too: see the [server README](../server/README.md#remove).
 
 ## Languages
 

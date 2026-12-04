@@ -16,15 +16,26 @@ The battle pass has two parts. You need both.
 
 The two parts have different version numbers, but they work together. What must match is the message version: both parts say `"messages": 2`.
 
-## Install in 5 steps
+## Where you type things
 
-The paths are those of a hotel made with the PlusEMU installer on Linux (`/var/www/hotel`). On Windows the hotel is in `C:\Hotel`.
+The guides use four places. This is what each one means:
 
-1. Copy `server/dist/battlepass.dll` into `/var/www/hotel/emulator/plugins/`.
-2. Type `plugins reload` in the server console of the emulator, or restart the emulator with `sudo systemctl restart plusemu`.
-3. Copy the folder `client/dist/battlepass` into `/var/www/hotel/client/plugins/`.
-4. Add `"battlepass"` to `plugins.enabled` in `/var/www/hotel/client/configuration/ui-config.json`.
-5. Players load the hotel page again. They find the battle pass in the toolbar.
+| What you see in the guide | Where you type it |
+|---|---|
+| A command that starts with `sudo` | **Linux server:** a terminal on the server. From your own PC, log in with SSH, for example `ssh root@203.0.113.7` (use your server's address). |
+| A PowerShell command | **Windows server:** PowerShell as Administrator. Open the Start menu, type `PowerShell`, right-click "Windows PowerShell" and choose "Run as administrator". |
+| A command that starts with `:`, such as `:update settings` | **In the hotel:** log in to your hotel as a staff member, enter any room and type it in the chat bar. Other players do not see it. |
+| SQL, such as `INSERT INTO ...` | **A database tool:** HeidiSQL on your PC, or `mariadb` on the server. The [installer README](https://github.com/plus-emulator/plusemu-installer#retrieve-passwords-and-connect-to-mariadb) shows how to connect. |
+
+A hotel made with the PlusEMU installer runs the emulator as a background service. It has no console window where you can type. To load a new plugin there, you restart the emulator service. The guides show the command.
+
+## Install
+
+1. Install the [server part](server/README.md#install) in the emulator.
+2. Install the [client part](client/README.md#install) in the client.
+3. Players load the hotel page again. They find the battle pass button in the toolbar.
+
+Each guide has the steps for a Linux server and for a Windows server. Both use the folders that the PlusEMU installer makes: `/var/www/hotel` on Linux and `C:\Hotel` on Windows.
 
 At the first start, the plugin adds an example season of 30 days with 10 tiers, so you can try it at once. The [server README](server/README.md) explains how to make your own seasons, set the prices and give the gold pass.
 

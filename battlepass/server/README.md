@@ -8,32 +8,99 @@ Version 2.2.0.
 
 - PlusEMU v1.1.0 or later, with the plugin system.
 - The client part of the battle pass in Volt.
+- Access to the server: SSH on Linux, Remote Desktop on Windows.
 
-## Add it to your emulator
+Not sure where to type a command? See [Where you type things](../README.md#where-you-type-things).
 
-The paths are those of a hotel made with the PlusEMU installer on Linux. On Windows, use `C:\Hotel` in place of `/var/www/hotel`.
+## Install
 
-1. Copy `dist/battlepass.dll` into the `plugins` folder of the emulator:
+The steps use the folders that the PlusEMU installer makes. A hotel without the installer: the `plugins` folder is next to `Plus Emulator.dll`. Make the folder when it is not there.
+
+### Linux
+
+Type these commands in a terminal on the server.
+
+1. Download the server part and unpack it:
 
    ```bash
-   sudo cp dist/battlepass.dll /var/www/hotel/emulator/plugins/
+   cd /tmp
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/battlepass-v2.2.0/battlepass-server-2.2.0.zip
+   unzip -o battlepass-server-2.2.0.zip
    ```
 
-   A hotel without the installer: the `plugins` folder is next to `Plus Emulator.dll`. Make the folder when it is not there.
+   When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
 
-2. Load the plugin. When the emulator runs, type this in its server console:
+2. Copy the plugin into the `plugins` folder of the emulator:
 
-   ```text
-   plugins reload
+   ```bash
+   sudo cp battlepass.dll /var/www/hotel/emulator/plugins/
    ```
 
-   Or restart the emulator: `sudo systemctl restart plusemu` on Linux, `Restart-Service PlusEMU` on Windows.
+3. Restart the emulator, so it loads the plugin. Players are disconnected for a few seconds:
 
-3. Check it. Type `plugins list` in the server console. The line `battlepass` must show version 2.2.0 and the state `Active`.
+   ```bash
+   sudo systemctl restart plusemu
+   ```
 
-4. Install the [client part](../client/README.md).
+4. Check that the plugin runs. Watch the log of the emulator:
 
-The plugin makes its own tables at the first start. They all start with `plg_battlepass_`.
+   ```bash
+   sudo journalctl -u plusemu -f
+   ```
+
+   Wait for the line `Plugins: 1 of 1 are running` (the numbers count all your plugins). Press `Ctrl+C` to stop watching.
+
+### Windows
+
+Type these commands in PowerShell as Administrator on the server.
+
+1. Download the server part and unpack it:
+
+   ```powershell
+   cd $env:TEMP
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/battlepass-v2.2.0/battlepass-server-2.2.0.zip -OutFile battlepass-server.zip
+   Expand-Archive battlepass-server.zip -DestinationPath battlepass-server -Force
+   ```
+
+2. Copy the plugin into the `plugins` folder of the emulator:
+
+   ```powershell
+   Copy-Item battlepass-server\battlepass.dll C:\Hotel\emulator\plugins\
+   ```
+
+   You can also do this in File Explorer: copy `battlepass.dll` into `C:\Hotel\emulator\plugins`.
+
+3. Restart the emulator, so it loads the plugin. Players are disconnected for a few seconds:
+
+   ```powershell
+   Restart-Service PlusEMU
+   ```
+
+4. Check that the plugin runs. Watch the log of the emulator:
+
+   ```powershell
+   Get-Content C:\Hotel\emulator\service\shawl_for_PlusEMU_rCURRENT.log -Tail 50 -Wait
+   ```
+
+   Wait for the line `Plugins: 1 of 1 are running` (the numbers count all your plugins). Press `Ctrl+C` to stop watching.
+
+### Check in the hotel
+
+Log in to the hotel with the owner account, enter a room, and type in the chat:
+
+```text
+:plugins list
+```
+
+A notice shows each plugin. The line `battlepass` must show version 2.2.0 and the state `Active`.
+
+### An emulator that you start by hand
+
+When you start the emulator yourself in a window (not as a service), that window is the server console. There you can load the plugin without a restart: copy the DLL, then type `plugins reload` in the window, and check with `plugins list`.
+
+### Next
+
+Install the [client part](../client/README.md#install). The plugin makes its own tables at the first start. They all start with `plg_battlepass_`.
 
 ## The first season
 
@@ -43,7 +110,7 @@ The example season gets its id from the clock: the seconds since 1 January 2020,
 
 ## Make your own season
 
-You write the season into the tables of the plugin:
+You write the season into the tables of the plugin. Run the SQL in a database tool such as HeidiSQL, connected to the database `plus` (see [Where you type things](../README.md#where-you-type-things)):
 
 | Table | Columns |
 |---|---|
@@ -59,7 +126,7 @@ INSERT INTO plg_battlepass_tiers (SeasonId, Level, XpNeeded) VALUES (2, 1, 100),
 INSERT INTO plg_battlepass_rewards (SeasonId, Level, Slot, Track, Kind, Amount, FurniDefinitionId, Badge) VALUES (2, 1, 1, 1, 2, 5, 0, '');
 ```
 
-The plugin reads the season again once a minute, and at a restart with `plugins restart battlepass`. When the season or its tiers or rewards changed, the players who are online get the new season.
+The plugin reads the season again once a minute, so you do not need to restart anything. To read it at once, type `:plugins restart battlepass` in the hotel chat as the owner. When the season or its tiers or rewards changed, the players who are online get the new season.
 
 The plugin checks each reward row. It leaves out a row that the hotel would refuse, and writes one warning to the log: an amount below 1, a furni that the hotel does not have, more than 100 furni, or an empty badge code. The client does not show such a row. The plugin reads at most 200 tiers and 800 rewards of a season, and the log gets a warning when a season may have more. "Level up" buys the next tier in the list, so a gap in the tier numbers does no harm.
 
@@ -81,7 +148,7 @@ The plugin keeps the progress of each player who is online in memory, so points 
 
 ## Settings
 
-The settings are in the table `server_settings` with the key `plugin.battlepass.<name>`, for example `plugin.battlepass.gold_pass_price`. After a change, type `:update settings` in the hotel. A new price reaches the players who are online at once.
+The settings are in the table `server_settings` with the key `plugin.battlepass.<name>`, for example `plugin.battlepass.gold_pass_price`. After a change, type `:update settings` in the hotel chat (as staff, in any room). A new price reaches the players who are online at once.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -92,7 +159,7 @@ The settings are in the table `server_settings` with the key `plugin.battlepass.
 
 ## Texts
 
-The texts of the server part are in the table `server_locale` with the key `plugin.battlepass.<name>`. After a change, type `:update locale` in the hotel.
+The texts of the server part are in the table `server_locale` with the key `plugin.battlepass.<name>`. After a change, type `:update locale` in the hotel chat.
 
 A text names its placeholders: `{level}` in `tier_reached`, `{season}` in `season_ended`, `{player}` and `{xp}` in `xp_given`, and `{player}` in `not_online`, `gold_pass_given`, `gold_pass_already` and `unknown_player`. Up to version 2.1.0 these texts used `{0}` and `{1}`. A hotel that ran an older version keeps its stored texts, so change `{0}` and `{1}` in those rows to the new names, then type `:update locale`.
 
@@ -117,7 +184,7 @@ A player has the gold pass for one season. It ends with the season. A player who
 | `:givepassxp <name> <amount>` | Gives points to a player who is online. The amount is 1 or more, and a season must run. |
 | `:givegoldpass <name>` | Gives the gold pass of the running season. The player may be offline. |
 
-Both commands need the permission key `battlepass.staff`. The emulator adds the key at the start. Give it to a rank with a row in `role_permissions`, then type `:update permissions` in the hotel:
+Both commands need the permission key `battlepass.staff`. The emulator adds the key at the start. Give it to a rank with a row in `role_permissions`, then type `:update permissions` in the hotel chat:
 
 ```sql
 INSERT INTO role_permissions (role_id, permission_key) VALUES (7, 'battlepass.staff');
@@ -127,17 +194,22 @@ Here `7` is the id of the rank in the table `roles`. A rank with the key `*` has
 
 ## Update
 
-1. Copy the new `dist/battlepass.dll` over the old one in the `plugins` folder. This works while the emulator runs.
-2. Type `plugins reload battlepass` in the server console.
-3. Check with `plugins list` that the new version is `Active`.
+1. Download the new `battlepass-server-<version>.zip` from the [releases](https://github.com/plus-emulator/official-plugins/releases) and unpack it, as in [Install](#install) step 1.
+2. Copy the new `battlepass.dll` over the old one:
+   - Linux: `sudo cp battlepass.dll /var/www/hotel/emulator/plugins/`
+   - Windows: `Copy-Item battlepass-server\battlepass.dll C:\Hotel\emulator\plugins\ -Force`
+3. Restart the emulator: `sudo systemctl restart plusemu` on Linux, `Restart-Service PlusEMU` on Windows. An emulator that you start by hand: type `plugins reload battlepass` in its window.
+4. Check with `:plugins list` in the hotel chat that the new version is `Active`.
 
 The tables, seasons and progress stay.
 
 ## Remove
 
-1. Delete `battlepass.dll` from the `plugins` folder.
-2. Type `plugins reload` in the server console, or restart the emulator.
-3. Remove `"battlepass"` from `plugins.enabled` in the `ui-config.json` of the client.
+1. Delete the plugin:
+   - Linux: `sudo rm /var/www/hotel/emulator/plugins/battlepass.dll`
+   - Windows: `Remove-Item C:\Hotel\emulator\plugins\battlepass.dll`
+2. Restart the emulator, as in Update step 3.
+3. Remove the client part too: see the [client README](../client/README.md#remove).
 
 The tables `plg_battlepass_*` stay in the database, so the progress comes back when you install the plugin again.
 
