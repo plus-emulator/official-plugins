@@ -1,0 +1,50 @@
+# Official plugins
+
+Plugins for hotels that run the [PlusEMU](https://github.com/plus-emulator/PlusEMU) emulator and the [Volt](https://github.com/plus-emulator/Volt) client. Each plugin comes ready to use and with its source code.
+
+## Plugins
+
+| Plugin | What it does | Server part | Client part |
+|---|---|---|---|
+| [Battle pass](battlepass/README.md) | A season with a free and a gold reward track. Players earn points by playing and claim rewards per tier. | 2.2.0 | 2.0.0 |
+
+## What you need
+
+- PlusEMU v1.1.0 or later, with the plugin system.
+- Volt v1.2.0 or later, with Volt Renderer v1.1.0 or later.
+
+A hotel set up with the [PlusEMU installer](https://github.com/plus-emulator/plusemu-installer) 2.7.0 or later has the plugin folders already.
+
+## How a plugin is built up
+
+Every plugin has the same folders:
+
+```text
+<plugin>/
+  README.md        what the plugin does and how to install it
+  server/          the part that runs in the emulator
+    README.md      install, settings and commands
+    dist/          ready to use: copy this into the emulator
+    source/        the source code
+  client/          the part that runs in Volt
+    README.md      install in the client
+    dist/          ready to use: copy this into the client
+    source/        the source code
+```
+
+A plugin with only a server part or only a client part has only that folder.
+
+To install a plugin, you need only the `dist` folders. You can also download them as zip files from the [releases](../../releases).
+
+## Build from source
+
+You only need this when you change a plugin.
+
+- Server part: the .NET SDK 11.0.100 or a later patch. The repository has the plugin SDK package in `packages/`, so you do not need a copy of PlusEMU.
+- Client part: Node.js 22 or later. The plugin SDK comes from npm as `@atom-retros/volt-plugin-sdk`.
+
+The README of each part has the exact commands.
+
+## Licence
+
+GPL-3.0, the same licence as PlusEMU and Volt. See [LICENSE](LICENSE).
