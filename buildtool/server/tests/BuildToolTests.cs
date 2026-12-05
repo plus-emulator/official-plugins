@@ -234,6 +234,21 @@ public sealed class BuildToolTests
     }
 
     [Fact]
+    public async Task ACopyThatPlacesNothingKeepsTheSelection()
+    {
+        var (hotel, frank, room) = await StartAsync();
+        await using var _ = hotel;
+        var chair = Add(room, Chair, 9, 1, frank.Id);
+        frank.Furni[Chair.Id] = 1;
+
+        await SelectAsync(hotel, frank, chair);
+
+        Assert.Equal(new BuildResult(true, Done: 0, Failed: 1), await AskAsync(hotel, frank, new CopyRequest(Direction.East)));
+        Assert.Equal(1, Selection(frank).Count);
+        Assert.Equal(new BuildResult(true, Done: 1), await NextAsync(hotel, frank, new CopyRequest(Direction.West)));
+    }
+
+    [Fact]
     public async Task UndoOfACopyPutsTheCopiesBackIntoTheInventory()
     {
         var (hotel, frank, room) = await StartAsync();
