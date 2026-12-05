@@ -100,11 +100,33 @@ When you start the emulator yourself in a window (not as a service), that window
 
 ### Next
 
-Install the [client part](../client/README.md#install). The server part has no tables: the selection and the history live in memory.
+Give the permission key to the ranks that may build, as in [Who may use the tool](#who-may-use-the-tool). Then install the [client part](../client/README.md#install). The server part has no tables: the selection and the history live in memory.
+
+## Who may use the tool
+
+A player may use the build tool only when their rank has the permission key `buildtool.use`. Without the key, the window says that the tool is not for them, and every action does nothing. Right after the install only a rank with the key `*` has it.
+
+The emulator adds the key at the start. Give it to a rank with a row in `role_permissions`, then type `:update permissions` in the hotel chat:
+
+```sql
+INSERT INTO role_permissions (role_id, permission_key) VALUES (7, 'buildtool.use');
+```
+
+Here `7` is the id of the rank in the table `roles`. To give the tool to every rank:
+
+```sql
+INSERT INTO role_permissions (role_id, permission_key) SELECT id, 'buildtool.use' FROM roles;
+```
+
+To take it away from a rank, delete its row and type `:update permissions` again:
+
+```sql
+DELETE FROM role_permissions WHERE role_id = 7 AND permission_key = 'buildtool.use';
+```
 
 ## Rights
 
-Every player can open the build tool, but the hotel decides every change with the same rules as when the player moves a furni by hand:
+The key only says who may use the tool. The hotel decides every change with the same rules as when the player moves a furni by hand:
 
 - **The owner of the room** changes every furni in it.
 - **A player with rights in the room** changes every furni in it. The owner gives rights in the room settings.
