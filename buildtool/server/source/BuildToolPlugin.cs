@@ -8,6 +8,8 @@ public sealed class BuildToolPlugin : PluginBase
     public override void Configure(IPluginBuilder builder)
     {
         builder.Services.AddSingleton<Builders>();
+        builder.Services.AddSingleton<RoomWork>();
+        builder.Services.AddSingleton<FloorKinds>();
     }
 }
 
