@@ -34,9 +34,24 @@ public sealed class BuildToolTests
     public async Task APlayerWhoIsInNoRoomCannotBuild()
     {
         await using var hotel = await FakeHotel.StartAsync<BuildToolPlugin>();
-        var frank = await hotel.LoginAsync("Frank");
+        var frank = hotel.AddPlayer("Frank", 1).Grant("buildtool.use");
+        await hotel.LoginAsync(frank);
 
         Assert.Equal(BuildResult.Refused("no_room"), await AskAsync(hotel, frank, new SelectRequest(new(5))));
+    }
+
+    [Fact]
+    public async Task APlayerWithoutTheKeyCannotUseTheTool()
+    {
+        var (hotel, frank, room) = await StartAsync();
+        await using var _ = hotel;
+        var chair = Add(room, Chair, 2, 2, frank.Id);
+        var guest = hotel.AddPlayer("Guest", 2);
+        await hotel.LoginAsync(guest);
+        await hotel.EnterRoomAsync(guest, Lobby);
+
+        Assert.Equal(BuildResult.Refused("no_permission"), await AskAsync(hotel, guest, new SelectRequest(chair.Id)));
+        Assert.Equal(BuildResult.Refused("no_permission"), await AskAsync(hotel, guest, new UndoRequest()));
     }
 
     [Fact]
@@ -412,7 +427,7 @@ public sealed class BuildToolTests
         hotel.Rooms.AddDefinition(Chair);
         hotel.Rooms.AddDefinition(Table);
         hotel.Rooms.AddDefinition(Poster);
-        var frank = hotel.AddPlayer("Frank", 1);
+        var frank = hotel.AddPlayer("Frank", 1).Grant("buildtool.use");
         await hotel.LoginAsync(frank);
         await hotel.EnterRoomAsync(frank, info);
         await hotel.ClientReadyAsync(frank);
