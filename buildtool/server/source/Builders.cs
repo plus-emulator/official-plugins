@@ -258,14 +258,12 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
             }
         }
 
-        if (step is Presence presence) {
-            if (presence.InRoom) {
-                session.Selected.Clear();
-                session.Selected.UnionWith(presence.Furni.Select(piece => piece.Id).Take(Limit));
-            }
-            else {
-                session.Selected.ExceptWith(presence.Furni.Select(piece => piece.Id));
-            }
+        if (step is Presence { InRoom: true } placed && done > 0) {
+            session.Selected.Clear();
+            session.Selected.UnionWith(placed.Furni.Select(piece => piece.Id).Take(Limit));
+        }
+        else if (step is Presence { InRoom: false } picked) {
+            session.Selected.ExceptWith(picked.Furni.Select(piece => piece.Id));
         }
 
         session.ReadyAt = clock.GetUtcNow() + WaitPerFurni * (done + failed);
