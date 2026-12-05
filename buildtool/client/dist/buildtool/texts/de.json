@@ -33,6 +33,7 @@
     "buildtool.done.undo": "Für %done% Möbel rückgängig gemacht.",
     "buildtool.done.redo": "Für %done% Möbel wiederholt.",
     "buildtool.done.failed": "%failed% Möbel gingen nicht: keine Rechte, kein Platz oder nicht in deinem Inventar.",
+    "buildtool.error.no_permission": "Du darfst das Bauwerkzeug nicht benutzen. Frag das Hotelteam.",
     "buildtool.error.no_room": "Geh in einen Raum, um zu bauen.",
     "buildtool.error.no_selection": "Wähle zuerst Möbel: klick sie im Raum an.",
     "buildtool.error.limit": "Die Auswahl ist voll.",

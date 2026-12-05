@@ -33,6 +33,7 @@
     "buildtool.done.undo": "Undone for %done% furni.",
     "buildtool.done.redo": "Done again for %done% furni.",
     "buildtool.done.failed": "%failed% furni did not work: no rights, no space or not in your inventory.",
+    "buildtool.error.no_permission": "You may not use the build tool. Ask the hotel staff.",
     "buildtool.error.no_room": "Go into a room to build.",
     "buildtool.error.no_selection": "Select furni first: click them in the room.",
     "buildtool.error.limit": "The selection is full.",

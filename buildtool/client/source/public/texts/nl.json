@@ -33,6 +33,7 @@
     "buildtool.done.undo": "Ongedaan gemaakt voor %done% meubels.",
     "buildtool.done.redo": "Opnieuw gedaan voor %done% meubels.",
     "buildtool.done.failed": "%failed% meubels lukten niet: geen rechten, geen plek of niet in je inventaris.",
+    "buildtool.error.no_permission": "Je mag de bouwtool niet gebruiken. Vraag het aan het hotelteam.",
     "buildtool.error.no_room": "Ga naar een kamer om te bouwen.",
     "buildtool.error.no_selection": "Kies eerst meubels: klik erop in de kamer.",
     "buildtool.error.limit": "De keuze is vol.",
