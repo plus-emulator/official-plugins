@@ -41,9 +41,22 @@ public sealed class BuildToolTests
     }
 
     [Fact]
-    public async Task APlayerWithoutTheKeyCannotUseTheTool()
+    public async Task EveryPlayerMayUseTheToolRightAfterTheInstall()
     {
         var (hotel, frank, room) = await StartAsync();
+        await using var _ = hotel;
+        var chair = Add(room, Chair, 2, 2, frank.Id);
+        var guest = hotel.AddPlayer("Guest", 2);
+        await hotel.LoginAsync(guest);
+        await hotel.EnterRoomAsync(guest, Lobby);
+
+        Assert.True((await AskAsync(hotel, guest, new SelectRequest(chair.Id))).Ok);
+    }
+
+    [Fact]
+    public async Task WithAllPlayersOffAPlayerWithoutTheKeyCannotUseTheTool()
+    {
+        var (hotel, frank, room) = await StartAsync(allPlayers: false);
         await using var _ = hotel;
         var chair = Add(room, Chair, 2, 2, frank.Id);
         var guest = hotel.AddPlayer("Guest", 2);
@@ -414,13 +427,17 @@ public sealed class BuildToolTests
         Assert.Equal(1, Selection(frank).Count);
     }
 
-    private async Task<(FakeHotel Hotel, FakePlayer Frank, FakeRoom Room)> StartAsync(RoomInfo? roomInfo = null, int? maxFurni = null)
+    private async Task<(FakeHotel Hotel, FakePlayer Frank, FakeRoom Room)> StartAsync(RoomInfo? roomInfo = null, int? maxFurni = null, bool? allPlayers = null)
     {
         var info = roomInfo ?? Lobby;
         var hotel = await FakeHotel.StartAsync<BuildToolPlugin>(options =>
         {
             if (maxFurni is { } max) {
                 options.Settings["max_furni"] = max.ToString();
+            }
+
+            if (allPlayers is { } all) {
+                options.Settings["all_players"] = all ? "true" : "false";
             }
         });
         var room = hotel.Rooms.AddRoom(info);
