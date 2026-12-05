@@ -7,7 +7,7 @@ A build tool for the rooms of your hotel. A builder picks furni in a room, then 
 - **Height, state and direction:** set an exact height, raise or lower in steps, set a state such as on or off, or turn the furni.
 - **Pick up**, and **undo** and **redo** of the last 20 steps.
 
-The owner of the hotel chooses which ranks may use the tool, with the permission key `buildtool.use`. The hotel decides every change with its own rules. A builder changes only furni in a room where the hotel gives them rights: their own room, a room where the owner gave them rights, or any room for staff with the right permission. Undo and redo use the rights of that moment. The tool never makes furni: a copy and an undo of a pick up take furni from the builder's inventory.
+Every player may use the tool. The owner of the hotel can limit it to some ranks with the setting `all_players` and the permission key `buildtool.use`. The hotel decides every change with its own rules. A builder changes only furni in a room where the hotel gives them rights: their own room, a room where the owner gave them rights, or any room for staff with the right permission. Undo and redo use the rights of that moment. The tool never makes furni: a copy and an undo of a pick up take furni from the builder's inventory.
 
 The build tool has two parts. You need both.
 

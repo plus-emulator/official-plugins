@@ -100,11 +100,21 @@ When you start the emulator yourself in a window (not as a service), that window
 
 ### Next
 
-Give the permission key to the ranks that may build, as in [Who may use the tool](#who-may-use-the-tool). Then install the [client part](../client/README.md#install). The server part has no tables: the selection and the history live in memory.
+Every player may use the tool right after the install. To choose the ranks yourself, see [Who may use the tool](#who-may-use-the-tool). Then install the [client part](../client/README.md#install). The server part has no tables: the selection and the history live in memory.
 
 ## Who may use the tool
 
-A player may use the build tool only when their rank has the permission key `buildtool.use`. Without the key, the window says that the tool is not for them, and every action does nothing. Right after the install only a rank with the key `*` has it.
+Right after the install, every player may use the build tool. To let only some ranks use it:
+
+1. Turn the setting `all_players` off (see [Settings](#settings)):
+
+   ```sql
+   UPDATE server_settings SET value = 'false' WHERE `key` = 'plugin.buildtool.all_players';
+   ```
+
+2. Give the permission key `buildtool.use` to the ranks that may build, as below.
+
+Then only a player whose rank has the key may use the tool. Without the key, the window says that the tool is not for them, and every action does nothing.
 
 The emulator adds the key at the start. Give it to a rank with a row in `role_permissions`, then type `:update permissions` in the hotel chat:
 
@@ -155,6 +165,7 @@ The settings are in the table `server_settings` with the key `plugin.buildtool.<
 | Setting | Default | What it does |
 |---|---|---|
 | `max_furni` | 200 | The most furni in a selection, from 1 to 1000. A builder sees the number in the window. |
+| `all_players` | true | `true`: every player may use the tool. `false`: only ranks with the key `buildtool.use`. |
 
 For example, to allow 400 furni:
 
@@ -185,7 +196,7 @@ A restart ends the selection and the history of the builders who are online.
 2. Restart the emulator, as in Update step 3.
 3. Remove the client part too: see the [client README](../client/README.md#remove).
 
-The plugin leaves nothing behind in the database except its setting row `plugin.buildtool.max_furni`.
+The plugin leaves nothing behind in the database except its setting rows `plugin.buildtool.max_furni` and `plugin.buildtool.all_players`, and the rows of `buildtool.use` in `role_permissions`.
 
 ## Messages between the parts
 
