@@ -1,0 +1,19 @@
+using Microsoft.Extensions.DependencyInjection;
+using Plus.Plugin;
+
+namespace BuildTool;
+
+public sealed class BuildToolPlugin : PluginBase
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        builder.Services.AddSingleton<Builders>();
+    }
+}
+
+[Settings]
+public sealed class BuildToolSettings
+{
+    /// <summary>The most furni in a selection, and so in one action. From 1 to 1000.</summary>
+    public int MaxFurni { get; set; } = 200;
+}

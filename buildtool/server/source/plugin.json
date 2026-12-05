@@ -1,0 +1,8 @@
+{
+  "id": "buildtool",
+  "name": "Build Tool",
+  "version": "1.0.0",
+  "authors": ["Plus"],
+  "sdk": "1.1",
+  "messages": 1
+}
