@@ -7,11 +7,14 @@ Plugins for hotels that run the [PlusEMU](https://github.com/plus-emulator/PlusE
 | Plugin | What it does | Server part | Client part |
 |---|---|---|---|
 | [Battle pass](battlepass/README.md) | A season with a free and a gold reward track. Players earn points by playing and claim rewards per tier. | 2.2.0 | 2.0.0 |
+| [Build tool](buildtool/README.md) | Builders select furni in a room, then move, copy, raise, turn or pick them up at once, with undo and redo. | 1.0.0 | 1.0.0 |
 
 ## What you need
 
 - PlusEMU v1.1.0 or later, with the plugin system.
 - Volt v1.2.0 or later, with Volt Renderer v1.1.0 or later.
+
+Some plugins need a newer version. The README of the plugin says which.
 
 A hotel set up with the [PlusEMU installer](https://github.com/plus-emulator/plusemu-installer) 2.7.0 or later has the plugin folders already.
 
@@ -26,6 +29,7 @@ Every plugin has the same folders:
     README.md      install, settings and commands
     dist/          ready to use: copy this into the emulator
     source/        the source code
+    tests/         the tests of the server part, when it has them
   client/          the part that runs in Volt
     README.md      install in the client
     dist/          ready to use: copy this into the client
