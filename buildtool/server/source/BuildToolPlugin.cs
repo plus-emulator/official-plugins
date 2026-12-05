@@ -5,6 +5,9 @@ namespace BuildTool;
 
 public sealed class BuildToolPlugin : PluginBase
 {
+    [PermissionKey]
+    public const string Use = "buildtool.use";
+
     public override void Configure(IPluginBuilder builder)
     {
         builder.Services.AddSingleton<Builders>();

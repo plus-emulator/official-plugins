@@ -78,34 +78,38 @@ public sealed class Requests(Builders builders, IPluginLog log) :
     IRequestHandler<RaiseRequest, BuildResult>, IRequestHandler<StateRequest, BuildResult>, IRequestHandler<RotateRequest, BuildResult>,
     IRequestHandler<PickUpRequest, BuildResult>, IRequestHandler<UndoRequest, BuildResult>, IRequestHandler<RedoRequest, BuildResult>
 {
-    public ValueTask<BuildResult> HandleAsync(SelectRequest request, MessageContext context) => TryAsync(builders.SelectAsync(context.Player, request.Furni));
+    public ValueTask<BuildResult> HandleAsync(SelectRequest request, MessageContext context) => TryAsync(context.Player, () => builders.SelectAsync(context.Player, request.Furni));
 
-    public ValueTask<BuildResult> HandleAsync(GrowRequest request, MessageContext context) => TryAsync(builders.GrowAsync(context.Player, request.How));
+    public ValueTask<BuildResult> HandleAsync(GrowRequest request, MessageContext context) => TryAsync(context.Player, () => builders.GrowAsync(context.Player, request.How));
 
-    public ValueTask<BuildResult> HandleAsync(ClearRequest request, MessageContext context) => TryAsync(builders.ClearAsync(context.Player));
+    public ValueTask<BuildResult> HandleAsync(ClearRequest request, MessageContext context) => TryAsync(context.Player, () => builders.ClearAsync(context.Player));
 
-    public ValueTask<BuildResult> HandleAsync(MoveRequest request, MessageContext context) => TryAsync(builders.MoveAsync(context.Player, request.Direction));
+    public ValueTask<BuildResult> HandleAsync(MoveRequest request, MessageContext context) => TryAsync(context.Player, () => builders.MoveAsync(context.Player, request.Direction));
 
-    public ValueTask<BuildResult> HandleAsync(CopyRequest request, MessageContext context) => TryAsync(builders.CopyAsync(context.Player, request.Direction));
+    public ValueTask<BuildResult> HandleAsync(CopyRequest request, MessageContext context) => TryAsync(context.Player, () => builders.CopyAsync(context.Player, request.Direction));
 
-    public ValueTask<BuildResult> HandleAsync(HeightRequest request, MessageContext context) => TryAsync(builders.SetHeightAsync(context.Player, request.Height));
+    public ValueTask<BuildResult> HandleAsync(HeightRequest request, MessageContext context) => TryAsync(context.Player, () => builders.SetHeightAsync(context.Player, request.Height));
 
-    public ValueTask<BuildResult> HandleAsync(RaiseRequest request, MessageContext context) => TryAsync(builders.RaiseAsync(context.Player, request.By));
+    public ValueTask<BuildResult> HandleAsync(RaiseRequest request, MessageContext context) => TryAsync(context.Player, () => builders.RaiseAsync(context.Player, request.By));
 
-    public ValueTask<BuildResult> HandleAsync(StateRequest request, MessageContext context) => TryAsync(builders.SetStateAsync(context.Player, request.State));
+    public ValueTask<BuildResult> HandleAsync(StateRequest request, MessageContext context) => TryAsync(context.Player, () => builders.SetStateAsync(context.Player, request.State));
 
-    public ValueTask<BuildResult> HandleAsync(RotateRequest request, MessageContext context) => TryAsync(builders.RotateAsync(context.Player, request.Rotation));
+    public ValueTask<BuildResult> HandleAsync(RotateRequest request, MessageContext context) => TryAsync(context.Player, () => builders.RotateAsync(context.Player, request.Rotation));
 
-    public ValueTask<BuildResult> HandleAsync(PickUpRequest request, MessageContext context) => TryAsync(builders.PickUpAsync(context.Player));
+    public ValueTask<BuildResult> HandleAsync(PickUpRequest request, MessageContext context) => TryAsync(context.Player, () => builders.PickUpAsync(context.Player));
 
-    public ValueTask<BuildResult> HandleAsync(UndoRequest request, MessageContext context) => TryAsync(builders.UndoAsync(context.Player));
+    public ValueTask<BuildResult> HandleAsync(UndoRequest request, MessageContext context) => TryAsync(context.Player, () => builders.UndoAsync(context.Player));
 
-    public ValueTask<BuildResult> HandleAsync(RedoRequest request, MessageContext context) => TryAsync(builders.RedoAsync(context.Player));
+    public ValueTask<BuildResult> HandleAsync(RedoRequest request, MessageContext context) => TryAsync(context.Player, () => builders.RedoAsync(context.Player));
 
-    private async ValueTask<BuildResult> TryAsync(ValueTask<BuildResult> action)
+    private async ValueTask<BuildResult> TryAsync(IPlayer player, Func<ValueTask<BuildResult>> action)
     {
+        if (!player.Has(BuildToolPlugin.Use)) {
+            return BuildResult.Refused("no_permission");
+        }
+
         try {
-            return await action;
+            return await action();
         }
         catch (PluginCallException e) {
             log.Debug($"A build action failed: {e.Message}");
