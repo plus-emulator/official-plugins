@@ -72,7 +72,7 @@ public enum Direction
 }
 
 /// <summary>A call that the hotel refuses as a whole, for example because the player left the room, answers <c>failed</c>.</summary>
-public sealed class Requests(Builders builders, IPluginLog log) :
+public sealed class Requests(Builders builders, IPluginLog log, ISettings<BuildToolSettings> settings) :
     IRequestHandler<SelectRequest, BuildResult>, IRequestHandler<GrowRequest, BuildResult>, IRequestHandler<ClearRequest, BuildResult>,
     IRequestHandler<MoveRequest, BuildResult>, IRequestHandler<CopyRequest, BuildResult>, IRequestHandler<HeightRequest, BuildResult>,
     IRequestHandler<RaiseRequest, BuildResult>, IRequestHandler<StateRequest, BuildResult>, IRequestHandler<RotateRequest, BuildResult>,
@@ -104,7 +104,7 @@ public sealed class Requests(Builders builders, IPluginLog log) :
 
     private async ValueTask<BuildResult> TryAsync(IPlayer player, Func<ValueTask<BuildResult>> action)
     {
-        if (!player.Has(BuildToolPlugin.Use)) {
+        if (!settings.Value.AllPlayers && !player.Has(BuildToolPlugin.Use)) {
             return BuildResult.Refused("no_permission");
         }
 
