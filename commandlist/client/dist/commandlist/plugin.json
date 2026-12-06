@@ -1,0 +1,19 @@
+{
+    "id": "commandlist",
+    "name": "Command List",
+    "version": "1.0.0",
+    "authors": [
+        "Plus"
+    ],
+    "api": "1.4",
+    "texts": {
+        "en": "texts/en.json",
+        "de": "texts/de.json",
+        "nl": "texts/nl.json"
+    },
+    "messages": 1,
+    "entry": "index-5Geuh3tz.js",
+    "styles": [
+        "style-Db75yiET.css"
+    ]
+}
