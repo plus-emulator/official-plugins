@@ -25,6 +25,7 @@ public sealed class BuildToolTests
 
         Assert.True((await AskAsync(hotel, frank, new SelectRequest(chair.Id))).Ok);
         Assert.Equal(1, Selection(frank).Count);
+        Assert.Equal([chair.Id], Selection(frank).Furni);
 
         await AskAsync(hotel, frank, new SelectRequest(chair.Id));
         Assert.Equal(0, Selection(frank).Count);
@@ -82,7 +83,8 @@ public sealed class BuildToolTests
         await AskAsync(hotel, frank, new ClearRequest());
         await AskAsync(hotel, frank, new SelectRequest(furni[0].Id));
         await AskAsync(hotel, frank, new GrowRequest(Grow.SameKind));
-        Assert.Equal(new SelectionMessage(2, 2, false, false), Selection(frank));
+        Assert.Equal((2, 2, false, false), (Selection(frank).Count, Selection(frank).Limit, Selection(frank).CanUndo, Selection(frank).CanRedo));
+        Assert.Equal([furni[0].Id, furni[1].Id], Selection(frank).Furni.OrderBy(id => id.Value));
     }
 
     [Fact]
@@ -118,6 +120,42 @@ public sealed class BuildToolTests
         Assert.Equal(poster.Tile, Find(room, poster.Id).Tile);
         Assert.Equal(outside.Tile, Find(room, outside.Id).Tile);
         Assert.Equal(halfOut.Tile, Find(room, halfOut.Id).Tile);
+    }
+
+    [Fact]
+    public async Task ADraggedAreaAddsTheFloorFurniInsideIt()
+    {
+        var (hotel, frank, room) = await StartAsync(maxFurni: 3);
+        await using var _ = hotel;
+        var picked = Add(room, Chair, 6, 6, frank.Id);
+        var inside = Add(room, Table, 2, 2, frank.Id);
+        var corner = Add(room, Chair, 4, 3, frank.Id);
+        var poster = Add(room, Poster, 3, 2, frank.Id);
+        var halfOut = Add(room, Table, 4, 2, frank.Id);
+        var outside = Add(room, Chair, 1, 1, frank.Id);
+        var tooMany = Add(room, Chair, 3, 3, frank.Id);
+
+        await SelectAsync(hotel, frank, picked);
+        var result = await AskAsync(hotel, frank, new SelectAreaRequest(2, 2, 3, 2));
+
+        Assert.Equal(new BuildResult(true, Done: 2), result);
+        Assert.Equal(3, Selection(frank).Furni.Count);
+        Assert.Contains(picked.Id, Selection(frank).Furni);
+        Assert.DoesNotContain(poster.Id, Selection(frank).Furni);
+        Assert.DoesNotContain(halfOut.Id, Selection(frank).Furni);
+        Assert.DoesNotContain(outside.Id, Selection(frank).Furni);
+        Assert.Equal(2, new[] { inside.Id, corner.Id, tooMany.Id }.Count(Selection(frank).Furni.Contains));
+    }
+
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(3, -1)]
+    public async Task AnEmptyAreaIsRefused(int width, int length)
+    {
+        var (hotel, frank, _) = await StartAsync();
+        await using var __ = hotel;
+
+        Assert.Equal(BuildResult.Refused("bad_value"), await AskAsync(hotel, frank, new SelectAreaRequest(1, 1, width, length)));
     }
 
     [Fact]
@@ -262,18 +300,36 @@ public sealed class BuildToolTests
     }
 
     [Fact]
-    public async Task ACopyThatPlacesNothingKeepsTheSelection()
+    public async Task ACopyOntoATileWithoutFloorDoesNothing()
     {
         var (hotel, frank, room) = await StartAsync();
         await using var _ = hotel;
         var chair = Add(room, Chair, 9, 1, frank.Id);
+        var table = Add(room, Table, 7, 1, frank.Id);
         frank.Furni[Chair.Id] = 1;
+        frank.Furni[Table.Id] = 1;
 
-        await SelectAsync(hotel, frank, chair);
+        await SelectAsync(hotel, frank, chair, table);
 
-        Assert.Equal(new BuildResult(true, Done: 0, Failed: 1), await AskAsync(hotel, frank, new CopyRequest(Direction.East)));
-        Assert.Equal(1, Selection(frank).Count);
-        Assert.Equal(new BuildResult(true, Done: 1), await NextAsync(hotel, frank, new CopyRequest(Direction.West)));
+        Assert.Equal(BuildResult.Refused("bad_tile"), await AskAsync(hotel, frank, new CopyRequest(Direction.East)));
+        Assert.Equal((2, 2, false), (room.Furni.Count, Selection(frank).Count, Selection(frank).CanUndo));
+        Assert.Equal((1, 1), (frank.Furni[Chair.Id], frank.Furni[Table.Id]));
+        Assert.Equal(new BuildResult(true, Done: 2), await AskAsync(hotel, frank, new CopyRequest(Direction.South)));
+    }
+
+    [Fact]
+    public async Task AMoveOntoATileWithoutFloorDoesNothing()
+    {
+        var (hotel, frank, room) = await StartAsync();
+        await using var _ = hotel;
+        var chair = Add(room, Chair, 5, 1, frank.Id);
+        var table = Add(room, Table, 8, 1, frank.Id);
+
+        await SelectAsync(hotel, frank, chair, table);
+
+        Assert.Equal(BuildResult.Refused("bad_tile"), await AskAsync(hotel, frank, new MoveRequest(Direction.East)));
+        Assert.Equal((new Tile(5, 1), new Tile(8, 1)), (Find(room, chair.Id).Tile, Find(room, table.Id).Tile));
+        Assert.Equal(new BuildResult(true, Done: 2), await AskAsync(hotel, frank, new MoveRequest(Direction.West)));
     }
 
     [Fact]
