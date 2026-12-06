@@ -2,7 +2,7 @@
 
 The part of the build tool that runs in the PlusEMU emulator. It keeps the selection and the history of each builder, and changes the furni through the rooms API of the emulator, with the rules of the player. The [client part](../client/README.md) shows the window.
 
-Version 1.0.0.
+Version 1.1.0.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.0.0/buildtool-server-1.0.0.zip
-   unzip -o buildtool-server-1.0.0.zip
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.1.0/buildtool-server-1.1.0.zip
+   unzip -o buildtool-server-1.1.0.zip
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -58,7 +58,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.0.0/buildtool-server-1.0.0.zip -OutFile buildtool-server.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.1.0/buildtool-server-1.1.0.zip -OutFile buildtool-server.zip
    Expand-Archive buildtool-server.zip -DestinationPath buildtool-server -Force
    ```
 
@@ -92,7 +92,7 @@ Log in to the hotel with the owner account, enter a room, and type in the chat:
 :plugins list
 ```
 
-A notice shows each plugin. The line `buildtool` must show version 1.0.0 and the state `Active`.
+A notice shows each plugin. The line `buildtool` must show version 1.1.0 and the state `Active`.
 
 ### An emulator that you start by hand
 
@@ -202,8 +202,9 @@ The plugin leaves nothing behind in the database except its setting rows `plugin
 
 | Name | Direction | Content |
 |---|---|---|
-| `buildtool.selection` | to the client | The number of selected furni, the limit, and whether undo and redo can run. |
+| `buildtool.selection` | to the client | The number of selected furni, the limit, whether undo and redo can run, and the ids of the selected furni. |
 | `buildtool.select` | request | A furni id. It joins the selection, or leaves it when it was in it. |
+| `buildtool.select_area` | request | A rectangle of tiles: `x`, `y`, `width` and `length`. The floor furni fully inside it join the selection. |
 | `buildtool.grow` | request | `Area` or `SameKind`. |
 | `buildtool.clear` | request | Empties the selection. |
 | `buildtool.move`, `buildtool.copy` | request | A direction: `North`, `East`, `South` or `West`. |
@@ -211,7 +212,7 @@ The plugin leaves nothing behind in the database except its setting rows `plugin
 | `buildtool.state`, `buildtool.rotate` | request | A number state, or a direction from 0 to 7. |
 | `buildtool.pick_up`, `buildtool.undo`, `buildtool.redo` | request | No data. |
 
-Each request answers with a `BuildResult`: `ok`, the number of furni `done` and `failed`, or a code when nothing ran: `no_room`, `no_selection`, `limit`, `busy`, `bad_value`, `nothing_to_undo`, `nothing_to_redo` or `failed`.
+Each request answers with a `BuildResult`: `ok`, the number of furni `done` and `failed`, or a code when nothing ran: `no_room`, `no_selection`, `limit`, `busy`, `bad_value`, `bad_tile` (a furni would land on a tile without floor), `nothing_to_undo`, `nothing_to_redo` or `failed`.
 
 ## Build and test from source
 

@@ -2,7 +2,7 @@
 
 A build tool for the rooms of your hotel. A builder picks furni in a room, then changes all of them at once:
 
-- **Select:** click furni in the room. "Area" adds every floor furni between the selected ones, "Same kind" adds every furni of the same kind in the room.
+- **Select:** click furni in the room, or hold Shift and drag over the floor to select every floor furni in that area. Selected furni glow green, as in Wired. "Area" adds every floor furni between the selected ones, "Same kind" adds every furni of the same kind in the room.
 - **Move and copy:** arrow buttons move the selection one tile, or place a copy next to it. Each furni keeps its exact height, so a stacked build stays whole. A copy comes from the builder's own inventory.
 - **Height, state and direction:** set an exact height, raise or lower in steps, set a state such as on or off, or turn the furni.
 - **Pick up**, and **undo** and **redo** of the last 20 steps.
@@ -13,10 +13,10 @@ The build tool has two parts. You need both.
 
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
-| Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.0.0 | [client/README.md](client/README.md) |
+| Server part | the PlusEMU emulator | 1.1.0 | [server/README.md](server/README.md) |
+| Client part | the Volt client | 1.1.0 | [client/README.md](client/README.md) |
 
-What must match is the message version: both parts say `"messages": 1`.
+What must match is the message version: both parts say `"messages": 2`. A server part 1.0.0 does not work with a client part 1.1.0, so update both.
 
 ## Where you type things
 
@@ -42,9 +42,9 @@ Each guide has the steps for a Linux server and for a Windows server. Both use t
 ## How builders use it
 
 1. Open the build tool from the room tools.
-2. Click furni in the room. Each click adds a furni to the selection, and a second click takes it out. The window shows how many furni are selected.
-3. To select a lot at once: click two furni in opposite corners and press "Area", or click one furni and press "Same kind".
-4. Press an arrow to move the selection, or an arrow under "Copy" to place a copy next to it. The copy is then the selection, so the next press adds one more copy.
+2. Click furni in the room. Each click adds a furni to the selection, and a second click takes it out. Selected furni glow green while the window is open, and the window shows how many there are.
+3. To select a lot at once: hold Shift and drag over the floor, then let go. Every floor furni that stands fully inside the area joins the selection. Or click two furni in opposite corners and press "Area", or click one furni and press "Same kind".
+4. Press an arrow to move the selection, or an arrow under "Copy" to place a copy next to it. The copy is then the selection, so the next press adds one more copy. When one furni would land on a tile without floor, nothing moves and nothing is copied.
 5. Type a value and press "Set" for the height, the state or the direction. The arrows next to "Step" raise or lower the selection by the step.
 6. "Undo" and "Redo" go back and forward through the last 20 steps.
 

@@ -2,11 +2,11 @@
 
 The part of the build tool that runs in the Volt client. It adds "Build tool" to the room tools and draws the build tool window. A click on a floor furni while the window is open adds the furni to the selection.
 
-Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.1.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
-- Volt v1.3.1 or later, with Volt Renderer v1.1.0 or later.
+- Volt with plugin API 1.4 or later, with Volt Renderer v1.1.0 or later. Plugin API 1.4 adds the green glow on selected furni and the Shift drag. An older Volt does not start the client part and reports it.
 - The [server part](../server/README.md) of the build tool in the emulator.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.0.0/buildtool-client-1.0.0.zip
-   sudo unzip -o buildtool-client-1.0.0.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.1.0/buildtool-client-1.1.0.zip
+   sudo unzip -o buildtool-client-1.1.0.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.0.0/buildtool-client-1.0.0.zip -OutFile buildtool-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.1.0/buildtool-client-1.1.0.zip -OutFile buildtool-client.zip
    Expand-Archive buildtool-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 
@@ -88,7 +88,7 @@ Keep all other lines as they are. A missing comma or quote breaks the whole file
 
 1. Load the hotel page again (press `F5`). Players get the plugin the next time they load the page.
 2. Enter a room and open the room tools. "Build tool" is now in the list. Click it: the build tool window opens.
-3. Click a furni in the room. The window counts it as selected.
+3. Click a furni in the room. It glows green and the window counts it as selected.
 4. As staff, type `:clientplugins` in the chat of any room. The plugin status window opens. The line `Build Tool` must have the state "running".
 
 When "Build tool" is not in the room tools, check `ui-config.json` for a typo, and check that the [server part](../server/README.md#check-in-the-hotel) runs.
