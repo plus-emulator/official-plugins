@@ -49,6 +49,37 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
 
         var kinds = selected.Select(furni => furni.DefinitionId).ToHashSet();
         var (left, top, right, bottom) = Bounds(selected);
+        var added = how == Grow.SameKind
+            ? await AddAsync(session, snapshot, furni => kinds.Contains(furni.DefinitionId))
+            : await AddInsideAsync(session, snapshot, left, top, right, bottom);
+
+        await SendSelectionAsync(player);
+
+        return new(true, Done: added);
+    }
+
+    public async ValueTask<BuildResult> SelectAreaAsync(IPlayer player, int x, int y, int width, int length)
+    {
+        if (width < 1 || length < 1) {
+            return BuildResult.Refused("bad_value");
+        }
+
+        if (SessionOf(player) is not { } session) {
+            return BuildResult.Refused("no_room");
+        }
+
+        var added = await AddInsideAsync(session, await work.SnapshotAsync(session.Room), x, y, x + width - 1, y + length - 1);
+        await SendSelectionAsync(player);
+
+        return new(true, Done: added);
+    }
+
+    private ValueTask<int> AddInsideAsync(Session session, RoomSnapshot snapshot, int left, int top, int right, int bottom) =>
+        AddAsync(session, snapshot, furni => furni.Tile.X >= left && furni.Tile.Y >= top && furni.Tile.X + furni.Width - 1 <= right && furni.Tile.Y + furni.Length - 1 <= bottom);
+
+    /// <summary>Adds the floor furni that match, up to the limit, and says how many it added.</summary>
+    private async ValueTask<int> AddAsync(Session session, RoomSnapshot snapshot, Func<FurniInfo, bool> matches)
+    {
         var added = 0;
 
         foreach (var furni in snapshot.Furni) {
@@ -56,22 +87,14 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
                 break;
             }
 
-            var inside = how == Grow.SameKind
-                ? kinds.Contains(furni.DefinitionId)
-                : furni.Tile.X >= left && furni.Tile.Y >= top && furni.Tile.X + furni.Width - 1 <= right && furni.Tile.Y + furni.Length - 1 <= bottom;
-
-            if (inside && !session.Selected.Contains(furni.Id) && await floors.IsFloorAsync(furni.DefinitionId)) {
+            if (matches(furni) && !session.Selected.Contains(furni.Id) && await floors.IsFloorAsync(furni.DefinitionId)) {
                 session.Selected.Add(furni.Id);
                 added++;
             }
         }
 
-        await SendSelectionAsync(player);
-
-        return new(true, Done: added);
+        return added;
     }
-
-    public ValueTask<BuildResult> SelectAreaAsync(IPlayer player, int x, int y, int width, int length) => ValueTask.FromResult(BuildResult.Refused("failed"));
 
     public async ValueTask<BuildResult> ClearAsync(IPlayer player)
     {
@@ -85,7 +108,7 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
     {
         var (x, y) = Offset(direction, 1, 1);
 
-        return ChangeAsync(player, (furni, spot) => spot with { Tile = new(spot.Tile.X + x, spot.Tile.Y + y) });
+        return ChangeAsync(player, (furni, spot) => spot with { Tile = new(spot.Tile.X + x, spot.Tile.Y + y) }, shift: _ => (x, y));
     }
 
     public ValueTask<BuildResult> SetHeightAsync(IPlayer player, double height) =>
@@ -110,17 +133,16 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
             : ValueTask.FromResult(BuildResult.Refused("bad_value"));
 
     /// <summary>Places a copy of the selection next to it, from the inventory of the player. The copy becomes the selection, so a second copy goes next to the first.</summary>
-    public ValueTask<BuildResult> CopyAsync(IPlayer player, Direction direction) => ActAsync(player, async (session, selected) =>
+    public ValueTask<BuildResult> CopyAsync(IPlayer player, Direction direction) => ActAsync(player, ShiftOf(direction), async (session, selected) =>
     {
-        var (left, top, right, bottom) = Bounds(selected);
-        var (x, y) = Offset(direction, right - left + 1, bottom - top + 1);
+        var (x, y) = ShiftOf(direction)(selected);
         var pieces = selected.Select(Piece.Of).Select(piece => piece with { Spot = piece.Spot with { Tile = new(piece.Spot.Tile.X + x, piece.Spot.Tile.Y + y) } }).ToList();
         var (done, failed) = await work.PlaceAsync(session.Room, player.Id, pieces);
 
         return (new Presence([.. done.Select(pair => pair.Placed)], InRoom: true), done.Count, failed);
     });
 
-    public ValueTask<BuildResult> PickUpAsync(IPlayer player) => ActAsync(player, async (session, selected) =>
+    public ValueTask<BuildResult> PickUpAsync(IPlayer player) => ActAsync(player, null, async (session, selected) =>
     {
         var (done, failed) = await work.PickUpAsync(session.Room, player.Id, [.. selected.Select(Piece.Of)]);
 
@@ -135,7 +157,7 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
     {
         var session = SessionOf(player);
 
-        await messages.SendAsync(player, new SelectionMessage(session?.Selected.Count ?? 0, Limit, session?.Undo.Count > 0, session?.Redo.Count > 0, []));
+        await messages.SendAsync(player, new SelectionMessage(session?.Selected.Count ?? 0, Limit, session?.Undo.Count > 0, session?.Redo.Count > 0, [.. session?.Selected ?? []]));
     }
 
     public void Forget(PlayerId player) => _sessions.Remove(player);
@@ -157,7 +179,8 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
     }
 
     /// <summary>Moves, turns, raises or sets the state of each selected furni. <paramref name="from"/> gives the state to keep for an undo.</summary>
-    private ValueTask<BuildResult> ChangeAsync(IPlayer player, Func<FurniInfo, Spot, Spot> to, Func<FurniInfo, string>? from = null) => ActAsync(player, async (session, selected) =>
+    private ValueTask<BuildResult> ChangeAsync(IPlayer player, Func<FurniInfo, Spot, Spot> to, Func<FurniInfo, string>? from = null,
+        Func<List<FurniInfo>, (int X, int Y)>? shift = null) => ActAsync(player, shift, async (session, selected) =>
     {
         var changes = selected.Select(furni =>
         {
@@ -171,7 +194,9 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
     });
 
     /// <summary>The frame of every action that changes the room: the checks, the wait, the selected furni as they are now, and the history.</summary>
-    private async ValueTask<BuildResult> ActAsync(IPlayer player, Func<Session, List<FurniInfo>, ValueTask<(Step Step, int Done, int Failed)>> action)
+    /// <param name="shift">How far the furni go, so a step that would put one on a tile without floor does nothing at all.</param>
+    private async ValueTask<BuildResult> ActAsync(IPlayer player, Func<List<FurniInfo>, (int X, int Y)>? shift,
+        Func<Session, List<FurniInfo>, ValueTask<(Step Step, int Done, int Failed)>> action)
     {
         if (SessionOf(player) is not { } session) {
             return BuildResult.Refused("no_room");
@@ -181,12 +206,17 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
             return BuildResult.Refused("busy");
         }
 
-        var selected = await SelectedFloorFurniAsync(session, await work.SnapshotAsync(session.Room));
+        var snapshot = await work.SnapshotAsync(session.Room);
+        var selected = await SelectedFloorFurniAsync(session, snapshot);
 
         if (selected.Count == 0) {
             await SendSelectionAsync(player);
 
             return BuildResult.Refused("no_selection");
+        }
+
+        if (shift?.Invoke(selected) is var (x, y) && !LandsOnFloor(snapshot, selected, x, y)) {
+            return BuildResult.Refused("bad_tile");
         }
 
         var (step, done, failed) = await action(session, selected);
@@ -289,6 +319,22 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
 
         return selected;
     }
+
+    private static bool LandsOnFloor(RoomSnapshot snapshot, List<FurniInfo> furni, int x, int y)
+    {
+        var floor = snapshot.Tiles.Select(tile => tile.Tile).ToHashSet();
+
+        return furni.All(item => Enumerable.Range(item.Tile.X + x, item.Width)
+            .All(tileX => Enumerable.Range(item.Tile.Y + y, item.Length).All(tileY => floor.Contains(new(tileX, tileY)))));
+    }
+
+    /// <summary>A copy goes right next to the selection, so it moves by the size of the selection.</summary>
+    private static Func<List<FurniInfo>, (int X, int Y)> ShiftOf(Direction direction) => selected =>
+    {
+        var (left, top, right, bottom) = Bounds(selected);
+
+        return Offset(direction, right - left + 1, bottom - top + 1);
+    };
 
     private static (int Left, int Top, int Right, int Bottom) Bounds(IReadOnlyCollection<FurniInfo> furni) =>
         (furni.Min(item => item.Tile.X), furni.Min(item => item.Tile.Y), furni.Max(item => item.Tile.X + item.Width - 1), furni.Max(item => item.Tile.Y + item.Length - 1));
