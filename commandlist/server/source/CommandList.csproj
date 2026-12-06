@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The DLL has the name of the plugin id. -->
+    <AssemblyName>commandlist</AssemblyName>
+    <RootNamespace>CommandList</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Plus.Plugin.Sdk" Version="1.2.0" />
+  </ItemGroup>
+
+</Project>
