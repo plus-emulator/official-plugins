@@ -71,6 +71,8 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
         return new(true, Done: added);
     }
 
+    public ValueTask<BuildResult> SelectAreaAsync(IPlayer player, int x, int y, int width, int length) => ValueTask.FromResult(BuildResult.Refused("failed"));
+
     public async ValueTask<BuildResult> ClearAsync(IPlayer player)
     {
         SessionOf(player)?.Selected.Clear();
@@ -133,7 +135,7 @@ public sealed class Builders(RoomWork work, FloorKinds floors, IClientMessages m
     {
         var session = SessionOf(player);
 
-        await messages.SendAsync(player, new SelectionMessage(session?.Selected.Count ?? 0, Limit, session?.Undo.Count > 0, session?.Redo.Count > 0));
+        await messages.SendAsync(player, new SelectionMessage(session?.Selected.Count ?? 0, Limit, session?.Undo.Count > 0, session?.Redo.Count > 0, []));
     }
 
     public void Forget(PlayerId player) => _sessions.Remove(player);

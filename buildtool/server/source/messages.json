@@ -62,6 +62,11 @@
       "answer": "BuildResult"
     },
     {
+      "name": "buildtool.select_area",
+      "type": "SelectAreaRequest",
+      "answer": "BuildResult"
+    },
+    {
       "name": "buildtool.state",
       "type": "StateRequest",
       "answer": "BuildResult"
@@ -179,6 +184,27 @@
         }
       ]
     },
+    "SelectAreaRequest": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "x",
+          "type": "int"
+        },
+        {
+          "name": "y",
+          "type": "int"
+        },
+        {
+          "name": "width",
+          "type": "int"
+        },
+        {
+          "name": "length",
+          "type": "int"
+        }
+      ]
+    },
     "SelectRequest": {
       "kind": "record",
       "fields": [
@@ -206,6 +232,10 @@
         {
           "name": "canRedo",
           "type": "bool"
+        },
+        {
+          "name": "furni",
+          "type": "FurniId[]"
         }
       ]
     },
