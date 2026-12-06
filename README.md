@@ -8,6 +8,7 @@ Plugins for hotels that run the [PlusEMU](https://github.com/plus-emulator/PlusE
 |---|---|---|---|
 | [Battle pass](battlepass/README.md) | A season with a free and a gold reward track. Players earn points by playing and claim rewards per tier. | 2.2.0 | 2.0.0 |
 | [Build tool](buildtool/README.md) | Builders select furni in a room, then move, copy, raise, turn or pick them up at once, with undo and redo. | 1.1.0 | 1.1.0 |
+| [Command list](commandlist/README.md) | Shows the chat commands that a player may use above the chat bar while they type one, with the words and the description of each. | 1.0.0 | 1.0.0 |
 
 ## What you need
 
