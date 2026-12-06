@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Checkbox, Input, Window } from 'volt-plugin-sdk';
-import type { PluginStore, VoltPluginApi } from 'volt-plugin-sdk';
+import type { PluginStore, RoomArea, VoltPluginApi } from 'volt-plugin-sdk';
 import type { Direction, Grow, SelectionMessage } from './messages.gen';
 
 export interface Tool {
+    selectArea(area: RoomArea): void;
     grow(how: Grow): void;
     clear(): void;
     move(direction: Direction): void;
@@ -70,7 +71,7 @@ const Field = ({ value, onChange }: { value: string; onChange(value: string): vo
 );
 
 export const BuildWindow = ({ volt, selection, status, busy, clickSelects, tool }: BuildWindowProps) => {
-    const { count, limit, canUndo, canRedo } = selection.use();
+    const { count, limit, canUndo, canRedo, furni } = selection.use();
     const room = volt.state.room.use();
     const message = status.use();
     const isBusy = busy.use();
@@ -80,6 +81,10 @@ export const BuildWindow = ({ volt, selection, status, busy, clickSelects, tool 
         fields[name] = value;
         setValues({ ...fields });
     };
+
+    useEffect(() => volt.roomTools.highlightFurni(furni), [volt, furni]);
+    useEffect(() => () => volt.roomTools.highlightFurni([]), [volt]);
+    useEffect(() => (selects ? volt.roomTools.onAreaSelect(tool.selectArea).remove : undefined), [volt, tool, selects]);
 
     if (!room) {
         return (
@@ -101,6 +106,7 @@ export const BuildWindow = ({ volt, selection, status, busy, clickSelects, tool 
             <div className="buildtool">
                 <section className="buildtool-section">
                     <Checkbox checked={selects} label={volt.text('buildtool.click_selects')} onChange={(checked) => clickSelects.set(checked)} />
+                    <div className="buildtool-note">{volt.text('buildtool.drag_hint')}</div>
                     <div className="buildtool-count">{volt.text(count === 1 ? 'buildtool.selected.one' : 'buildtool.selected', { count, limit })}</div>
                     <div className="buildtool-row buildtool-row--three">
                         <Button disabled={!idle} onClick={() => tool.grow('Area')}>

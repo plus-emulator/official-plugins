@@ -7,7 +7,7 @@ const WINDOW = 'buildtool.main';
 
 export default definePlugin({
     activate(volt) {
-        const selection = volt.store<SelectionMessage>({ count: 0, limit: 0, canUndo: false, canRedo: false });
+        const selection = volt.store<SelectionMessage>({ count: 0, limit: 0, canUndo: false, canRedo: false, furni: [] });
         const status = volt.store<string>('');
         const busy = volt.store(false);
         const clickSelects = volt.store(true);
@@ -16,7 +16,7 @@ export default definePlugin({
             if (!answer.ok) return volt.text(`buildtool.error.${answer.error ?? 'failed'}`);
 
             // The count in the window shows what a click or a clear did.
-            if (action === 'select' || action === 'clear') return '';
+            if (action === 'select' || action === 'clear' || action === 'select_area') return '';
 
             const { done = 0, failed = 0 } = answer;
             const text = volt.text(`buildtool.done.${action}`, { done });
@@ -40,6 +40,7 @@ export default definePlugin({
         };
 
         const tool: Tool = {
+            selectArea: (area) => run('select_area', () => volt.messages.request(messages.selectArea, area)),
             grow: (how) => run('grow', () => volt.messages.request(messages.grow, { how })),
             clear: () => run('clear', () => volt.messages.request(messages.clear, {})),
             move: (direction) => run('move', () => volt.messages.request(messages.move, { direction })),

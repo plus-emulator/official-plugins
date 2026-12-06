@@ -42,6 +42,13 @@ export interface RotateRequest {
     readonly rotation: number;
 }
 
+export interface SelectAreaRequest {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly length: number;
+}
+
 export interface SelectRequest {
     readonly furni: number;
 }
@@ -51,6 +58,7 @@ export interface SelectionMessage {
     readonly limit: number;
     readonly canUndo: boolean;
     readonly canRedo: boolean;
+    readonly furni: readonly number[];
 }
 
 export interface StateRequest {
@@ -71,6 +79,7 @@ export const messages = defineMessages({
     redo: request<RedoRequest, BuildResult>('buildtool.redo'),
     rotate: request<RotateRequest, BuildResult>('buildtool.rotate'),
     select: request<SelectRequest, BuildResult>('buildtool.select'),
+    selectArea: request<SelectAreaRequest, BuildResult>('buildtool.select_area'),
     state: request<StateRequest, BuildResult>('buildtool.state'),
     undo: request<UndoRequest, BuildResult>('buildtool.undo')
 });

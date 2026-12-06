@@ -2,7 +2,7 @@
   "$comment": "Written by the build from the [Message] records. Do not edit.",
   "format": 1,
   "plugin": "buildtool",
-  "messages": 1,
+  "messages": 2,
   "toClient": [
     {
       "name": "buildtool.selection",
@@ -59,6 +59,11 @@
     {
       "name": "buildtool.select",
       "type": "SelectRequest",
+      "answer": "BuildResult"
+    },
+    {
+      "name": "buildtool.select_area",
+      "type": "SelectAreaRequest",
       "answer": "BuildResult"
     },
     {
@@ -179,6 +184,27 @@
         }
       ]
     },
+    "SelectAreaRequest": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "x",
+          "type": "int"
+        },
+        {
+          "name": "y",
+          "type": "int"
+        },
+        {
+          "name": "width",
+          "type": "int"
+        },
+        {
+          "name": "length",
+          "type": "int"
+        }
+      ]
+    },
     "SelectRequest": {
       "kind": "record",
       "fields": [
@@ -206,6 +232,10 @@
         {
           "name": "canRedo",
           "type": "bool"
+        },
+        {
+          "name": "furni",
+          "type": "FurniId[]"
         }
       ]
     },
