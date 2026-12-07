@@ -24,7 +24,7 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.1.0/buildtool-server-1.1.0.zip
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/buildtool-server-1.1.0.zip
    unzip -o buildtool-server-1.1.0.zip
    ```
 
@@ -58,7 +58,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/buildtool-v1.1.0/buildtool-server-1.1.0.zip -OutFile buildtool-server.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/buildtool-server-1.1.0.zip -OutFile buildtool-server.zip
    Expand-Archive buildtool-server.zip -DestinationPath buildtool-server -Force
    ```
 

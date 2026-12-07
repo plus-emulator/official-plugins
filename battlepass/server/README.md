@@ -24,7 +24,7 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/download/battlepass-v2.2.0/battlepass-server-2.2.0.zip
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/battlepass-server-2.2.0.zip
    unzip -o battlepass-server-2.2.0.zip
    ```
 
@@ -58,7 +58,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/download/battlepass-v2.2.0/battlepass-server-2.2.0.zip -OutFile battlepass-server.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/battlepass-server-2.2.0.zip -OutFile battlepass-server.zip
    Expand-Archive battlepass-server.zip -DestinationPath battlepass-server -Force
    ```
 
