@@ -227,13 +227,13 @@ export default definePlugin({
             session.set({ phase: 'idle' });
         });
 
-        // Space strikes while the float is under water, also from the chat bar while it is empty. During the fight the arrow
+        // Space strikes while the float is under water, also from the chat bar while it holds no text. During the fight the arrow
         // keys move the light and Escape lets the fish go, so the avatar does not walk off the shore. Volt's own room keys
         // listen on the window too, so only stopping the event at once keeps them from walking the avatar.
         const onKey = (event: KeyboardEvent) => {
             const target = event.target;
             const field = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null;
-            const typing = (field !== null && field.value !== '') || (target instanceof HTMLElement && target.isContentEditable);
+            const typing = (field !== null && field.value.trim() !== '') || (target instanceof HTMLElement && target.isContentEditable);
             const phase = session.get().phase;
 
             if (typing || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

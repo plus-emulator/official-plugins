@@ -116,7 +116,7 @@ public sealed class FishingTests
 
         await test.Hotel.AdvanceAsync(TimeSpan.FromMilliseconds(cast.BiteInMs + cast.StrikeMs + 600));
 
-        Assert.False((await test.Hotel.RequestFromClientAsync(ann, new StrikeRequest(cast.Cast))).Ok);
+        Assert.Contains((await test.Hotel.RequestFromClientAsync(ann, new StrikeRequest(cast.Cast))).Error, new[] { "too_late", "no_cast" });
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public sealed class FishingTests
         var ann = await test.ArriveAsync("Ann");
         // The crash came after the payment and before the bucket was stored.
         await test.Hotel.Storage.Table<Catch>().UpsertAsync(new Catch { PlayerId = ann.Id, FishId = Perch.Id, Count = 3, Caught = 3, BestGrams = 300, Selling = 3 });
-        await test.PlayersOf().Actions.GiveCurrencyAsync(ann.Id, Currency.Credits, 21, OnceKey.Forever($"fishing:sale:{ann.Id}:{Perch.Id}:0"));
+        await test.PlayersOf().Actions.GiveCurrencyAsync(ann.Id, Currency.Credits, 21, OnceKey.Forever($"fishing:sale:{ann.Id}:{Perch.Id}:{default(DateTime).Ticks}:0"));
 
         await test.Hotel.RequestFromClientAsync(ann, new SellRequest(0));
 
@@ -365,7 +365,8 @@ public sealed class FishingTests
 
         Assert.Equal("sale_failed", answer.Error);
         var row = await test.Hotel.Storage.Table<Catch>().GetAsync(ann.Id, Perch.Id);
-        Assert.Equal((3, 0L, 0), (row!.Count, row.Sold, row.Selling));
+        Assert.Equal((3, 0L), (row!.Count, row.Sold));
+        Assert.Equal(0, ann.Wallet.GetValueOrDefault(Currency.Credits));
     }
 
     [Fact]
@@ -412,6 +413,85 @@ public sealed class FishingTests
         var list = Assert.Single(ann.Messages.OfType<FishList>());
         Assert.InRange(list.Fish.Count, 1, FishCatalog.MostFish - 1);
         Assert.Contains(test.Hotel.Log, line => line.Message.Contains("fit"));
+    }
+
+    [Fact]
+    public async Task AListOfManySmallFishStillFitsInOneMessage()
+    {
+        var many = Enumerable.Range(1, 400).Select(id => new Fish
+        {
+            Id = id, Name = $"Fish {id}", Rarity = Rarity.Legendary, Shape = FishShape.Round, Pattern = FishPattern.Stripes, Chance = 1, MinGrams = 100, MaxGrams = 2000,
+            Price = 5, Currency = -1, Difficulty = 5, Colors = "#000000,#111111,#222222", Image = "coralking_c18_tropicalfish",
+        }).ToList();
+        await using var test = await LakeTest.StartAsync(fish: many);
+
+        var ann = await test.ArriveAsync("Ann");
+
+        Assert.Single(ann.Messages.OfType<FishList>());
+    }
+
+    [Fact]
+    public async Task APaymentThatWasNotMadeIsMadeByTheNextSale()
+    {
+        await using var test = await LakeTest.StartAsync();
+        var ann = await test.ArriveAsync("Ann");
+        await test.GiveAsync(ann, Perch, 3);
+        var down = test.BucketWith(Flaky.Fails(test.PlayersOf(), CallError.Failed));
+
+        var first = await down.SellAsync(ann, 0);
+        var second = await test.Hotel.RequestFromClientAsync(ann, new SellRequest(0));
+
+        Assert.False(first.Ok);
+        Assert.True(second.Ok, second.Error);
+        Assert.Equal(21, ann.Wallet.GetValueOrDefault(Currency.Credits));
+        Assert.Equal(3, second.Sold);
+    }
+
+    [Fact]
+    public async Task ARefusedTryAfterALostAnswerNeverTakesFishWithoutPay()
+    {
+        await using var test = await LakeTest.StartAsync();
+        var ann = await test.ArriveAsync("Ann");
+        await test.GiveAsync(ann, Perch, 3);
+        await test.BucketWith(Flaky.PaysThenFails(test.PlayersOf(), CallError.Unavailable)).SellAsync(ann, 0);
+        await test.BucketWith(Flaky.Refuses(test.PlayersOf())).SellAsync(ann, 0);
+        var open = await test.Hotel.Storage.Table<Catch>().GetAsync(ann.Id, Perch.Id);
+        open!.Count += 2;
+        await test.Hotel.Storage.Table<Catch>().UpsertAsync(open);
+
+        var answer = await test.Hotel.RequestFromClientAsync(ann, new SellRequest(0));
+
+        Assert.True(answer.Ok, answer.Error);
+        Assert.Equal(35, ann.Wallet.GetValueOrDefault(Currency.Credits));
+    }
+
+    [Fact]
+    public async Task ABucketThatStartsAgainIsPaidAgain()
+    {
+        await using var test = await LakeTest.StartAsync();
+        var ann = await test.ArriveAsync("Ann");
+        await test.GiveAsync(ann, Perch, 3);
+        await test.Hotel.RequestFromClientAsync(ann, new SellRequest(0));
+        // The owner emptied the table of catches, and the player caught the fish again.
+        await test.Hotel.Storage.Table<Catch>().UpsertAsync(new Catch { PlayerId = ann.Id, FishId = Perch.Id, Count = 3, Caught = 3, BestGrams = 300, FirstCaughtAt = new DateTime(2027, 1, 1) });
+
+        var answer = await test.Hotel.RequestFromClientAsync(ann, new SellRequest(0));
+
+        Assert.True(answer.Ok, answer.Error);
+        Assert.Equal(42, ann.Wallet.GetValueOrDefault(Currency.Credits));
+    }
+
+    [Fact]
+    public async Task StoppingThePluginGivesTheOldEffectBack()
+    {
+        await using var test = await LakeTest.StartAsync();
+        var ann = await test.ArriveAsync("Ann", effect: 7);
+        await test.StepAsync(ann, Shore);
+        await test.CastAsync(ann);
+
+        await test.Hotel.StopAsync();
+
+        Assert.Equal(7, test.EffectOf(ann));
     }
 
     [Fact]
@@ -534,6 +614,9 @@ public class Flaky : DispatchProxy
 
         return ValueTask.FromException<GrantResult>(new PluginCallException(error, "No answer."));
     });
+
+    public static IPlayers Fails(IPlayers players, CallError error) =>
+        Wrap(players, (_, _, _) => ValueTask.FromException<GrantResult>(new PluginCallException(error, "No answer.")));
 
     public static IPlayers Refuses(IPlayers players) =>
         Wrap(players, (_, _, _) => ValueTask.FromException<GrantResult>(new PluginCallException(CallError.Invalid, "Refused.")));

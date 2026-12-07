@@ -5,6 +5,8 @@ namespace Fishing;
 
 public sealed class FishingPlugin : PluginBase
 {
+    private Anglers? _anglers;
+
     public override void Configure(IPluginBuilder builder)
     {
         builder.Services.AddSingleton<FishCatalog>();
@@ -22,6 +24,14 @@ public sealed class FishingPlugin : PluginBase
         // A new list of water furni or a new reach changes where players can fish.
         var waters = context.Services.GetRequiredService<Waters>();
         context.Services.GetRequiredService<ISettings<FishingSettings>>().Changed += waters.ForgetAll;
+        _anglers = context.Services.GetRequiredService<Anglers>();
+    }
+
+    public override async ValueTask StopAsync(CancellationToken cancellation)
+    {
+        if (_anglers != null) {
+            await _anglers.PutAllAwayAsync();
+        }
     }
 }
 

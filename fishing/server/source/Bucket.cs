@@ -84,22 +84,15 @@ public sealed class Bucket(IStorage storage, FishCatalog catalog, IPlayers playe
     }
 
     /// <summary>
-    /// Pays a sale. When the hotel refuses it, nothing was paid and the fish stay. When the answer is lost, the payment
-    /// may be made, so the sale stays open and the next sale finishes it with the same key.
+    /// Pays a sale. A sale that fails stays open, because the payment may be made all the same: the next sale pays it with
+    /// the same key, so it is paid once. The key holds the day of the first catch, so a bucket that starts again gets new keys.
     /// </summary>
     private async ValueTask<int> FinishAsync(IPlayer player, Fish fish, Catch row)
     {
         var count = row.Selling;
+        var key = OnceKey.Forever($"fishing:sale:{player.Id}:{fish.Id}:{row.FirstCaughtAt.Ticks}:{row.Sold}");
 
-        try {
-            await players.Actions.GiveCurrencyAsync(player.Id, new Currency(fish.Currency), (int)Math.Min((long)count * fish.Price, int.MaxValue), OnceKey.Forever($"fishing:sale:{player.Id}:{fish.Id}:{row.Sold}"));
-        }
-        catch (PluginCallException e) when (e.Error is not (CallError.Unavailable or CallError.Failed)) {
-            row.Selling = 0;
-            await storage.Table<Catch>().UpsertAsync(row);
-            throw;
-        }
-
+        await players.Actions.GiveCurrencyAsync(player.Id, new Currency(fish.Currency), (int)Math.Min((long)count * fish.Price, int.MaxValue), key);
         row.Count -= Math.Min(row.Count, count);
         row.Sold += count;
         row.Selling = 0;

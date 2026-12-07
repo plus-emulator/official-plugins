@@ -168,7 +168,16 @@ public sealed class Anglers(
 
         var grams = WeightOf(fish);
         Clear(angler);
-        var caught = await bucket.AddAsync(player, fish, grams);
+        CatchView caught;
+
+        try {
+            caught = await bucket.AddAsync(player, fish, grams);
+        }
+        catch {
+            await TellRoomAsync(player.Id, angler, AnglerPhase.None);
+            throw;
+        }
+
         await TellRoomAsync(player.Id, angler, AnglerPhase.Caught, fish.Id, grams);
 
         return new LandAnswer(true, "", caught);
@@ -203,6 +212,18 @@ public sealed class Anglers(
 
         if (_anglers.Remove(playerId, out var angler) && angler.Phase != AnglerPhase.None) {
             await TellRoomAsync(playerId, angler, AnglerPhase.None);
+        }
+    }
+
+    /// <summary>The plugin stops: every rod goes away, so no avatar keeps the rod effect.</summary>
+    public async ValueTask PutAllAwayAsync()
+    {
+        foreach (var (playerId, angler) in _anglers.ToList()) {
+            _anglers.Remove(playerId);
+
+            if (players.Online.FirstOrDefault(player => player.Id == playerId) is { } player && player.RoomId == angler.Room) {
+                await ShowEffectAsync(player, angler.EffectBefore);
+            }
         }
     }
 

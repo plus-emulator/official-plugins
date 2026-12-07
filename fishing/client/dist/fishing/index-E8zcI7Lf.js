@@ -1030,7 +1030,7 @@ var ue = (e) => {
 			}), a.set({ phase: "idle" });
 		});
 		let v = (e) => {
-			let t = e.target, n = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t : null, r = n !== null && n.value !== "" || t instanceof HTMLElement && t.isContentEditable, i = a.get().phase;
+			let t = e.target, n = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t : null, r = n !== null && n.value.trim() !== "" || t instanceof HTMLElement && t.isContentEditable, i = a.get().phase;
 			if (r || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 			let o = () => {
 				e.preventDefault(), e.stopImmediatePropagation();

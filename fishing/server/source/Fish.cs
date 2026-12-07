@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Plus.Plugin;
 
 namespace Fishing;
@@ -108,9 +109,10 @@ public sealed class FishCatalog(IStorage storage, IPluginLog log)
 {
     public const int MostFish = 500;
 
-    private const int LargestMessage = 60 * 1024;
+    private const int LargestMessage = 56 * 1024;
 
-    private static readonly JsonSerializerOptions ClientSize = new(JsonSerializerDefaults.Web);
+    /// <summary>The message to the client part writes enums as names.</summary>
+    private static readonly JsonSerializerOptions ClientSize = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     private readonly HashSet<string> _warned = [];
 
