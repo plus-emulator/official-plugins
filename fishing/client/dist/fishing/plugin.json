@@ -1,0 +1,19 @@
+{
+    "id": "fishing",
+    "name": "Fishing",
+    "version": "1.0.0",
+    "authors": [
+        "Plus"
+    ],
+    "api": "1.6",
+    "texts": {
+        "en": "texts/en.json",
+        "de": "texts/de.json",
+        "nl": "texts/nl.json"
+    },
+    "messages": 1,
+    "entry": "index-CkEvVoLG.js",
+    "styles": [
+        "style-Ctfapp4k.css"
+    ]
+}
