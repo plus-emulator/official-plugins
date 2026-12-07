@@ -294,8 +294,8 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(var(--fishing-zone) * var(--fishing-water, 196px) / -2);
-    width: calc(var(--fishing-zone) * var(--fishing-water, 196px));
+    left: calc(var(--fishing-zone) * var(--fishing-water-width, 196px) / -2);
+    width: calc(var(--fishing-zone) * var(--fishing-water-width, 196px));
     border-right: 2px solid var(--fx-beam-edge);
     border-left: 2px solid var(--fx-beam-edge);
     background: var(--fx-beam);
