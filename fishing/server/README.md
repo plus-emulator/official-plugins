@@ -6,7 +6,7 @@ Version 1.0.0.
 
 ## What you need
 
-- PlusEMU with plugin SDK 1.3. SDK 1.3 lets a plugin show an effect on an avatar (the rod) and pay in every currency of the hotel. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.3. This emulator has SDK 1.2. Update the emulator.`
+- PlusEMU v1.6.0 or later (plugin SDK 1.3). SDK 1.3 lets a plugin show an effect on an avatar (the rod) and pay in every currency of the hotel. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.3. This emulator has SDK 1.2. Update the emulator.`
 - The client part of fishing in Volt.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
