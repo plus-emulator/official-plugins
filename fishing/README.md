@@ -1,11 +1,12 @@
 # Fishing
 
-Players fish in deep water in a room. They cast, wait for a bite, strike in time, and then fight the fish with the mouse. Each fish they land goes into their fish bucket, where they see what they caught and sell it.
+Players fish in deep water in a room. They cast, wait for a bite, strike in time, and then fight the fish with the mouse, right above their avatar in the room. Each fish they land goes into their fish bucket, where they see what they caught and sell it. The fish, the float and the bucket are pixel art in the style of Habbo.
 
 - A player who stands next to deep water gets a "Cast your line" button above the chat bar. Casting gives their avatar the rod effect.
 - The float waits in the water. When a fish bites, the player has a moment to strike, with a click or with Space.
-- Then the fight starts. The player keeps a beam of light over the fish with the mouse (or the arrow keys). In the beam, the reel fills. Outside the beam, the line strains. When the line strains too long, the fish escapes.
+- Then the fight starts in a bubble above the avatar, with no window. The player keeps a beam of light over the fish with the mouse (or the arrow keys). In the beam, the reel fills. Outside the beam, the line strains. When the line strains too long, the fish escapes.
 - Every fish has a rarity, a weight and a difficulty. Hard fish swim faster, dash more and need a longer fight. A new kind or a heavier fish than before gets a mark.
+- A landed fish jumps up above the avatar with its name, weight, price and a "New species!" or "New record!" mark. A notification links to the fish bucket.
 - The room sees it too: a float above the player who waits, a "!" during the fight, the landed fish with its name and weight, or a splash when it escaped.
 - The fish bucket opens from the menu of your own avatar in the toolbar. It shows each kind of fish: how many you have, your heaviest one, and the price of one. Fish you never caught show as a dark shape. You sell one kind or all fish at once.
 - Each fish has its own price and currency: credits, duckets, diamonds, or any other currency of the hotel, such as seasonal points.
@@ -24,9 +25,9 @@ What must match is the message version: both parts say `"messages": 1`.
 
 Next to deep water, the avatar holds the rod and the "Cast your line" button shows above the chat bar:
 
-![A player next to deep water with the rod and the cast button](screenshots/room.png)
+![A player waits for a bite: the float above the avatar and the waiting button above the chat bar](screenshots/room.png)
 
-The fight, the catch and the fish bucket in the standard look of Volt and in the themes.
+The fight above the avatar, the landed fish, and the fish bucket, in the standard look of Volt and in the themes.
 
 | Standard | Liquid glass light |
 |---|---|
@@ -59,10 +60,10 @@ The plugin comes with 14 example fish, from the Pebble Minnow (common, credits) 
 1. Walk next to deep water. The "Cast your line" button shows above the chat bar.
 2. Press it. The avatar holds the rod, and the float lands in the water. "Reel in" stops fishing.
 3. Wait. When the float goes under, the button turns orange and says "Strike!": press it, or press Space, before the bar runs out. Too early or too late, and the fish is gone.
-4. The fight window opens. Move the mouse left and right over the water to keep the beam of light over the fish. The ring fills while the fish is in the beam. The line bar fills while it is not. A full ring lands the fish. A full line bar lets it escape.
-5. The landed fish shows with its weight and price. "Cast again" fishes on, "Fish bucket" opens the bucket.
+4. The fight starts in a bubble above your avatar. Move the mouse left and right, anywhere on the screen: the beam of light follows it. The arrow keys move the beam too. The green bar fills while the fish is in the beam. The red bar fills while it is not. A full green bar lands the fish. A full red bar lets it escape. Escape lets the fish go.
+5. The landed fish jumps up above your avatar with its weight and price. "Cast your line" shows again to fish on. The fish bucket is in the menu of your avatar.
 
-A player who walks away from the water puts the rod away. Closing the fight window lets the fish go.
+A player who walks away from the water puts the rod away. During the fight, a click in the room does not walk the avatar, so the fish stays on the line.
 
 ## Themes
 

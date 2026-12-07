@@ -1,6 +1,6 @@
 # Fishing: client part
 
-The part of fishing that runs in the Volt client. It shows the fishing button above the chat bar, the fight window with the water and the fish, what other players in the room do, and the fish bucket in the menu of your own avatar.
+The part of fishing that runs in the Volt client. It shows the fishing button above the chat bar, the fight in a bubble above the own avatar, what other players in the room do, and the fish bucket in the menu of your own avatar.
 
 Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
@@ -124,10 +124,10 @@ The names of the fish come from the server part as the owner wrote them.
 
 ## Themes
 
-The frame, the title and the buttons of the windows come from the theme. The plugin draws the water, the meters, the fish cards and the buttons above the chat bar itself, in a style for each shipped theme:
+The frame, the title and the buttons of the fish bucket window come from the theme. The plugin draws the fight bubble, the landed fish, the fish cards and the buttons above the chat bar itself, in a style for each shipped theme. The fish and the float are pixel art and look the same in every theme:
 
-- **Standard:** day water, white game text with a dark edge, and the rarity colours of the hotel.
-- **Liquid glass light and dark:** frosted panels, soft water, round corners. In the dark it is night water with smoked panels.
+- **Standard:** dark bubbles like the name tags in the room, day water with sand, and the rarity colours of the hotel.
+- **Liquid glass light and dark:** frosted bubbles, soft water, round corners. In the dark it is night water with smoked bubbles.
 - **Cyberpunk:** black water with a grid, neon edges, square corners, capitals in the mono font.
 
 A theme of your own can set these values in its CSS:
@@ -135,14 +135,17 @@ A theme of your own can set these values in its CSS:
 | Value | What it changes |
 |---|---|
 | `--fishing-common`, `--fishing-uncommon`, `--fishing-rare`, `--fishing-epic`, `--fishing-legendary` | The colour of each rarity. |
-| `--fishing-sky`, `--fishing-water`, `--fishing-floor`, `--fishing-weed` | The sky, the water, the bottom and the weed in the fight. |
+| `--fishing-hud`, `--fishing-hud-edge`, `--fishing-hud-radius`, `--fishing-hud-shadow` | The bubble of the fight and of the landed fish. |
+| `--fishing-hud-text`, `--fishing-hud-title`, `--fishing-hud-outline`, `--fishing-hooked` | The text in the bubble, its title, the edge of the title, and the colour of "Hooked!". |
+| `--fishing-water`, `--fishing-water-edge`, `--fishing-water-radius` | The water in the fight bubble. |
+| `--fishing-wave`, `--fishing-wave-light`, `--fishing-floor`, `--fishing-floor-light` | The pixel waves on top and the sand at the bottom. |
 | `--fishing-beam`, `--fishing-beam-edge` | The beam of light while the fish is in it. |
 | `--fishing-beam-out`, `--fishing-beam-out-edge` | The beam while the fish is out of it. |
-| `--fishing-shadow`, `--fishing-line` | The fish under water and the fishing line. |
-| `--fishing-reel`, `--fishing-strain-color`, `--fishing-groove` | The reel ring, the line strain bar and their empty part. |
+| `--fishing-reel`, `--fishing-strain-color`, `--fishing-groove`, `--fishing-track-edge` | The reel bar, the line strain bar, their empty part and their edge. |
+| `--fishing-spark`, `--fishing-new`, `--fishing-record` | The stars around a landed fish, and the "New species!" and "New record!" marks. |
 | `--fishing-panel`, `--fishing-panel-edge`, `--fishing-text`, `--fishing-muted` | The fish cards and their text. |
 | `--fishing-card-top`, `--fishing-card-bottom` | The water behind each fish on a card. The rarity colour is mixed in. |
-| `--fishing-radius`, `--fishing-card-radius` | The corners of the water and of the cards. |
+| `--fishing-card-radius` | The corners of the cards. |
 | `--fishing-font`, `--fishing-text-case` | The font and the case (for example `uppercase`) of titles. |
 | `--fishing-prompt`, `--fishing-prompt-edge`, `--fishing-prompt-text`, `--fishing-bite` | The button above the chat bar, and its colour at a bite. |
 
