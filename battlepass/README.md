@@ -16,6 +16,16 @@ The battle pass has two parts. You need both.
 
 The two parts have different version numbers, but they work together. What must match is the message version: both parts say `"messages": 2`.
 
+## Screenshots
+
+The battle pass window in the standard look of Volt and in the themes. The player has reached the last tier of the season.
+
+| Standard | Liquid glass light |
+|---|---|
+| ![Standard](screenshots/standard.png) | ![Liquid glass light](screenshots/glass-light.png) |
+| **Liquid glass dark** | **Cyberpunk** |
+| ![Liquid glass dark](screenshots/glass-dark.png) | ![Cyberpunk](screenshots/cyberpunk.png) |
+
 ## Where you type things
 
 The guides use four places. This is what each one means:

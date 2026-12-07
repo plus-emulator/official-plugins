@@ -15,6 +15,16 @@ The command list has two parts. You need both.
 
 What must match is the message version: both parts say `"messages": 1`.
 
+## Screenshots
+
+The command list in the standard look of Volt and in the themes. The player typed `:ma`, and the first command is highlighted.
+
+| Standard | Liquid glass light |
+|---|---|
+| ![Standard](screenshots/standard.png) | ![Liquid glass light](screenshots/glass-light.png) |
+| **Liquid glass dark** | **Cyberpunk** |
+| ![Liquid glass dark](screenshots/glass-dark.png) | ![Cyberpunk](screenshots/cyberpunk.png) |
+
 ## Where you type things
 
 The guides use four places. This is what each one means:

@@ -18,6 +18,16 @@ The build tool has two parts. You need both.
 
 What must match is the message version: both parts say `"messages": 2`. A server part 1.0.0 does not work with a client part 1.1.0, so update both.
 
+## Screenshots
+
+The build tool in the standard look of Volt and in the themes. Six modules of the same kind are selected and glow green in the room.
+
+| Standard | Liquid glass light |
+|---|---|
+| ![Standard](screenshots/standard.png) | ![Liquid glass light](screenshots/glass-light.png) |
+| **Liquid glass dark** | **Cyberpunk** |
+| ![Liquid glass dark](screenshots/glass-dark.png) | ![Cyberpunk](screenshots/cyberpunk.png) |
+
 ## Where you type things
 
 The guides use four places. This is what each one means:
