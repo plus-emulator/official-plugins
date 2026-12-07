@@ -53,14 +53,14 @@ The guides use four places. This is what each one means:
 3. Place deep water in a room: the furni "Deep Water Patch" (`bw_water_2`). Other water furni work too, see [Settings](server/README.md#settings).
 4. Players load the hotel page again, walk next to the water and press "Cast your line".
 
-The plugin comes with 14 example fish, each a Habbo furni: from the Sardine (common, credits) to the Great White Shark and the Kraken (legendary, diamonds). Change them or add your own: see [Your own fish](server/README.md#your-own-fish).
+The plugin comes with 14 example fish. 13 of them are Habbo furni, and the Sea Turtle is the plugin's own picture, made from the Habbo pet turtle. They go from the Sardine (common, credits) to the Great White Shark and the Kraken (legendary, diamonds). Change them or add your own: see [Your own fish](server/README.md#your-own-fish).
 
 ## How players fish
 
 1. Walk next to deep water. The "Cast your line" button shows above the chat bar.
 2. Press it. The avatar holds the rod, and the float lands in the water. "Reel in" stops fishing.
 3. Wait. When the float goes under, the button turns orange and says "Strike!": press it, or press Space, before the bar runs out. Too early or too late, and the fish is gone.
-4. The fight starts in a bubble above your avatar. Move the mouse left and right, anywhere on the screen: the beam of light follows it. The arrow keys move the beam too. The green bar fills while the fish is in the beam. The red bar fills while it is not. A full green bar lands the fish. A full red bar lets it escape. Escape lets the fish go.
+4. The fight starts in a bubble above your avatar. Move the mouse left and right, anywhere over the room: the beam of light follows it. The arrow keys move the beam too. The green bar fills while the fish is in the beam. The red bar fills while it is not. A full green bar lands the fish. A full red bar lets it escape. Escape lets the fish go.
 5. The landed fish jumps up above your avatar with its weight and price. "Cast your line" shows again to fish on. The fish bucket is in the menu of your avatar.
 
 A player who walks away from the water puts the rod away. During the fight, a click in the room does not walk the avatar, so the fish stays on the line.

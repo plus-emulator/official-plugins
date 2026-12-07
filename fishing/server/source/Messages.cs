@@ -68,7 +68,7 @@ public sealed record CastAnswer(bool Ok, string Error, int Cast, int BiteInMs, i
 [Message("fishing.strike")]
 public sealed record StrikeRequest(int Cast) : IRequest<StrikeAnswer>;
 
-/// <summary>The fight with the hooked fish. The client part runs it; the name of the fish stays secret until it is landed.</summary>
+/// <summary>The fight with the hooked fish. The client part runs it. The name of the fish stays secret until it is landed; the picture shows only as a shadow in the water.</summary>
 /// <param name="Seed">Starts the swim pattern of the fish, so the same fight never comes twice.</param>
 /// <param name="FillMs">How long the fish must stay in the zone, all together, to be landed.</param>
 /// <param name="EscapeMs">How long the fish may be out of the zone, all together, before it gets away. Time in the zone wins some of it back.</param>

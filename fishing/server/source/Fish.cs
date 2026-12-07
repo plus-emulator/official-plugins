@@ -108,6 +108,10 @@ public sealed class FishCatalog(IStorage storage, IPluginLog log)
 {
     public const int MostFish = 500;
 
+    private const int LargestMessage = 60 * 1024;
+
+    private static readonly JsonSerializerOptions ClientSize = new(JsonSerializerDefaults.Web);
+
     private readonly HashSet<string> _warned = [];
 
     public IReadOnlyList<Fish> All { get; private set; } = [];
@@ -159,11 +163,36 @@ public sealed class FishCatalog(IStorage storage, IPluginLog log)
             }
         }
 
-        var message = new FishList(fish.Select(View).ToList());
+        var views = fish.Select(View).ToList();
+        var fits = Fitting(views);
+
+        if (fits < views.Count) {
+            WarnOnce($"Only {fits} of the {views.Count} fish fit in the message to the client parts. The fish after {views[fits - 1].Name} are left out.");
+            fish.RemoveRange(fits, fish.Count - fits);
+            views.RemoveRange(fits, views.Count - fits);
+        }
+
+        var message = new FishList(views);
         var changed = JsonSerializer.Serialize(message) != JsonSerializer.Serialize(Message);
         (All, Message) = (fish, message);
 
         return changed;
+    }
+
+    /// <summary>How many fish, from the first, fit in one message to the client part. It has at most 64 KB; some is kept free.</summary>
+    private static int Fitting(IReadOnlyList<FishView> views)
+    {
+        var size = 32;
+
+        for (var i = 0; i < views.Count; i++) {
+            size += JsonSerializer.SerializeToUtf8Bytes(views[i], ClientSize).Length + 1;
+
+            if (size > LargestMessage) {
+                return i;
+            }
+        }
+
+        return views.Count;
     }
 
     private static FishView View(Fish fish) => new(fish.Id, fish.Name, fish.Rarity, fish.Shape, fish.Pattern, fish.Colors, fish.Image, fish.MinGrams, fish.MaxGrams,

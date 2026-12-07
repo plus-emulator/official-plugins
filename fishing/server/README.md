@@ -125,7 +125,7 @@ VALUES (20, 'Sunset Bass', 2, 60, 500, 2400, 25, 0, 6, 1, 1, '#ff8a3d,#c2451c,#f
 
 The plugin reads the fish again once a minute and sends a changed list to the players who are online. So you do not need to restart anything.
 
-The plugin checks each row. It leaves out a fish with an empty name, a weight below 1 gram, a `MaxGrams` below `MinGrams`, or a rarity, shape or pattern outside the list. It writes one warning to the log for each such fish. It reads at most 500 fish.
+The plugin checks each row. It leaves out a fish with an empty name, a weight below 1 gram, a `MaxGrams` below `MinGrams`, or a rarity, shape or pattern outside the list. It writes one warning to the log for each such fish. It reads at most 500 fish, and sends the client parts only the fish that fit in one 64 KB message; it writes a warning when fish are left out.
 
 To start without the example fish, set the setting `example_fish` to `false` before the first start, or delete them from the table. The plugin adds the example fish only when the table is empty.
 

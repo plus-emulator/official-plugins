@@ -167,8 +167,9 @@ public sealed class Anglers(
         }
 
         var grams = WeightOf(fish);
+        Clear(angler);
         var caught = await bucket.AddAsync(player, fish, grams);
-        await EndAsync(player.Id, angler, AnglerPhase.Caught, fish.Id, grams);
+        await TellRoomAsync(player.Id, angler, AnglerPhase.Caught, fish.Id, grams);
 
         return new LandAnswer(true, "", caught);
     }
@@ -195,11 +196,14 @@ public sealed class Anglers(
         }
     }
 
-    /// <summary>The room took the effect away, so there is nothing to put back.</summary>
-    public void Left(PlayerId playerId)
+    /// <summary>The room took the effect away, so there is nothing to put back. The others stop seeing the float.</summary>
+    public async ValueTask LeftAsync(PlayerId playerId)
     {
-        _anglers.Remove(playerId);
         _spots.Remove(playerId);
+
+        if (_anglers.Remove(playerId, out var angler) && angler.Phase != AnglerPhase.None) {
+            await TellRoomAsync(playerId, angler, AnglerPhase.None);
+        }
     }
 
     public async ValueTask SendSpotAsync(IPlayer player)
@@ -239,12 +243,17 @@ public sealed class Anglers(
         await SendSpotAsync(player);
     }
 
-    private async ValueTask EndAsync(PlayerId playerId, Angler angler, AnglerPhase phase, int fishId = 0, int grams = 0)
+    private async ValueTask EndAsync(PlayerId playerId, Angler angler, AnglerPhase phase)
+    {
+        Clear(angler);
+        await TellRoomAsync(playerId, angler, phase);
+    }
+
+    private static void Clear(Angler angler)
     {
         angler.Phase = AnglerPhase.None;
         angler.Hooked = null;
         angler.Fight = null;
-        await TellRoomAsync(playerId, angler, phase, fishId, grams);
     }
 
     private async ValueTask TellRoomAsync(PlayerId playerId, Angler angler, AnglerPhase phase, int fishId = 0, int grams = 0)
@@ -293,23 +302,18 @@ public sealed class AnglerEvents(Anglers anglers, Bucket bucket, FishCatalog cat
 
     public async ValueTask HandleAsync(PlayerEnteredRoom e, EventContext context)
     {
-        anglers.Left(e.Player.Id);
+        await anglers.LeftAsync(e.Player.Id);
         await anglers.SendSpotAsync(e.Player);
         await anglers.SendRoomAsync(e.Player, e.Room.Id);
     }
 
     public async ValueTask HandleAsync(PlayerLeftRoom e, EventContext context)
     {
-        anglers.Left(e.Player.Id);
+        await anglers.LeftAsync(e.Player.Id);
         await anglers.SendSpotAsync(e.Player);
     }
 
-    public ValueTask HandleAsync(PlayerLoggedOut e, EventContext context)
-    {
-        anglers.Left(e.Player.Id);
-
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask HandleAsync(PlayerLoggedOut e, EventContext context) => anglers.LeftAsync(e.Player.Id);
 
     public async ValueTask HandleAsync(ClientPartReady e, EventContext context)
     {
