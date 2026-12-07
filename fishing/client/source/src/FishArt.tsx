@@ -1,24 +1,54 @@
 import type { CSSProperties } from 'react';
+import { isFurniName, useFurniPicture } from './furni';
 import type { FishView } from './messages.gen';
 import { FLOAT_SIZE, floatSprite, sizeOf, spriteOf } from './sprites';
 
 interface FishArtProps {
     fish: Pick<FishView, 'shape' | 'pattern' | 'colors' | 'image' | 'name'>;
-    /** How many screen pixels one pixel of the fish takes. */
+    /** How many screen pixels one pixel of a drawn fish takes. */
     scale?: number;
+    /** The largest width and height of a furni picture. A bigger furni comes in the small room size. */
+    box?: number;
     /** One colour for the whole fish: for fish the player has not met yet and for the fish under water. */
     shadow?: string;
+    /** Shows a furni twice as big when it still fits in the box. */
+    zoom?: boolean;
     className?: string;
     style?: CSSProperties;
 }
 
-/** A pixel fish from the shape, the pattern and the three colours that the owner gives it. A picture of the owner wins. */
-export const FishArt = ({ fish, scale = 2, shadow, className, style }: FishArtProps) => {
-    const { width, height } = sizeOf(fish.shape);
+/**
+ * The picture of a fish. The image of the fish can be the item name of a Habbo furni (drawn by the room, just like in the
+ * catalogue) or the address of a picture. Without either, or when the hotel lacks the furni, a pixel fish is drawn from the
+ * shape, the pattern and the colours.
+ */
+export const FishArt = ({ fish, scale = 2, box = 96, shadow, zoom = false, className, style }: FishArtProps) => {
+    const furni = isFurniName(fish.image);
+    const picture = useFurniPicture(furni ? fish.image : '', box, shadow ?? null);
     const classes = ['fishing-art', shadow ? 'fishing-art--shadow' : '', !shadow && fish.pattern === 'Glow' ? 'fishing-art--glow' : '', className ?? ''].filter(Boolean).join(' ');
 
-    if (fish.image && !shadow) {
-        return <img className={classes} src={fish.image} alt={fish.name} style={{ maxWidth: width * scale, maxHeight: height * scale * 1.4, ...style }} draggable={false} />;
+    if (furni && picture === undefined) return <span className={`${classes} fishing-art--loading`} style={style} />;
+
+    if (picture) {
+        const times = zoom && picture.width * 2 <= box && picture.height * 2 <= box ? 2 : 1;
+
+        return (
+            <img
+                className={`${classes} fishing-art--furni`}
+                src={picture.src}
+                alt={shadow ? '' : fish.name}
+                width={picture.width * times}
+                height={picture.height * times}
+                style={{ maxWidth: box, maxHeight: box, objectFit: 'contain', ...style }}
+                draggable={false}
+            />
+        );
+    }
+
+    const { width, height } = sizeOf(fish.shape);
+
+    if (fish.image && !furni && !shadow) {
+        return <img className={classes} src={fish.image} alt={fish.name} style={{ maxWidth: box, maxHeight: box, ...style }} draggable={false} />;
     }
 
     return (

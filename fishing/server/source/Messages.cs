@@ -73,11 +73,11 @@ public sealed record StrikeRequest(int Cast) : IRequest<StrikeAnswer>;
 /// <param name="FillMs">How long the fish must stay in the zone, all together, to be landed.</param>
 /// <param name="EscapeMs">How long the fish may be out of the zone, all together, before it gets away. Time in the zone wins some of it back.</param>
 /// <param name="Zone">The width of the zone, as a part of the water from 0 to 1.</param>
-public sealed record FightView(int Cast, Rarity Rarity, FishShape Shape, int Difficulty, int Seed, int FillMs, int EscapeMs, double Zone);
+public sealed record FightView(int Cast, Rarity Rarity, FishShape Shape, int Difficulty, int Seed, int FillMs, int EscapeMs, double Zone, string Image);
 
 public sealed record StrikeAnswer(bool Ok, string Error, FightView Fight)
 {
-    public static StrikeAnswer Refused(string error) => new(false, error, new FightView(0, Rarity.Common, FishShape.Slim, 0, 0, 0, 0, 0));
+    public static StrikeAnswer Refused(string error) => new(false, error, new FightView(0, Rarity.Common, FishShape.Slim, 0, 0, 0, 0, 0, ""));
 }
 
 [Message("fishing.land")]

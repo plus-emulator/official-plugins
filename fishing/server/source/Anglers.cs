@@ -55,7 +55,7 @@ public sealed class Anglers(
     {
         var difficulty = Math.Clamp(fish.Difficulty, 1, 10);
 
-        return new FightView(cast, fish.Rarity, fish.Shape, difficulty, seed, 3000 + difficulty * 600, 3200 - difficulty * 180, Math.Round(0.34 - difficulty * 0.02, 2));
+        return new FightView(cast, fish.Rarity, fish.Shape, difficulty, seed, 3000 + difficulty * 600, 3200 - difficulty * 180, Math.Round(0.34 - difficulty * 0.02, 2), fish.Image);
     }
 
     public async ValueTask SteppedAsync(IPlayer player, RoomId roomId, Tile to)

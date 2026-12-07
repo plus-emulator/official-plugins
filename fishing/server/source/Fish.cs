@@ -209,20 +209,20 @@ public sealed class ExampleFish(IStorage storage, ISettings<FishingSettings> set
 
     public static readonly IReadOnlyList<Fish> All =
     [
-        Make(1, "Pebble Minnow", Rarity.Common, 400, 20, 90, 2, Credits, 1, FishShape.Slim, FishPattern.Plain, "#9fb4c2,#6f8796,#e6eef2"),
-        Make(2, "Reed Perch", Rarity.Common, 380, 150, 600, 3, Credits, 2, FishShape.Round, FishPattern.Stripes, "#b9c65a,#d0682e,#f2efc8"),
-        Make(3, "Mud Carp", Rarity.Common, 340, 800, 3200, 4, Credits, 2, FishShape.Round, FishPattern.Scales, "#9a7b4f,#6b5233,#e3cfa5"),
-        Make(4, "Silver Sprat", Rarity.Common, 360, 30, 140, 2, Credits, 1, FishShape.Slim, FishPattern.Scales, "#c9d6e3,#8fa3b8,#f4f8fb"),
-        Make(5, "Copper Trout", Rarity.Uncommon, 170, 400, 1800, 6, Duckets, 4, FishShape.Slim, FishPattern.Spots, "#c77a3c,#8e4d22,#f6d9b8"),
-        Make(6, "Bubble Puffer", Rarity.Uncommon, 150, 200, 900, 8, Duckets, 4, FishShape.Round, FishPattern.Spots, "#f2c94c,#d98e1f,#fff3c4"),
-        Make(7, "Lantern Gudgeon", Rarity.Uncommon, 140, 60, 260, 9, Duckets, 5, FishShape.Slim, FishPattern.Glow, "#3f6f8f,#2a4a60,#bfe7ff"),
-        Make(8, "Midnight Eel", Rarity.Rare, 70, 900, 4200, 18, Credits, 6, FishShape.Eel, FishPattern.Plain, "#2c2f5a,#1a1c38,#6f74b8"),
-        Make(9, "Glass Pike", Rarity.Rare, 60, 1500, 6800, 22, Credits, 7, FishShape.Long, FishPattern.Stripes, "#8fd3c9,#4a9c92,#e8fbf8"),
-        Make(10, "Coral Snapper", Rarity.Rare, 65, 700, 3100, 20, Credits, 6, FishShape.Round, FishPattern.Stripes, "#ef6f6c,#b8403e,#ffd9cf"),
-        Make(11, "Thunderfin Ray", Rarity.Epic, 22, 4000, 15000, 2, Diamonds, 8, FishShape.Flat, FishPattern.Spots, "#4b5d7a,#f4d35e,#cfd8e6"),
-        Make(12, "Ghost Koi", Rarity.Epic, 18, 1200, 5200, 3, Diamonds, 8, FishShape.Round, FishPattern.Glow, "#eef3ff,#c7d2f0,#ffffff"),
-        Make(13, "Moonscale Koi", Rarity.Legendary, 5, 3000, 9000, 6, Diamonds, 9, FishShape.Round, FishPattern.Scales, "#cfd9ff,#8a7cf0,#fff6d6"),
-        Make(14, "Crowned Leviathan", Rarity.Legendary, 3, 20000, 64000, 10, Diamonds, 10, FishShape.Eel, FishPattern.Glow, "#1f6f78,#f4b942,#9ff0e6"),
+        Make(1, "Sardine", Rarity.Common, 400, 20, 90, 2, Credits, 1, FishShape.Slim, FishPattern.Plain, "#7d9cb0,#4f6b7c,#dfe8ee", "petfood2"),
+        Make(2, "Shrimp", Rarity.Common, 380, 10, 60, 2, Credits, 1, FishShape.Slim, FishPattern.Stripes, "#f08a5d,#c4542f,#ffd8c2", "petfood24"),
+        Make(3, "Red Tuna", Rarity.Common, 340, 800, 3200, 4, Credits, 2, FishShape.Round, FishPattern.Plain, "#d9473f,#9c2a25,#f6c4b8", "petfood21"),
+        Make(4, "Salmon", Rarity.Common, 360, 600, 2400, 3, Credits, 2, FishShape.Slim, FishPattern.Spots, "#9aa7ad,#5f6c73,#f2a48a", "petfood9"),
+        Make(5, "Crab", Rarity.Uncommon, 170, 300, 1400, 6, Duckets, 4, FishShape.Flat, FishPattern.Plain, "#d4602c,#9a3d17,#f6c39b", "lc_crab2"),
+        Make(6, "Clownfish", Rarity.Uncommon, 150, 60, 250, 8, Duckets, 4, FishShape.Round, FishPattern.Stripes, "#f36c21,#ffffff,#ffb37a", "coralking_c18_clownfish"),
+        Make(7, "Tropical Fish", Rarity.Uncommon, 140, 150, 700, 9, Duckets, 5, FishShape.Flat, FishPattern.Stripes, "#f2a12e,#8cc63f,#ffe07a", "coralking_c18_tropicalfish"),
+        Make(8, "Angelfish", Rarity.Rare, 70, 200, 900, 18, Credits, 6, FishShape.Flat, FishPattern.Stripes, "#2e6fd8,#f6d32b,#8fd0ff", "coralking_c18_angelfish"),
+        Make(9, "Catfish", Rarity.Rare, 60, 1500, 6800, 22, Credits, 7, FishShape.Long, FishPattern.Stripes, "#d98a3a,#9c5a1f,#f6e3c4", "coralking_c18_catfish"),
+        Make(10, "Squid", Rarity.Rare, 65, 700, 3100, 20, Credits, 6, FishShape.Round, FishPattern.Spots, "#e39b3b,#a8661c,#f8d9a0", "easter_r16_squid"),
+        Make(11, "Swordfish", Rarity.Epic, 22, 40000, 150000, 2, Diamonds, 8, FishShape.Long, FishPattern.Spots, "#3d9a9a,#e0b25c,#e8f4f0", "sunsetcafe_c20_swordfish"),
+        Make(12, "Golden Fish", Rarity.Epic, 18, 1200, 5200, 3, Diamonds, 8, FishShape.Round, FishPattern.Glow, "#f2b632,#c47f12,#ffe9a8", "coralking_c18_goldenfish"),
+        Make(13, "Great White Shark", Rarity.Legendary, 5, 300000, 1100000, 6, Diamonds, 9, FishShape.Long, FishPattern.Plain, "#5c6470,#3a4049,#e8ecef", "js_r16_shark"),
+        Make(14, "Kraken", Rarity.Legendary, 3, 500000, 2000000, 10, Diamonds, 10, FishShape.Eel, FishPattern.Glow, "#8a3fc7,#5a2390,#c9a2f0", "pirate_kraken"),
     ];
 
     /// <summary>Adds the example fish when the table has no fish at all and the owner did not switch this off.</summary>
@@ -240,7 +240,7 @@ public sealed class ExampleFish(IStorage storage, ISettings<FishingSettings> set
     }
 
     private static Fish Make(int id, string name, Rarity rarity, int chance, int minGrams, int maxGrams, int price, int currency, int difficulty, FishShape shape, FishPattern pattern,
-        string colors) => new()
+        string colors, string image) => new()
     {
         Id = id,
         Name = name,
@@ -254,5 +254,6 @@ public sealed class ExampleFish(IStorage storage, ISettings<FishingSettings> set
         Shape = shape,
         Pattern = pattern,
         Colors = colors,
+        Image = image,
     };
 }

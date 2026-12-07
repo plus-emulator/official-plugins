@@ -148,6 +148,22 @@ public sealed class FishingTests
     }
 
     [Fact]
+    public void TheFightShowsThePictureOfTheFishUnderWater()
+    {
+        var salmon = Perch;
+        salmon.Image = "petfood9";
+
+        Assert.Equal("petfood9", Anglers.FightFor(salmon, 1, 1).Image);
+    }
+
+    [Fact]
+    public void EachExampleFishIsAHabboFurni()
+    {
+        Assert.All(ExampleFish.All, fish => Assert.Matches("^[a-z0-9_*]+$", fish.Image));
+        Assert.Equal(ExampleFish.All.Count, ExampleFish.All.Select(fish => fish.Image).Distinct().Count());
+    }
+
+    [Fact]
     public async Task ALandingSoonerThanTheFillTimeIsRefused()
     {
         await using var test = await LakeTest.StartAsync();

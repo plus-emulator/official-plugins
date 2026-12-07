@@ -112,7 +112,7 @@ The fish are in the table `plg_fishing_fish`. Run the SQL in a database tool suc
 | `Shape` | 0 slim, 1 round, 2 long, 3 eel, 4 flat. |
 | `Pattern` | 0 plain, 1 stripes, 2 spots, 3 scales, 4 glow. |
 | `Colors` | Three colours: body, fins, belly. For example `#c77a3c,#8e4d22,#f6d9b8`. |
-| `Image` | Optional. The address of your own picture, for example `https://example.com/fish/eel.png`. It replaces the drawn fish. Leave it empty to draw the fish from shape, pattern and colours. |
+| `Image` | The item name of a floor furni, for example `petfood9` (Salmon). The client shows that furni, just like the catalogue does. Or the address of your own picture, for example `https://example.com/fish/eel.png`. When it is empty, or the hotel does not have the furni, the client draws a simple fish from `Shape`, `Pattern` and `Colors`. |
 | `Waters` | Optional. The item names of the water furni where the fish lives, split by commas, for example `bw_water_2`. Empty: every deep water. |
 | `Enabled` | 1 or 0. A switched off fish does not bite any more. Players keep and sell the ones they have. |
 
@@ -120,7 +120,7 @@ For example, a rare fish that pays 25 duckets:
 
 ```sql
 INSERT INTO plg_fishing_fish (Id, Name, Rarity, Chance, MinGrams, MaxGrams, Price, Currency, Difficulty, Shape, Pattern, Colors, Image, Waters, Enabled)
-VALUES (20, 'Sunset Bass', 2, 60, 500, 2400, 25, 0, 6, 1, 1, '#ff8a3d,#c2451c,#ffe2c2', '', '', 1);
+VALUES (20, 'Sunset Bass', 2, 60, 500, 2400, 25, 0, 6, 1, 1, '#ff8a3d,#c2451c,#ffe2c2', 'coralking_c18_tropicalfish', '', 1);
 ```
 
 The plugin reads the fish again once a minute and sends a changed list to the players who are online. So you do not need to restart anything.

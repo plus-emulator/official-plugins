@@ -64,7 +64,7 @@ export const Overhead = ({ volt, target, anglers, fish, session, land }: Overhea
 
             return landed ? (
                 <div className="fishing-over" data-phase="caught" data-rarity={landed.rarity}>
-                    <FishArt fish={landed} scale={2} />
+                    <FishArt fish={landed} scale={2} box={80} />
                     <div className="fishing-over__label">
                         {landed.name} · {weightText(seen.grams)}
                     </div>

@@ -32,7 +32,7 @@ const Card = ({ volt, entry, busy, sell }: { volt: VoltPluginApi; entry: BucketE
         return (
             <div className="fishing-card" data-unknown="true" data-rarity={fish.rarity}>
                 <div className="fishing-card__art">
-                    <FishArt fish={fish} scale={3} shadow="#5d636c" />
+                    <FishArt fish={fish} scale={3} box={60} shadow="#5d636c" />
                 </div>
                 <div className="fishing-card__name">{volt.text('fishing.bucket.unknown')}</div>
                 <div className="fishing-card__line">{volt.text(`fishing.rarity.${fish.rarity.toLowerCase()}`)}</div>
@@ -43,7 +43,7 @@ const Card = ({ volt, entry, busy, sell }: { volt: VoltPluginApi; entry: BucketE
     return (
         <div className="fishing-card" data-rarity={fish.rarity} data-empty={count === 0 || undefined}>
             <div className="fishing-card__art">
-                <FishArt fish={fish} scale={3} />
+                <FishArt fish={fish} scale={3} box={60} />
                 <div className="fishing-card__count">×{count.toLocaleString()}</div>
             </div>
             <div className="fishing-card__name" title={fish.name}>

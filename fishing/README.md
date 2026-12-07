@@ -1,6 +1,6 @@
 # Fishing
 
-Players fish in deep water in a room. They cast, wait for a bite, strike in time, and then fight the fish with the mouse, right above their avatar in the room. Each fish they land goes into their fish bucket, where they see what they caught and sell it. The fish, the float and the bucket are pixel art in the style of Habbo.
+Players fish in deep water in a room. They cast, wait for a bite, strike in time, and then fight the fish with the mouse, right above their avatar in the room. Each fish they land goes into their fish bucket, where they see what they caught and sell it. Each fish is a real Habbo furni, such as the Salmon, the Catfish or the hanging shark, drawn by the room just like in the catalogue.
 
 - A player who stands next to deep water gets a "Cast your line" button above the chat bar. Casting gives their avatar the rod effect.
 - The float waits in the water. When a fish bites, the player has a moment to strike, with a click or with Space.
@@ -53,7 +53,7 @@ The guides use four places. This is what each one means:
 3. Place deep water in a room: the furni "Deep Water Patch" (`bw_water_2`). Other water furni work too, see [Settings](server/README.md#settings).
 4. Players load the hotel page again, walk next to the water and press "Cast your line".
 
-The plugin comes with 14 example fish, from the Pebble Minnow (common, credits) to the Crowned Leviathan (legendary, diamonds). Change them or add your own: see [Your own fish](server/README.md#your-own-fish).
+The plugin comes with 14 example fish, each a Habbo furni: from the Sardine (common, credits) to the Great White Shark and the Kraken (legendary, diamonds). Change them or add your own: see [Your own fish](server/README.md#your-own-fish).
 
 ## How players fish
 

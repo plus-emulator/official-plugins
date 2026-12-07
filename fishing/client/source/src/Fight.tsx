@@ -129,7 +129,7 @@ export const FightHud = ({ volt, cast, view, landing, onEnd }: { volt: VoltPlugi
                     <FloatArt className="fishing-hud__float" />
                 </div>
                 <div ref={fishBox} className="fishing-hud__fish">
-                    <FishArt fish={{ shape: view.shape, pattern: 'Plain', colors: '', image: '', name: '' }} scale={2} shadow={UNDER_WATER} />
+                    <FishArt fish={{ shape: view.shape, pattern: 'Plain', colors: '', image: view.image, name: '' }} scale={2} box={40} shadow={UNDER_WATER} />
                 </div>
             </div>
             <div className="fishing-hud__bars">
@@ -158,7 +158,7 @@ export const CatchPop = ({ volt, fish, caught }: { volt: VoltPluginApi; fish: Fi
             {Array.from({ length: 6 }, (_, index) => (
                 <i key={index} className="fishing-pop__spark" style={{ '--i': index } as CSSProperties} aria-hidden="true" />
             ))}
-            <FishArt fish={fish} scale={3} />
+            <FishArt fish={fish} scale={3} box={110} zoom />
         </div>
         <div className="fishing-pop__card">
             {(caught.newSpecies || caught.record) && (

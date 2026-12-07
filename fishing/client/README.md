@@ -124,7 +124,7 @@ The names of the fish come from the server part as the owner wrote them.
 
 ## Themes
 
-The frame, the title and the buttons of the fish bucket window come from the theme. The plugin draws the fight bubble, the landed fish, the fish cards and the buttons above the chat bar itself, in a style for each shipped theme. The fish and the float are pixel art and look the same in every theme:
+The frame, the title and the buttons of the fish bucket window come from the theme. The plugin draws the fight bubble, the landed fish, the fish cards and the buttons above the chat bar itself, in a style for each shipped theme. The fish are Habbo furni that the room draws, and they look the same in every theme:
 
 - **Standard:** dark bubbles like the name tags in the room, day water with sand, and the rarity colours of the hotel.
 - **Liquid glass light and dark:** frosted bubbles, soft water, round corners. In the dark it is night water with smoked bubbles.

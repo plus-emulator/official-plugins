@@ -47,6 +47,7 @@ export interface FightView {
     readonly fillMs: number;
     readonly escapeMs: number;
     readonly zone: number;
+    readonly image: string;
 }
 
 export interface FishList {
