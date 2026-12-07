@@ -156,7 +156,7 @@ Habbo has no fishing rod effect, so the plugin brings one: a rod with a reel, a 
 
 An effect is a file of the hotel, not of the plugin, so you add it once:
 
-1. Copy the effect file from `hotel-files/effect/` to the effect folder of your hotel files. Use `FishingRod.hab` when your hotel serves `.hab` files (the Volt default), or `FishingRod.nitro` when it serves `.nitro` files.
+1. Copy the effect file from `hotel-files/effect/` to the effect folder of your hotel files. The two files are also in `fishing-hotel-files-1.0.0.zip` of the [latest release](https://github.com/plus-emulator/official-plugins/releases/latest). Use `FishingRod.hab` when your hotel serves `.hab` files (the Volt default), or `FishingRod.nitro` when it serves `.nitro` files.
 2. Add this line to the list `effects` in `gamedata/EffectMap.json`:
 
    ```json
