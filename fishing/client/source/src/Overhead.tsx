@@ -1,32 +1,56 @@
 import type { PluginStore, RoomAvatar, VoltPluginApi } from 'volt-plugin-sdk';
+import { CatchPop, FightHud } from './Fight';
 import { weightText } from './fish';
-import { FishArt } from './FishArt';
+import { FishArt, FloatArt } from './FishArt';
 import type { FishView } from './messages.gen';
-import type { AnglerSeen } from './session';
+import type { AnglerSeen, Session } from './session';
 
 interface OverheadProps {
     volt: VoltPluginApi;
     target: RoomAvatar;
     anglers: PluginStore<ReadonlyMap<number, AnglerSeen>>;
     fish: PluginStore<readonly FishView[]>;
+    session: PluginStore<Session>;
+    land(cast: number, caught: boolean): void;
 }
 
-/** Above each player who fishes: the float on the water, the splash of a bite, and the fish they hold up after a catch. */
-export const Overhead = ({ volt, target, anglers, fish }: OverheadProps) => {
-    const seen = anglers.use().get(target.id);
+/** The own avatar: the fight while a fish is on the line, then the landed fish. Null when it shows what the room sees. */
+const Own = ({ volt, session, fish, land }: Pick<OverheadProps, 'volt' | 'session' | 'fish' | 'land'>) => {
+    const now = session.use();
     const allFish = fish.use();
 
-    if (target.kind !== 'user' || !seen) return null;
+    if (now.phase === 'fight' || now.phase === 'landing') {
+        return <FightHud volt={volt} cast={now.cast} view={now.fight} landing={now.phase === 'landing'} onEnd={(caught) => land(now.cast, caught)} />;
+    }
+
+    if (now.phase === 'caught') {
+        const landed = allFish.find((one) => one.id === now.catch.fishId);
+
+        return landed ? <CatchPop volt={volt} fish={landed} caught={now.catch} /> : null;
+    }
+
+    return null;
+};
+
+/** Above each player who fishes: the float on the water, the "!" of a fight, the fish they hold up, or the splash of an escape. */
+export const Overhead = ({ volt, target, anglers, fish, session, land }: OverheadProps) => {
+    const seen = anglers.use().get(target.id);
+    const allFish = fish.use();
+    const own = session.use();
+
+    if (target.kind !== 'user') return null;
+
+    if (target.isOwn && (own.phase === 'fight' || own.phase === 'landing' || own.phase === 'caught')) {
+        return <Own volt={volt} session={session} fish={fish} land={land} />;
+    }
+
+    if (!seen) return null;
 
     switch (seen.phase) {
         case 'Waiting':
             return (
                 <div className="fishing-over" data-phase="waiting" aria-hidden="true">
-                    <svg viewBox="0 0 16 22" className="fishing-over__float">
-                        <path d="M8 0 v5" className="fishing-bobber__stick" />
-                        <path d="M2 11 a6 6 0 0 1 12 0 z" className="fishing-bobber__top" />
-                        <path d="M2 11 a6 6 0 0 0 12 0 z" className="fishing-bobber__bottom" />
-                    </svg>
+                    <FloatArt className="fishing-over__float" />
                 </div>
             );
         case 'Fighting':
@@ -40,7 +64,7 @@ export const Overhead = ({ volt, target, anglers, fish }: OverheadProps) => {
 
             return landed ? (
                 <div className="fishing-over" data-phase="caught" data-rarity={landed.rarity}>
-                    <FishArt fish={landed} size={44} />
+                    <FishArt fish={landed} scale={2} />
                     <div className="fishing-over__label">
                         {landed.name} · {weightText(seen.grams)}
                     </div>

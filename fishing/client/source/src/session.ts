@@ -10,7 +10,6 @@ export type Session =
     | { phase: 'fight'; cast: number; fight: FightView }
     | { phase: 'landing'; cast: number; fight: FightView; caught: boolean }
     | { phase: 'caught'; catch: CatchView }
-    | { phase: 'escaped' }
     /** The cast ended before a fight: the reason is a text key. */
     | { phase: 'missed'; reason: string };
 
@@ -22,6 +21,3 @@ export interface AnglerSeen {
     /** The time the phase came in, so a catch shows only for a while. */
     at: number;
 }
-
-/** The fight window is open in these phases. */
-export const inWindow = (session: Session) => session.phase === 'fight' || session.phase === 'landing' || session.phase === 'caught' || session.phase === 'escaped';

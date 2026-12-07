@@ -1,11 +1,10 @@
-import { useEffect } from 'react';
 import { definePlugin, Window } from 'volt-plugin-sdk';
 import { BucketContent } from './BucketWindow';
-import { FightContent } from './Fight';
+import { AimLayer, nudge } from './Fight';
 import { type BucketRow, type FishView, messages, type SpotMessage } from './messages.gen';
 import { Overhead } from './Overhead';
 import { Prompt } from './Prompt';
-import { type AnglerSeen, inWindow, type Session } from './session';
+import type { AnglerSeen, Session } from './session';
 import './style.css';
 
 /** How long the room sees a landed fish or a splash above the head of the player. */
@@ -48,9 +47,9 @@ export default definePlugin({
         const cast = async () => {
             const now = session.get().phase;
 
-            if (now !== 'idle' && now !== 'missed' && now !== 'caught' && now !== 'escaped') return;
+            if (now !== 'idle' && now !== 'missed' && now !== 'caught') return;
 
-            volt.windows.close('fishing.fight');
+            ticket++;
             session.set({ phase: 'casting' });
 
             try {
@@ -97,7 +96,6 @@ export default definePlugin({
 
                 play('strike');
                 session.set({ phase: 'fight', cast, fight: answer.fight });
-                volt.windows.open('fishing.fight');
             } catch {
                 miss('fishing.error.no_answer');
             }
@@ -114,15 +112,35 @@ export default definePlugin({
                 const answer = await volt.messages.request(messages.land, { cast, caught });
 
                 if (answer.ok && answer.catch.fishId > 0) {
+                    const mine = ++ticket;
+                    const landed = fish.get().find((one) => one.id === answer.catch.fishId);
+
                     play('catch');
                     session.set({ phase: 'caught', catch: answer.catch });
+                    volt.timers.after(SHOW_CATCH_MS, () => {
+                        if (ticket === mine && session.get().phase === 'caught') session.set({ phase: 'idle' });
+                    });
+
+                    if (landed) {
+                        volt.notifications.bubble({
+                            message: volt.text('fishing.caught_bubble', { name: landed.name }),
+                            image: volt.asset('img/icon.png'),
+                            link: 'fishing/bucket'
+                        });
+                    }
                 } else {
                     play('escape');
-                    session.set({ phase: 'escaped' });
+                    miss('fishing.missed.escaped');
                 }
             } catch {
-                session.set({ phase: 'escaped' });
+                miss('fishing.missed.escaped');
             }
+        };
+
+        const letGo = () => {
+            const current = session.get();
+
+            if (current.phase === 'fight') void land(current.cast, false);
         };
 
         const reelIn = () => {
@@ -132,15 +150,6 @@ export default definePlugin({
             volt.messages.send(messages.reel, {});
             session.set({ phase: 'idle' });
         };
-
-        /** A closed fight window lets the fish go, also when the player closes it with the cross of the frame. */
-        const fightClosed = () => {
-            const current = session.get();
-
-            if (current.phase === 'fight') void land(current.cast, false);
-            else if (current.phase === 'caught' || current.phase === 'escaped') session.set({ phase: 'idle' });
-        };
-        const closeFight = () => volt.windows.close('fishing.fight');
 
         const sell = async (fishId: number) => {
             if (selling.get() !== null) return;
@@ -208,47 +217,37 @@ export default definePlugin({
             anglers.set(new Map());
             spot.set({ near: false, rodOut: false });
 
-            if (!inWindow(session.get())) session.set({ phase: 'idle' });
+            session.set({ phase: 'idle' });
         });
 
-        // Space strikes while the float is under water, unless the player types.
+        // Space strikes while the float is under water, also from the chat bar while it is empty. During the fight the arrow
+        // keys move the light and Escape lets the fish go, wherever the focus is, so the avatar does not walk off the shore.
         const onKey = (event: KeyboardEvent) => {
-            if (event.code !== 'Space' || session.get().phase !== 'bite') return;
-
             const target = event.target;
+            const field = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null;
+            const typing = (field !== null && field.value !== '') || (target instanceof HTMLElement && target.isContentEditable);
+            const phase = session.get().phase;
 
-            if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)) return;
-
-            event.preventDefault();
-            void strike();
+            if (phase === 'bite' && event.code === 'Space' && !typing) {
+                event.preventDefault();
+                event.stopPropagation();
+                void strike();
+            } else if (phase === 'fight' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+                event.preventDefault();
+                event.stopPropagation();
+                nudge(event.key === 'ArrowLeft' ? -0.06 : 0.06);
+            } else if (phase === 'fight' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                event.preventDefault();
+                event.stopPropagation();
+            } else if (phase === 'fight' && event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                letGo();
+            }
         };
 
-        window.addEventListener('keydown', onKey);
-        removeKeys = () => window.removeEventListener('keydown', onKey);
-
-        volt.windows.register('fishing.fight', () => {
-            const current = session.use();
-
-            useEffect(() => fightClosed, []);
-            const title = current.phase === 'caught' ? 'fishing.title.caught' : current.phase === 'escaped' ? 'fishing.title.escaped' : 'fishing.title.fight';
-
-            return (
-                <Window title={volt.text(title)} width={480}>
-                    <FightContent
-                        volt={volt}
-                        session={session}
-                        fish={fish}
-                        land={land}
-                        castAgain={() => void cast()}
-                        openBucket={() => {
-                            closeFight();
-                            volt.windows.open('fishing.bucket');
-                        }}
-                        close={closeFight}
-                    />
-                </Window>
-            );
-        });
+        window.addEventListener('keydown', onKey, true);
+        removeKeys = () => window.removeEventListener('keydown', onKey, true);
 
         volt.windows.register('fishing.bucket', () => (
             <Window title={volt.text('fishing.bucket.title')} width={520}>
@@ -275,7 +274,13 @@ export default definePlugin({
         volt.screen.add({
             id: 'fishing.over',
             place: 'avatar',
-            component: ({ target }) => <Overhead volt={volt} target={target} anglers={anglers} fish={fish} />
+            component: ({ target }) => <Overhead volt={volt} target={target} anglers={anglers} fish={fish} session={session} land={(cast, caught) => void land(cast, caught)} />
+        });
+
+        volt.screen.add({
+            id: 'fishing.aim',
+            place: 'room',
+            component: () => (session.use().phase === 'fight' ? <AimLayer /> : null)
         });
     },
     deactivate() {
