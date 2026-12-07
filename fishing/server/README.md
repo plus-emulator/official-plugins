@@ -112,7 +112,7 @@ The fish are in the table `plg_fishing_fish`. Run the SQL in a database tool suc
 | `Shape` | 0 slim, 1 round, 2 long, 3 eel, 4 flat. |
 | `Pattern` | 0 plain, 1 stripes, 2 spots, 3 scales, 4 glow. |
 | `Colors` | Three colours: body, fins, belly. For example `#c77a3c,#8e4d22,#f6d9b8`. |
-| `Image` | The item name of a floor furni, for example `petfood9` (Salmon). The client shows that furni, just like the catalogue does. Or the address of your own picture, for example `https://example.com/fish/eel.png`. When it is empty, or the hotel does not have the furni, the client draws a simple fish from `Shape`, `Pattern` and `Colors`. |
+| `Image` | The item name of a floor furni, for example `petfood9` (Salmon). The client shows that furni, just like the catalogue does. Or a picture in the `img` folder of the client part, for example `fish/sea-turtle.png`. Or the address of your own picture, for example `https://example.com/fish/eel.png`. When it is empty, or the hotel does not have the furni, the client draws a simple fish from `Shape`, `Pattern` and `Colors`. |
 | `Waters` | Optional. The item names of the water furni where the fish lives, split by commas, for example `bw_water_2`. Empty: every deep water. |
 | `Enabled` | 1 or 0. A switched off fish does not bite any more. Players keep and sell the ones they have. |
 

@@ -219,7 +219,7 @@ public sealed class ExampleFish(IStorage storage, ISettings<FishingSettings> set
         Make(8, "Angelfish", Rarity.Rare, 70, 200, 900, 18, Credits, 6, FishShape.Flat, FishPattern.Stripes, "#2e6fd8,#f6d32b,#8fd0ff", "coralking_c18_angelfish"),
         Make(9, "Catfish", Rarity.Rare, 60, 1500, 6800, 22, Credits, 7, FishShape.Long, FishPattern.Stripes, "#d98a3a,#9c5a1f,#f6e3c4", "coralking_c18_catfish"),
         Make(10, "Squid", Rarity.Rare, 65, 700, 3100, 20, Credits, 6, FishShape.Round, FishPattern.Spots, "#e39b3b,#a8661c,#f8d9a0", "easter_r16_squid"),
-        Make(11, "Sea Turtle", Rarity.Epic, 22, 30000, 160000, 2, Diamonds, 8, FishShape.Flat, FishPattern.Scales, "#6f8f2e,#4a6420,#d8c27a", "nft_h23_turtle"),
+        Make(11, "Sea Turtle", Rarity.Epic, 22, 30000, 160000, 2, Diamonds, 8, FishShape.Flat, FishPattern.Scales, "#6f8f2e,#4a6420,#d8c27a", "fish/sea-turtle.png"),
         Make(12, "Golden Fish", Rarity.Epic, 18, 1200, 5200, 3, Diamonds, 8, FishShape.Round, FishPattern.Glow, "#f2b632,#c47f12,#ffe9a8", "coralking_c18_goldenfish"),
         Make(13, "Great White Shark", Rarity.Legendary, 5, 300000, 1100000, 6, Diamonds, 9, FishShape.Long, FishPattern.Plain, "#5c6470,#3a4049,#e8ecef", "js_r16_shark"),
         Make(14, "Kraken", Rarity.Legendary, 3, 500000, 2000000, 10, Diamonds, 10, FishShape.Eel, FishPattern.Glow, "#8a3fc7,#5a2390,#c9a2f0", "pirate_kraken"),

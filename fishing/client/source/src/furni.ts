@@ -84,29 +84,64 @@ const cleaned = (image: HTMLImageElement, shadow: string | null): Picture | null
 
 const pictures = new Map<string, Promise<Picture | null>>();
 
+let assetOf = (path: string) => path;
+
+/** How a path in the plugin folder, such as `fish/sea-turtle.png`, becomes an address. */
+export const setAssetResolver = (resolve: (path: string) => string) => {
+    assetOf = resolve;
+};
+
+/** A file of the plugin, such as `fish/sea-turtle.png`: no scheme, no leading slash, and not a furni name. */
+const isPluginFile = (image: string) => !isFurniName(image) && !/^([a-z]+:|\/)/i.test(image);
+
+const loadImage = (src: string) =>
+    new Promise<HTMLImageElement | null>((resolve) => {
+        const image = new Image();
+        image.crossOrigin = 'anonymous';
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = src;
+    });
+
+const furniPicture = async (name: string, box: number, shadow: string | null) => {
+    const data = GetSessionDataManager().getFloorItemDataByName(name);
+
+    if (!data) return null;
+
+    const image = await draw(name, data.id, 64);
+    const big = image && cleaned(image, shadow);
+
+    if (!big || (big.width <= box && big.height <= box)) return big;
+
+    const small = await draw(name, data.id, 32);
+
+    return (small && cleaned(small, shadow)) ?? big;
+};
+
+/** A picture from an address or from the plugin folder. One that the page may not read stays as it is, without a shadow. */
+const filePicture = async (image: string, shadow: string | null): Promise<Picture | null> => {
+    const src = isPluginFile(image) ? assetOf(`img/${image}`) : image;
+    const loaded = await loadImage(src);
+
+    if (!loaded) return null;
+
+    try {
+        return cleaned(loaded, shadow);
+    } catch {
+        return shadow ? null : { src, width: loaded.width, height: loaded.height };
+    }
+};
+
 /**
- * The furni as the room draws it, in the size of the room. A furni bigger than the box comes in the small room size.
- * With a shadow colour, every pixel of the furni gets that colour.
+ * The picture of a fish: a furni as the room draws it (a big furni comes in the small room size), or a picture file.
+ * With a shadow colour, every pixel gets that colour.
  */
-export const furniPicture = (name: string, box: number, shadow: string | null) => {
-    const key = `${name}|${box}|${shadow ?? ''}`;
+export const fishPicture = (image: string, box: number, shadow: string | null) => {
+    const key = `${image}|${box}|${shadow ?? ''}`;
     let picture = pictures.get(key);
 
     if (!picture) {
-        picture = (async () => {
-            const data = GetSessionDataManager().getFloorItemDataByName(name);
-
-            if (!data) return null;
-
-            const image = await draw(name, data.id, 64);
-            const big = image && cleaned(image, shadow);
-
-            if (!big || (big.width <= box && big.height <= box)) return big;
-
-            const small = await draw(name, data.id, 32);
-
-            return (small && cleaned(small, shadow)) ?? big;
-        })().catch(() => null);
+        picture = (isFurniName(image) ? furniPicture(image, box, shadow) : filePicture(image, shadow)).catch(() => null);
         pictures.set(key, picture);
         // The furni data may come later, so a miss is tried again next time.
         void picture.then((found) => found || pictures.delete(key));
@@ -115,23 +150,23 @@ export const furniPicture = (name: string, box: number, shadow: string | null) =
     return picture;
 };
 
-export const useFurniPicture = (name: string, box: number, shadow: string | null) => {
+export const usePicture = (image: string, box: number, shadow: string | null) => {
     const [picture, setPicture] = useState<Picture | null | undefined>(undefined);
 
     useEffect(() => {
         let alive = true;
 
         setPicture(undefined);
-        if (!isFurniName(name)) return;
+        if (!image) return;
 
-        void furniPicture(name, box, shadow).then((found) => {
+        void fishPicture(image, box, shadow).then((found) => {
             if (alive) setPicture(found);
         });
 
         return () => {
             alive = false;
         };
-    }, [name, box, shadow]);
+    }, [image, box, shadow]);
 
     return picture;
 };

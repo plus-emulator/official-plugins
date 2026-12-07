@@ -1,4 +1,5 @@
 import { definePlugin, Window } from 'volt-plugin-sdk';
+import { setAssetResolver } from './furni';
 import { BucketContent } from './BucketWindow';
 import { AimLayer, nudge } from './Fight';
 import { type BucketRow, type FishView, messages, type SpotMessage } from './messages.gen';
@@ -17,6 +18,8 @@ let removeKeys = () => {};
 /** The client part of fishing. The server part decides where a player can fish, which fish bites and what the player gets. */
 export default definePlugin({
     activate(volt) {
+        setAssetResolver((path) => volt.asset(path));
+
         const fish = volt.store<readonly FishView[]>([]);
         const rows = volt.store<readonly BucketRow[]>([]);
         const spot = volt.store<SpotMessage>({ near: false, rodOut: false });

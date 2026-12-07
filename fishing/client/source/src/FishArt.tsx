@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { isFurniName, useFurniPicture } from './furni';
+import { usePicture } from './furni';
 import type { FishView } from './messages.gen';
 import { FLOAT_SIZE, floatSprite, sizeOf, spriteOf } from './sprites';
 
@@ -19,15 +19,14 @@ interface FishArtProps {
 
 /**
  * The picture of a fish. The image of the fish can be the item name of a Habbo furni (drawn by the room, just like in the
- * catalogue) or the address of a picture. Without either, or when the hotel lacks the furni, a pixel fish is drawn from the
- * shape, the pattern and the colours.
+ * catalogue), a picture in the plugin folder such as `fish/sea-turtle.png`, or the address of a picture. Without one, or when
+ * it does not load, a pixel fish is drawn from the shape, the pattern and the colours.
  */
 export const FishArt = ({ fish, scale = 2, box = 96, shadow, zoom = false, className, style }: FishArtProps) => {
-    const furni = isFurniName(fish.image);
-    const picture = useFurniPicture(furni ? fish.image : '', box, shadow ?? null);
+    const picture = usePicture(fish.image, box, shadow ?? null);
     const classes = ['fishing-art', shadow ? 'fishing-art--shadow' : '', !shadow && fish.pattern === 'Glow' ? 'fishing-art--glow' : '', className ?? ''].filter(Boolean).join(' ');
 
-    if (furni && picture === undefined) return <span className={`${classes} fishing-art--loading`} style={style} />;
+    if (fish.image && picture === undefined) return <span className={`${classes} fishing-art--loading`} style={style} />;
 
     if (picture) {
         const times = zoom && picture.width * 2 <= box && picture.height * 2 <= box ? 2 : 1;
@@ -46,10 +45,6 @@ export const FishArt = ({ fish, scale = 2, box = 96, shadow, zoom = false, class
     }
 
     const { width, height } = sizeOf(fish.shape);
-
-    if (fish.image && !furni && !shadow) {
-        return <img className={classes} src={fish.image} alt={fish.name} style={{ maxWidth: box, maxHeight: box, ...style }} draggable={false} />;
-    }
 
     return (
         <img

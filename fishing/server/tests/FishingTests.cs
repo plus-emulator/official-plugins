@@ -157,9 +157,10 @@ public sealed class FishingTests
     }
 
     [Fact]
-    public void EachExampleFishIsAHabboFurni()
+    public void EachExampleFishHasItsOwnHabboPicture()
     {
-        Assert.All(ExampleFish.All, fish => Assert.Matches("^[a-z0-9_*]+$", fish.Image));
+        Assert.All(ExampleFish.All, fish => Assert.Matches(@"^([a-z0-9_*]+|fish/[a-z-]+\.png)$", fish.Image));
+        Assert.Contains(ExampleFish.All, fish => fish.Image == "fish/sea-turtle.png");
         Assert.Equal(ExampleFish.All.Count, ExampleFish.All.Select(fish => fish.Image).Distinct().Count());
     }
 
