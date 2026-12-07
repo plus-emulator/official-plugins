@@ -13,9 +13,11 @@ export const isFurniName = (image: string) => /^[a-z0-9_*]+$/i.test(image);
 const draw = (name: string, typeId: number, size: number) =>
     new Promise<HTMLImageElement | null>((resolve) => {
         let done = false;
+        let timer = 0;
         const finish = async (result: IImageResult | null) => {
             if (done) return;
             done = true;
+            window.clearTimeout(timer);
             resolve(result?.data ? await result.getImage() : null);
         };
         const engine = GetRoomEngine();
@@ -27,7 +29,7 @@ const draw = (name: string, typeId: number, size: number) =>
         });
 
         // A furni that never comes, such as one without files on the hotel, falls back to the drawn fish.
-        setTimeout(() => void finish(null), 10000);
+        timer = window.setTimeout(() => void finish(null), 10000);
 
         if (!result) void finish(null);
         else if (loaded && result.data) void finish(result);
@@ -94,10 +96,10 @@ export const setAssetResolver = (resolve: (path: string) => string) => {
 /** A file of the plugin, such as `fish/sea-turtle.png`: no scheme, no leading slash, and not a furni name. */
 const isPluginFile = (image: string) => !isFurniName(image) && !/^([a-z]+:|\/)/i.test(image);
 
-const loadImage = (src: string) =>
+const loadImage = (src: string, shared: boolean) =>
     new Promise<HTMLImageElement | null>((resolve) => {
         const image = new Image();
-        image.crossOrigin = 'anonymous';
+        if (shared) image.crossOrigin = 'anonymous';
         image.onload = () => resolve(image);
         image.onerror = () => resolve(null);
         image.src = src;
@@ -118,18 +120,27 @@ const furniPicture = async (name: string, box: number, shadow: string | null) =>
     return (small && cleaned(small, shadow)) ?? big;
 };
 
-/** A picture from an address or from the plugin folder. One that the page may not read stays as it is, without a shadow. */
+/**
+ * A picture from an address or from the plugin folder. A server that does not share its pictures with other sites gives a
+ * picture the page may not read: it shows as it is, and has no shadow.
+ */
 const filePicture = async (image: string, shadow: string | null): Promise<Picture | null> => {
     const src = isPluginFile(image) ? assetOf(`img/${image}`) : image;
-    const loaded = await loadImage(src);
+    const loaded = await loadImage(src, true);
 
-    if (!loaded) return null;
-
-    try {
-        return cleaned(loaded, shadow);
-    } catch {
-        return shadow ? null : { src, width: loaded.width, height: loaded.height };
+    if (loaded) {
+        try {
+            return cleaned(loaded, shadow);
+        } catch {
+            // Read below as a plain picture.
+        }
     }
+
+    if (shadow) return null;
+
+    const plain = await loadImage(src, false);
+
+    return plain && { src, width: plain.width, height: plain.height };
 };
 
 /**
@@ -143,8 +154,8 @@ export const fishPicture = (image: string, box: number, shadow: string | null) =
     if (!picture) {
         picture = (isFurniName(image) ? furniPicture(image, box, shadow) : filePicture(image, shadow)).catch(() => null);
         pictures.set(key, picture);
-        // The furni data may come later, so a miss is tried again next time.
-        void picture.then((found) => found || pictures.delete(key));
+        // The furni data may come later, so a missing furni is tried again next time.
+        if (isFurniName(image)) void picture.then((found) => found || pictures.delete(key));
     }
 
     return picture;

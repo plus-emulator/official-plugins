@@ -52,12 +52,13 @@ export default definePlugin({
 
             if (now !== 'idle' && now !== 'missed' && now !== 'caught') return;
 
-            ticket++;
+            const asked = ++ticket;
             session.set({ phase: 'casting' });
 
             try {
                 const answer = await volt.messages.request(messages.cast, {});
 
+                if (ticket !== asked) return;
                 if (!answer.ok) return miss(errorText(answer.error));
 
                 play('cast');
@@ -79,7 +80,7 @@ export default definePlugin({
                     });
                 });
             } catch {
-                miss('fishing.error.no_answer');
+                if (ticket === asked) miss('fishing.error.no_answer');
             }
         };
 
@@ -89,18 +90,19 @@ export default definePlugin({
             if (current.phase !== 'bite' && current.phase !== 'waiting') return;
 
             const cast = current.cast;
-            ticket++;
+            const asked = ++ticket;
             session.set({ phase: 'striking', cast });
 
             try {
                 const answer = await volt.messages.request(messages.strike, { cast });
 
+                if (ticket !== asked) return;
                 if (!answer.ok) return miss(answer.error === 'too_early' ? 'fishing.missed.early' : answer.error === 'too_late' ? 'fishing.missed.late' : errorText(answer.error));
 
                 play('strike');
                 session.set({ phase: 'fight', cast, fight: answer.fight });
             } catch {
-                miss('fishing.error.no_answer');
+                if (ticket === asked) miss('fishing.error.no_answer');
             }
         };
 
@@ -109,11 +111,13 @@ export default definePlugin({
 
             if (current.phase !== 'fight' || current.cast !== cast) return;
 
+            const asked = ticket;
             session.set({ phase: 'landing', cast, fight: current.fight, caught });
 
             try {
                 const answer = await volt.messages.request(messages.land, { cast, caught });
 
+                if (ticket !== asked) return;
                 if (answer.ok && answer.catch.fishId > 0) {
                     const mine = ++ticket;
                     const landed = fish.get().find((one) => one.id === answer.catch.fishId);
@@ -136,7 +140,7 @@ export default definePlugin({
                     miss('fishing.missed.escaped');
                 }
             } catch {
-                miss('fishing.missed.escaped');
+                if (ticket === asked) miss('fishing.missed.escaped');
             }
         };
 
@@ -187,7 +191,7 @@ export default definePlugin({
             spot.set(body);
 
             // The server put the rod away: the player walked off or left the room.
-            if (!body.rodOut && (session.get().phase === 'waiting' || session.get().phase === 'bite')) {
+            if (!body.rodOut && ['waiting', 'bite', 'striking', 'fight'].includes(session.get().phase)) {
                 ticket++;
                 session.set({ phase: 'idle' });
             }
@@ -224,31 +228,36 @@ export default definePlugin({
         });
 
         // Space strikes while the float is under water, also from the chat bar while it is empty. During the fight the arrow
-        // keys move the light and Escape lets the fish go, wherever the focus is, so the avatar does not walk off the shore.
+        // keys move the light and Escape lets the fish go, so the avatar does not walk off the shore. Volt's own room keys
+        // listen on the window too, so only stopping the event at once keeps them from walking the avatar.
         const onKey = (event: KeyboardEvent) => {
             const target = event.target;
             const field = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null;
             const typing = (field !== null && field.value !== '') || (target instanceof HTMLElement && target.isContentEditable);
             const phase = session.get().phase;
 
-            if (phase === 'bite' && event.code === 'Space' && !typing) {
+            if (typing || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+            const take = () => {
                 event.preventDefault();
-                event.stopPropagation();
+                event.stopImmediatePropagation();
+            };
+
+            if (phase === 'bite' && event.code === 'Space') {
+                take();
                 void strike();
             } else if (phase === 'fight' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-                event.preventDefault();
-                event.stopPropagation();
+                take();
                 nudge(event.key === 'ArrowLeft' ? -0.06 : 0.06);
             } else if (phase === 'fight' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-                event.preventDefault();
-                event.stopPropagation();
+                take();
             } else if (phase === 'fight' && event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
+                take();
                 letGo();
             }
         };
 
+        removeKeys();
         window.addEventListener('keydown', onKey, true);
         removeKeys = () => window.removeEventListener('keydown', onKey, true);
 

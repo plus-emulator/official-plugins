@@ -33,6 +33,9 @@ export const aimAt = (clientX: number) => {
     if (!water || !current) return;
 
     const rect = water.getBoundingClientRect();
+
+    if (!rect.width) return;
+
     current.state.aim = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
 };
 
@@ -43,7 +46,7 @@ export const nudge = (by: number) => {
 
 /**
  * The fight above the head of the own avatar: the water with the dark shape of the fish, the light of the line, the reel and
- * the strain. The mouse anywhere on the screen moves the light, so the room stays in view the whole time.
+ * the strain. The mouse anywhere over the room moves the light, so the room stays in view the whole time.
  */
 export const FightHud = ({ volt, cast, view, landing, onEnd }: { volt: VoltPluginApi; cast: number; view: FightView; landing: boolean; onEnd(caught: boolean): void }) => {
     const box = useRef<HTMLDivElement>(null);
@@ -68,8 +71,15 @@ export const FightHud = ({ volt, cast, view, landing, onEnd }: { volt: VoltPlugi
         current = fight;
         water = waterBox.current;
 
+        let drawnWidth = 0;
+
         const paint = (now: FightState) => {
             const width = waterBox.current?.clientWidth ?? 0;
+
+            if (width !== drawnWidth && box.current) {
+                drawnWidth = width;
+                box.current.style.setProperty('--fishing-water', `${width}px`);
+            }
 
             if (box.current) {
                 box.current.dataset.in = String(now.inZone);
@@ -183,7 +193,7 @@ export const CatchPop = ({ volt, fish, caught }: { volt: VoltPluginApi; fish: Fi
     </div>
 );
 
-/** While the fish is on the line, the whole screen follows the mouse, and a click does not walk the avatar off the shore. */
+/** While the fish is on the line, the whole room follows the mouse, and a click does not walk the avatar off the shore. */
 export const AimLayer = () => (
     <div
         className="fishing-aim"

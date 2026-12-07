@@ -74,7 +74,7 @@ export const BucketContent = ({ volt, fish, rows, busy, sell }: BucketProps) => 
     const entries = bucketEntries(fish.use(), rows.use());
     const selling = busy.use();
     const known = entries.filter((entry) => (entry.row?.caught ?? 0) > 0).length;
-    const species = entries.filter((entry) => entry.fish.catchable).length;
+    const species = entries.filter((entry) => entry.fish.catchable || (entry.row?.caught ?? 0) > 0).length;
     const total = entries.reduce((sum, entry) => sum + (entry.row?.count ?? 0), 0);
     const value = worth(entries);
 

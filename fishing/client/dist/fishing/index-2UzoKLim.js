@@ -9,13 +9,13 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	kind: "request",
 	name: e
 }), c = (e) => Object.freeze({ ...e }), l = globalThis.__voltSharedModules.react, u = (e, t) => e[t], d = /* @__PURE__ */ u(l, "useEffect"), f = /* @__PURE__ */ u(l, "useRef"), p = /* @__PURE__ */ u(l, "useState"), m = globalThis.__voltSharedModules["@volt/renderer"], h = (e, t) => e[t], g = /* @__PURE__ */ h(m, "GetRoomEngine"), _ = /* @__PURE__ */ h(m, "GetSessionDataManager"), v = /* @__PURE__ */ h(m, "Vector3d"), y = (e) => /^[a-z0-9_*]+$/i.test(e), b = (e, t, n) => new Promise((r) => {
-	let i = !1, a = async (e) => {
-		i || (i = !0, r(e?.data ? await e.getImage() : null));
-	}, o = g(), s = o.isRoomContentTypeLoaded(e), c = o.getFurnitureFloorImage(t, new v(2), n, {
-		imageReady: (e) => void a(e),
-		imageFailed: () => void a(null)
+	let i = !1, a = 0, o = async (e) => {
+		i || (i = !0, window.clearTimeout(a), r(e?.data ? await e.getImage() : null));
+	}, s = g(), c = s.isRoomContentTypeLoaded(e), l = s.getFurnitureFloorImage(t, new v(2), n, {
+		imageReady: (e) => void o(e),
+		imageFailed: () => void o(null)
 	});
-	setTimeout(() => void a(null), 1e4), c ? s && c.data && a(c) : a(null);
+	a = window.setTimeout(() => void o(null), 1e4), l ? c && l.data && o(l) : o(null);
 }), x = (e, t) => {
 	let n = document.createElement("canvas");
 	n.width = e.width, n.height = e.height;
@@ -40,9 +40,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	};
 }, S = /* @__PURE__ */ new Map(), C = (e) => e, ee = (e) => {
 	C = e;
-}, te = (e) => !y(e) && !/^([a-z]+:|\/)/i.test(e), w = (e) => new Promise((t) => {
-	let n = new Image();
-	n.crossOrigin = "anonymous", n.onload = () => t(n), n.onerror = () => t(null), n.src = e;
+}, te = (e) => !y(e) && !/^([a-z]+:|\/)/i.test(e), w = (e, t) => new Promise((n) => {
+	let r = new Image();
+	t && (r.crossOrigin = "anonymous"), r.onload = () => n(r), r.onerror = () => n(null), r.src = e;
 }), ne = async (e, t, n) => {
 	let r = _().getFloorItemDataByName(e);
 	if (!r) return null;
@@ -51,25 +51,25 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	let o = await b(e, r.id, 32);
 	return (o && x(o, n)) ?? a;
 }, re = async (e, t) => {
-	let n = te(e) ? C(`img/${e}`) : e, r = await w(n);
-	if (!r) return null;
-	try {
+	let n = te(e) ? C(`img/${e}`) : e, r = await w(n, !0);
+	if (r) try {
 		return x(r, t);
-	} catch {
-		return t ? null : {
-			src: n,
-			width: r.width,
-			height: r.height
-		};
-	}
-}, T = (e, t, n) => {
+	} catch {}
+	if (t) return null;
+	let i = await w(n, !1);
+	return i && {
+		src: n,
+		width: i.width,
+		height: i.height
+	};
+}, ie = (e, t, n) => {
 	let r = `${e}|${t}|${n ?? ""}`, i = S.get(r);
-	return i || (i = (y(e) ? ne(e, t, n) : re(e, n)).catch(() => null), S.set(r, i), i.then((e) => e || S.delete(r))), i;
-}, E = (e, t, n) => {
+	return i || (i = (y(e) ? ne(e, t, n) : re(e, n)).catch(() => null), S.set(r, i), y(e) && i.then((e) => e || S.delete(r))), i;
+}, T = (e, t, n) => {
 	let [r, i] = p(void 0);
 	return d(() => {
 		let r = !0;
-		if (i(void 0), e) return T(e, t, n).then((e) => {
+		if (i(void 0), e) return ie(e, t, n).then((e) => {
 			r && i(e);
 		}), () => {
 			r = !1;
@@ -79,13 +79,13 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		t,
 		n
 	]), r;
-}, ie = [
+}, E = [
 	"Common",
 	"Uncommon",
 	"Rare",
 	"Epic",
 	"Legendary"
-], D = (e) => ie.indexOf(e), O = (e) => e < 1e3 ? `${e} g` : `${(e / 1e3).toFixed(2)} kg`, ae = (e, t) => {
+], D = (e) => E.indexOf(e), O = (e) => e < 1e3 ? `${e} g` : `${(e / 1e3).toFixed(2)} kg`, ae = (e, t) => {
 	let n = new Map(t.map((e) => [e.fishId, e]));
 	return e.map((e) => ({
 		fish: e,
@@ -94,21 +94,21 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		let n = +((e.row?.caught ?? 0) > 0);
 		return +((t.row?.caught ?? 0) > 0) - n || D(t.fish.rarity) - D(e.fish.rarity) || e.fish.name.localeCompare(t.fish.name);
 	});
-}, k = (e) => {
+}, oe = (e) => {
 	let t = /* @__PURE__ */ new Map();
 	for (let { fish: n, row: r } of e) !r || r.count === 0 || n.price.amount <= 0 || t.set(n.price.currency, (t.get(n.price.currency) ?? 0) + r.count * n.price.amount);
 	return [...t].sort(([e], [t]) => e - t).map(([e, t]) => ({
 		currency: e,
 		amount: t
 	}));
-}, oe = (e) => {
+}, se = (e) => {
 	let t = e >>> 0 || 1;
 	return () => {
 		t = t + 0x6d2b79f5 >>> 0;
 		let e = t;
 		return e = Math.imul(e ^ e >>> 15, e | 1), e ^= e + Math.imul(e ^ e >>> 7, e | 61), ((e ^ e >>> 14) >>> 0) / 4294967296;
 	};
-}, A = {
+}, k = {
 	Slim: [
 		"...........oo.............",
 		".........ooffo............",
@@ -186,58 +186,58 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		"...............oosso........",
 		".................oo........."
 	]
-}, se = /^#[0-9a-f]{6}$/i, j = (e, t) => {
-	let n = se.test(e) ? e : t;
+}, ce = /^#[0-9a-f]{6}$/i, A = (e, t) => {
+	let n = ce.test(e) ? e : t;
 	return {
 		r: parseInt(n.slice(1, 3), 16),
 		g: parseInt(n.slice(3, 5), 16),
 		b: parseInt(n.slice(5, 7), 16)
 	};
-}, M = (e, t, n) => ({
+}, j = (e, t, n) => ({
 	r: Math.round(e.r + (t.r - e.r) * n),
 	g: Math.round(e.g + (t.g - e.g) * n),
 	b: Math.round(e.b + (t.b - e.b) * n)
-}), N = {
+}), M = {
 	r: 255,
 	g: 255,
 	b: 255
-}, P = {
+}, N = {
 	r: 0,
 	g: 0,
 	b: 0
-}, ce = (e, t) => {
-	let [n, r, i] = e.split(",").map((e) => e.trim()), a = j(n ?? "", "#8a96a3"), o = j(r ?? "", "#5d6874"), s = j(i ?? "", "#dfe5ea");
+}, le = (e, t) => {
+	let [n, r, i] = e.split(",").map((e) => e.trim()), a = A(n ?? "", "#8a96a3"), o = A(r ?? "", "#5d6874"), s = A(i ?? "", "#dfe5ea");
 	return {
-		o: M(o, P, .62),
-		h: M(a, N, t === "Glow" ? .55 : .32),
+		o: j(o, N, .62),
+		h: j(a, M, t === "Glow" ? .55 : .32),
 		b: a,
-		s: M(a, P, .24),
+		s: j(a, N, .24),
 		w: s,
 		f: o,
-		e: N,
+		e: M,
 		p: {
 			r: 20,
 			g: 20,
 			b: 24
 		},
 		mark: o,
-		markLight: M(o, N, .25),
-		scale: M(a, P, .14),
-		scaleLight: M(a, N, .12)
+		markLight: j(o, M, .25),
+		scale: j(a, N, .14),
+		scaleLight: j(a, M, .12)
 	};
-}, le = (e, t) => {
+}, P = (e, t) => {
 	let n = e[0].length, r = Math.round(n * .24), i = Math.round(n * .74);
 	return e.map((e, n) => [...e].map((e, a) => e !== "h" && e !== "b" && e !== "s" || a < r || a > i ? e : t === "Stripes" && Math.floor((a - r) / 3) % 2 == 1 ? e === "h" ? "M" : "m" : t === "Spots" && (a * 5 + n * 3) % 9 == 0 && e !== "h" ? "m" : t === "Spots" && (a * 5 + n * 3) % 9 == 0 ? "M" : t === "Scales" && e !== "h" && (a + n % 2 * 2) % 4 == 0 ? "c" : t === "Scales" && e === "h" && (a + n % 2 * 2) % 4 == 0 ? "C" : e).join(""));
 };
-Object.keys(A);
+Object.keys(k);
 var ue = (e) => {
-	let t = A[e] ?? A.Round;
+	let t = k[e] ?? k.Round;
 	return {
 		width: t[0].length,
 		height: t.length
 	};
 }, de = (e, t = null) => {
-	let n = le(A[e.shape] ?? A.Round, e.pattern), r = ce(e.colors, e.pattern), i = {
+	let n = P(k[e.shape] ?? k.Round, e.pattern), r = le(e.colors, e.pattern), i = {
 		...r,
 		m: r.mark,
 		M: r.markLight,
@@ -248,7 +248,7 @@ var ue = (e) => {
 }, F = /* @__PURE__ */ new Map(), fe = (e, t = null) => {
 	let n = `${e.shape}|${e.pattern}|${e.colors}|${t ?? ""}`, r = F.get(n);
 	if (r) return r;
-	let i = de(e, t ? j(t, "#000000") : null), a = document.createElement("canvas");
+	let i = de(e, t ? A(t, "#000000") : null), a = document.createElement("canvas");
 	a.width = i[0].length, a.height = i.length;
 	let o = a.getContext("2d");
 	if (!o) return "";
@@ -269,36 +269,36 @@ var ue = (e) => {
 	".owwwo.",
 	"..ooo..",
 	"...o..."
-], L = {
+], pe = {
 	o: "#2b1a14",
 	r: "#e8382f",
 	h: "#ff9a8c",
 	w: "#f4f4f4"
-}, R = "", z = () => {
-	if (R) return R;
+}, L = "", R = () => {
+	if (L) return L;
 	let e = document.createElement("canvas");
 	e.width = I[0].length, e.height = I.length;
 	let t = e.getContext("2d");
 	return t ? (I.forEach((e, n) => [...e].forEach((e, r) => {
-		e !== "." && (t.fillStyle = L[e], t.fillRect(r, n, 1, 1));
-	})), R = e.toDataURL("image/png"), R) : "";
-}, B = {
+		e !== "." && (t.fillStyle = pe[e], t.fillRect(r, n, 1, 1));
+	})), L = e.toDataURL("image/png"), L) : "";
+}, z = {
 	width: I[0].length,
 	height: I.length
-}, V = globalThis.__voltSharedModules["react/jsx-runtime"], H = (e, t) => e[t], pe = /* @__PURE__ */ H(V, "Fragment"), U = /* @__PURE__ */ H(V, "jsx"), W = /* @__PURE__ */ H(V, "jsxs"), G = ({ fish: e, scale: t = 2, box: n = 96, shadow: r, zoom: i = !1, className: a, style: o }) => {
-	let s = E(e.image, n, r ?? null), c = [
+}, B = globalThis.__voltSharedModules["react/jsx-runtime"], V = (e, t) => e[t], me = /* @__PURE__ */ V(B, "Fragment"), H = /* @__PURE__ */ V(B, "jsx"), U = /* @__PURE__ */ V(B, "jsxs"), W = ({ fish: e, scale: t = 2, box: n = 96, shadow: r, zoom: i = !1, className: a, style: o }) => {
+	let s = T(e.image, n, r ?? null), c = [
 		"fishing-art",
 		r ? "fishing-art--shadow" : "",
 		!r && e.pattern === "Glow" ? "fishing-art--glow" : "",
 		a ?? ""
 	].filter(Boolean).join(" ");
-	if (e.image && s === void 0) return /* @__PURE__ */ U("span", {
+	if (e.image && s === void 0) return /* @__PURE__ */ H("span", {
 		className: `${c} fishing-art--loading`,
 		style: o
 	});
 	if (s) {
 		let t = i && s.width * 2 <= n && s.height * 2 <= n ? 2 : 1;
-		return /* @__PURE__ */ U("img", {
+		return /* @__PURE__ */ H("img", {
 			className: `${c} fishing-art--furni`,
 			src: s.src,
 			alt: r ? "" : e.name,
@@ -314,7 +314,7 @@ var ue = (e) => {
 		});
 	}
 	let { width: l, height: u } = ue(e.shape);
-	return /* @__PURE__ */ U("img", {
+	return /* @__PURE__ */ H("img", {
 		className: c,
 		src: fe(e, r ?? null),
 		alt: r ? "" : e.name,
@@ -323,130 +323,130 @@ var ue = (e) => {
 		style: o,
 		draggable: !1
 	});
-}, K = ({ scale: e = 2, className: t }) => /* @__PURE__ */ U("img", {
+}, G = ({ scale: e = 2, className: t }) => /* @__PURE__ */ H("img", {
 	className: `fishing-float ${t ?? ""}`,
-	src: z(),
+	src: R(),
 	alt: "",
-	width: B.width * e,
-	height: B.height * e,
+	width: z.width * e,
+	height: z.height * e,
 	draggable: !1
-}), me = ({ prices: e }) => /* @__PURE__ */ U("div", {
+}), he = ({ prices: e }) => /* @__PURE__ */ H("div", {
 	className: "fishing-prices",
-	children: e.map((e) => /* @__PURE__ */ W("div", {
+	children: e.map((e) => /* @__PURE__ */ U("div", {
 		className: "fishing-price",
-		children: [/* @__PURE__ */ U(i, { type: e.currency }), /* @__PURE__ */ U("div", { children: e.amount.toLocaleString() })]
+		children: [/* @__PURE__ */ H(i, { type: e.currency }), /* @__PURE__ */ H("div", { children: e.amount.toLocaleString() })]
 	}, e.currency))
-}), he = ({ volt: e, entry: t, busy: n, sell: a }) => {
+}), K = ({ volt: e, entry: t, busy: n, sell: a }) => {
 	let { fish: o, row: s } = t, c = (s?.caught ?? 0) > 0, l = s?.count ?? 0;
-	return c ? /* @__PURE__ */ W("div", {
+	return c ? /* @__PURE__ */ U("div", {
 		className: "fishing-card",
 		"data-rarity": o.rarity,
 		"data-empty": l === 0 || void 0,
 		children: [
-			/* @__PURE__ */ W("div", {
+			/* @__PURE__ */ U("div", {
 				className: "fishing-card__art",
-				children: [/* @__PURE__ */ U(G, {
+				children: [/* @__PURE__ */ H(W, {
 					fish: o,
 					scale: 3,
 					box: 60
-				}), /* @__PURE__ */ W("div", {
+				}), /* @__PURE__ */ U("div", {
 					className: "fishing-card__count",
 					children: ["×", l.toLocaleString()]
 				})]
 			}),
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-card__name",
 				title: o.name,
 				children: o.name
 			}),
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-card__line",
 				children: e.text("fishing.bucket.best", { weight: O(s.bestGrams) })
 			}),
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-card__foot",
-				children: o.price.amount > 0 ? /* @__PURE__ */ W(pe, { children: [/* @__PURE__ */ W("div", {
+				children: o.price.amount > 0 ? /* @__PURE__ */ U(me, { children: [/* @__PURE__ */ U("div", {
 					className: "fishing-price",
 					title: e.text("fishing.bucket.each"),
-					children: [/* @__PURE__ */ U(i, { type: o.price.currency }), /* @__PURE__ */ U("div", { children: o.price.amount.toLocaleString() })]
-				}), /* @__PURE__ */ U(r, {
+					children: [/* @__PURE__ */ H(i, { type: o.price.currency }), /* @__PURE__ */ H("div", { children: o.price.amount.toLocaleString() })]
+				}), /* @__PURE__ */ H(r, {
 					variant: "secondary",
 					disabled: n || l === 0,
 					onClick: () => a(o.id),
 					children: e.text("fishing.bucket.sell")
-				})] }) : /* @__PURE__ */ U("div", {
+				})] }) : /* @__PURE__ */ H("div", {
 					className: "fishing-card__line",
 					children: e.text("fishing.bucket.no_price")
 				})
 			})
 		]
-	}) : /* @__PURE__ */ W("div", {
+	}) : /* @__PURE__ */ U("div", {
 		className: "fishing-card",
 		"data-unknown": "true",
 		"data-rarity": o.rarity,
 		children: [
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-card__art",
-				children: /* @__PURE__ */ U(G, {
+				children: /* @__PURE__ */ H(W, {
 					fish: o,
 					scale: 3,
 					box: 60,
 					shadow: "#5d636c"
 				})
 			}),
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-card__name",
 				children: e.text("fishing.bucket.unknown")
 			}),
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-card__line",
 				children: e.text(`fishing.rarity.${o.rarity.toLowerCase()}`)
 			})
 		]
 	});
 }, ge = ({ volt: e, fish: t, rows: n, busy: i, sell: a }) => {
-	let o = ae(t.use(), n.use()), s = i.use(), c = o.filter((e) => (e.row?.caught ?? 0) > 0).length, l = o.filter((e) => e.fish.catchable).length, u = o.reduce((e, t) => e + (t.row?.count ?? 0), 0), d = k(o);
-	return /* @__PURE__ */ W("div", {
+	let o = ae(t.use(), n.use()), s = i.use(), c = o.filter((e) => (e.row?.caught ?? 0) > 0).length, l = o.filter((e) => e.fish.catchable || (e.row?.caught ?? 0) > 0).length, u = o.reduce((e, t) => e + (t.row?.count ?? 0), 0), d = oe(o);
+	return /* @__PURE__ */ U("div", {
 		className: "fishing-bucket",
 		children: [
-			/* @__PURE__ */ W("div", {
+			/* @__PURE__ */ U("div", {
 				className: "fishing-bucket__head",
 				children: [
-					/* @__PURE__ */ W("div", {
+					/* @__PURE__ */ U("div", {
 						className: "fishing-stat",
-						children: [/* @__PURE__ */ W("div", {
+						children: [/* @__PURE__ */ U("div", {
 							className: "fishing-stat__value",
 							children: [
 								c,
 								"/",
 								l
 							]
-						}), /* @__PURE__ */ U("div", {
+						}), /* @__PURE__ */ H("div", {
 							className: "fishing-stat__label",
 							children: e.text("fishing.bucket.species")
 						})]
 					}),
-					/* @__PURE__ */ W("div", {
+					/* @__PURE__ */ U("div", {
 						className: "fishing-stat",
-						children: [/* @__PURE__ */ U("div", {
+						children: [/* @__PURE__ */ H("div", {
 							className: "fishing-stat__value",
 							children: u.toLocaleString()
-						}), /* @__PURE__ */ U("div", {
+						}), /* @__PURE__ */ H("div", {
 							className: "fishing-stat__label",
 							children: e.text("fishing.bucket.fish")
 						})]
 					}),
-					/* @__PURE__ */ W("div", {
+					/* @__PURE__ */ U("div", {
 						className: "fishing-stat fishing-stat--worth",
-						children: [d.length ? /* @__PURE__ */ U(me, { prices: d }) : /* @__PURE__ */ U("div", {
+						children: [d.length ? /* @__PURE__ */ H(he, { prices: d }) : /* @__PURE__ */ H("div", {
 							className: "fishing-stat__value",
 							children: "-"
-						}), /* @__PURE__ */ U("div", {
+						}), /* @__PURE__ */ H("div", {
 							className: "fishing-stat__label",
 							children: e.text("fishing.bucket.worth")
 						})]
 					}),
-					/* @__PURE__ */ U(r, {
+					/* @__PURE__ */ H(r, {
 						variant: "primary",
 						disabled: s !== null || d.length === 0,
 						onClick: () => a(0),
@@ -454,26 +454,26 @@ var ue = (e) => {
 					})
 				]
 			}),
-			o.length === 0 ? /* @__PURE__ */ U("div", {
+			o.length === 0 ? /* @__PURE__ */ H("div", {
 				className: "fishing-bucket__empty",
 				children: e.text("fishing.bucket.empty")
-			}) : /* @__PURE__ */ U("div", {
+			}) : /* @__PURE__ */ H("div", {
 				className: "fishing-bucket__grid",
-				children: o.map((t) => /* @__PURE__ */ U(he, {
+				children: o.map((t) => /* @__PURE__ */ H(K, {
 					volt: e,
 					entry: t,
 					busy: s !== null,
 					sell: a
 				}, t.fish.id))
 			}),
-			c === 0 && o.length > 0 && /* @__PURE__ */ U("div", {
+			c === 0 && o.length > 0 && /* @__PURE__ */ H("div", {
 				className: "fishing-bucket__tip",
 				children: e.text("fishing.bucket.tip")
 			})
 		]
 	});
 }, _e = (e) => {
-	let t = oe(e.seed), n = (e.difficulty - 1) / 9, r = .12 + n * .2, i = e.zone / 2, a = .5, o = 0, s = 600, c = 0, l = 0, u = {
+	let t = se(e.seed), n = (e.difficulty - 1) / 9, r = .12 + n * .2, i = e.zone / 2, a = .5, o = 0, s = 600, c = 0, l = 0, u = {
 		fish: .5,
 		facing: 1,
 		dashing: !1,
@@ -512,7 +512,7 @@ var ue = (e) => {
 }, X = (e) => {
 	if (!J || !Y) return;
 	let t = J.getBoundingClientRect();
-	Y.state.aim = Math.min(1, Math.max(0, (e - t.left) / t.width));
+	t.width && (Y.state.aim = Math.min(1, Math.max(0, (e - t.left) / t.width)));
 }, xe = (e) => {
 	Y && (Y.state.aim = Math.min(1, Math.max(0, Y.state.aim + e)));
 }, Se = ({ volt: e, cast: t, view: n, landing: r, onEnd: i }) => {
@@ -520,44 +520,44 @@ var ue = (e) => {
 	m.current = i, d(() => {
 		let e = be(t, n), { state: r, step: i } = e, d = 0, f = performance.now(), p = f + ve, h = !1;
 		Y = e, J = o.current;
-		let _ = (e) => {
+		let _ = 0, v = (e) => {
 			let t = o.current?.clientWidth ?? 0;
-			a.current && (a.current.dataset.in = String(e.inZone), a.current.dataset.dash = String(e.dashing)), s.current && (s.current.style.transform = `translateX(${Math.round(e.fish * t)}px) scaleX(${e.facing})`), c.current && (c.current.style.transform = `translateX(${Math.round(e.zone * t)}px)`), l.current && (l.current.style.transform = `scaleX(${e.reel.toFixed(3)})`), u.current && (u.current.style.transform = `scaleX(${e.strain.toFixed(3)})`);
-		}, v = (e) => {
+			t !== _ && a.current && (_ = t, a.current.style.setProperty("--fishing-water", `${t}px`)), a.current && (a.current.dataset.in = String(e.inZone), a.current.dataset.dash = String(e.dashing)), s.current && (s.current.style.transform = `translateX(${Math.round(e.fish * t)}px) scaleX(${e.facing})`), c.current && (c.current.style.transform = `translateX(${Math.round(e.zone * t)}px)`), l.current && (l.current.style.transform = `scaleX(${e.reel.toFixed(3)})`), u.current && (u.current.style.transform = `scaleX(${e.strain.toFixed(3)})`);
+		}, y = (e) => {
 			let t = e - f;
-			f = e, e >= p && !h && (h = !0, g(!0)), h && i(t), _(r), r.ended ? m.current(r.ended === "caught") : d = requestAnimationFrame(v);
+			f = e, e >= p && !h && (h = !0, g(!0)), h && i(t), v(r), r.ended ? m.current(r.ended === "caught") : d = requestAnimationFrame(y);
 		};
-		return d = requestAnimationFrame(v), () => {
+		return d = requestAnimationFrame(y), () => {
 			cancelAnimationFrame(d), Y === e && (Y = null, J = null);
 		};
 	}, [t, n]);
 	let _ = r ? "fishing.hud.landing" : h ? "fishing.hud.hint" : "fishing.hud.hooked";
-	return /* @__PURE__ */ W("div", {
+	return /* @__PURE__ */ U("div", {
 		ref: a,
 		className: "fishing-hud",
 		"data-rarity": n.rarity,
 		"data-in": "true",
 		style: { "--fishing-zone": n.zone },
 		children: [
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: `fishing-hud__title ${h ? "" : "fishing-hud__title--pop"}`,
 				children: e.text(_)
 			}),
-			/* @__PURE__ */ W("div", {
+			/* @__PURE__ */ U("div", {
 				ref: o,
 				className: "fishing-hud__water",
 				children: [
-					/* @__PURE__ */ U("i", { className: "fishing-hud__waves" }),
-					/* @__PURE__ */ U("i", { className: "fishing-hud__floor" }),
-					/* @__PURE__ */ W("div", {
+					/* @__PURE__ */ H("i", { className: "fishing-hud__waves" }),
+					/* @__PURE__ */ H("i", { className: "fishing-hud__floor" }),
+					/* @__PURE__ */ U("div", {
 						ref: c,
 						className: "fishing-hud__zone",
-						children: [/* @__PURE__ */ U("i", { className: "fishing-hud__beam" }), /* @__PURE__ */ U(K, { className: "fishing-hud__float" })]
+						children: [/* @__PURE__ */ H("i", { className: "fishing-hud__beam" }), /* @__PURE__ */ H(G, { className: "fishing-hud__float" })]
 					}),
-					/* @__PURE__ */ U("div", {
+					/* @__PURE__ */ H("div", {
 						ref: s,
 						className: "fishing-hud__fish",
-						children: /* @__PURE__ */ U(G, {
+						children: /* @__PURE__ */ H(W, {
 							fish: {
 								shape: n.shape,
 								pattern: "Plain",
@@ -572,24 +572,24 @@ var ue = (e) => {
 					})
 				]
 			}),
-			/* @__PURE__ */ W("div", {
+			/* @__PURE__ */ U("div", {
 				className: "fishing-hud__bars",
-				children: [/* @__PURE__ */ W("div", {
+				children: [/* @__PURE__ */ U("div", {
 					className: "fishing-hud__bar fishing-hud__bar--reel",
 					title: e.text("fishing.meter.reel"),
-					children: [/* @__PURE__ */ U("i", { className: "fishing-hud__icon fishing-hud__icon--reel" }), /* @__PURE__ */ U("div", {
+					children: [/* @__PURE__ */ H("i", { className: "fishing-hud__icon fishing-hud__icon--reel" }), /* @__PURE__ */ H("div", {
 						className: "fishing-hud__track",
-						children: /* @__PURE__ */ U("div", {
+						children: /* @__PURE__ */ H("div", {
 							ref: l,
 							className: "fishing-hud__fill"
 						})
 					})]
-				}), /* @__PURE__ */ W("div", {
+				}), /* @__PURE__ */ U("div", {
 					className: "fishing-hud__bar fishing-hud__bar--strain",
 					title: e.text("fishing.meter.strain"),
-					children: [/* @__PURE__ */ U("i", { className: "fishing-hud__icon fishing-hud__icon--strain" }), /* @__PURE__ */ U("div", {
+					children: [/* @__PURE__ */ H("i", { className: "fishing-hud__icon fishing-hud__icon--strain" }), /* @__PURE__ */ H("div", {
 						className: "fishing-hud__track",
-						children: /* @__PURE__ */ U("div", {
+						children: /* @__PURE__ */ H("div", {
 							ref: u,
 							className: "fishing-hud__fill"
 						})
@@ -598,57 +598,57 @@ var ue = (e) => {
 			})
 		]
 	});
-}, Ce = ({ volt: e, fish: t, caught: n }) => /* @__PURE__ */ W("div", {
+}, Ce = ({ volt: e, fish: t, caught: n }) => /* @__PURE__ */ U("div", {
 	className: "fishing-pop",
 	"data-rarity": t.rarity,
-	children: [/* @__PURE__ */ W("div", {
+	children: [/* @__PURE__ */ U("div", {
 		className: "fishing-pop__fish",
 		children: [
-			/* @__PURE__ */ U("i", {
+			/* @__PURE__ */ H("i", {
 				className: "fishing-pop__rays",
 				"aria-hidden": "true"
 			}),
-			Array.from({ length: 6 }, (e, t) => /* @__PURE__ */ U("i", {
+			Array.from({ length: 6 }, (e, t) => /* @__PURE__ */ H("i", {
 				className: "fishing-pop__spark",
 				style: { "--i": t },
 				"aria-hidden": "true"
 			}, t)),
-			/* @__PURE__ */ U(G, {
+			/* @__PURE__ */ H(W, {
 				fish: t,
 				scale: 3,
 				box: 110,
 				zoom: !0
 			})
 		]
-	}), /* @__PURE__ */ W("div", {
+	}), /* @__PURE__ */ U("div", {
 		className: "fishing-pop__card",
 		children: [
-			(n.newSpecies || n.record) && /* @__PURE__ */ U("div", {
+			(n.newSpecies || n.record) && /* @__PURE__ */ H("div", {
 				className: `fishing-pop__tag ${n.newSpecies ? "fishing-pop__tag--new" : "fishing-pop__tag--record"}`,
 				children: e.text(n.newSpecies ? "fishing.new_species" : "fishing.record")
 			}),
-			/* @__PURE__ */ U("div", {
+			/* @__PURE__ */ H("div", {
 				className: "fishing-pop__name",
 				children: t.name
 			}),
-			/* @__PURE__ */ W("div", {
+			/* @__PURE__ */ U("div", {
 				className: "fishing-pop__facts",
 				children: [
-					/* @__PURE__ */ U("div", {
+					/* @__PURE__ */ H("div", {
 						className: "fishing-chip",
 						"data-rarity": t.rarity,
 						children: e.text(`fishing.rarity.${t.rarity.toLowerCase()}`)
 					}),
-					/* @__PURE__ */ U("div", { children: O(n.grams) }),
-					t.price.amount > 0 && /* @__PURE__ */ W("div", {
+					/* @__PURE__ */ H("div", { children: O(n.grams) }),
+					t.price.amount > 0 && /* @__PURE__ */ U("div", {
 						className: "fishing-price",
-						children: [/* @__PURE__ */ U(i, { type: t.price.currency }), /* @__PURE__ */ U("div", { children: t.price.amount.toLocaleString() })]
+						children: [/* @__PURE__ */ H(i, { type: t.price.currency }), /* @__PURE__ */ H("div", { children: t.price.amount.toLocaleString() })]
 					})
 				]
 			})
 		]
 	})]
-}), we = () => /* @__PURE__ */ U("div", {
+}), we = () => /* @__PURE__ */ H("div", {
 	className: "fishing-aim",
 	onPointerMove: (e) => X(e.clientX),
 	onPointerDown: (e) => {
@@ -667,7 +667,7 @@ var ue = (e) => {
 	strike: s("fishing.strike")
 }), Te = ({ volt: e, session: t, fish: n, land: r }) => {
 	let i = t.use(), a = n.use();
-	if (i.phase === "fight" || i.phase === "landing") return /* @__PURE__ */ U(Se, {
+	if (i.phase === "fight" || i.phase === "landing") return /* @__PURE__ */ H(Se, {
 		volt: e,
 		cast: i.cast,
 		view: i.fight,
@@ -676,7 +676,7 @@ var ue = (e) => {
 	});
 	if (i.phase === "caught") {
 		let t = a.find((e) => e.id === i.catch.fishId);
-		return t ? /* @__PURE__ */ U(Ce, {
+		return t ? /* @__PURE__ */ H(Ce, {
 			volt: e,
 			fish: t,
 			caught: i.catch
@@ -686,7 +686,7 @@ var ue = (e) => {
 }, Ee = ({ volt: e, target: t, anglers: n, fish: r, session: i, land: a }) => {
 	let o = n.use().get(t.id), s = r.use(), c = i.use();
 	if (t.kind !== "user") return null;
-	if (t.isOwn && (c.phase === "fight" || c.phase === "landing" || c.phase === "caught")) return /* @__PURE__ */ U(Te, {
+	if (t.isOwn && (c.phase === "fight" || c.phase === "landing" || c.phase === "caught")) return /* @__PURE__ */ H(Te, {
 		volt: e,
 		session: i,
 		fish: r,
@@ -694,32 +694,32 @@ var ue = (e) => {
 	});
 	if (!o) return null;
 	switch (o.phase) {
-		case "Waiting": return /* @__PURE__ */ U("div", {
+		case "Waiting": return /* @__PURE__ */ H("div", {
 			className: "fishing-over",
 			"data-phase": "waiting",
 			"aria-hidden": "true",
-			children: /* @__PURE__ */ U(K, { className: "fishing-over__float" })
+			children: /* @__PURE__ */ H(G, { className: "fishing-over__float" })
 		});
-		case "Fighting": return /* @__PURE__ */ U("div", {
+		case "Fighting": return /* @__PURE__ */ H("div", {
 			className: "fishing-over",
 			"data-phase": "fighting",
 			"aria-hidden": "true",
-			children: /* @__PURE__ */ U("div", {
+			children: /* @__PURE__ */ H("div", {
 				className: "fishing-over__alert",
 				children: "!"
 			})
 		});
 		case "Caught": {
 			let e = s.find((e) => e.id === o.fishId);
-			return e ? /* @__PURE__ */ W("div", {
+			return e ? /* @__PURE__ */ U("div", {
 				className: "fishing-over",
 				"data-phase": "caught",
 				"data-rarity": e.rarity,
-				children: [/* @__PURE__ */ U(G, {
+				children: [/* @__PURE__ */ H(W, {
 					fish: e,
 					scale: 2,
 					box: 80
-				}), /* @__PURE__ */ W("div", {
+				}), /* @__PURE__ */ U("div", {
 					className: "fishing-over__label",
 					children: [
 						e.name,
@@ -729,31 +729,31 @@ var ue = (e) => {
 				})]
 			}) : null;
 		}
-		case "Escaped": return /* @__PURE__ */ W("div", {
+		case "Escaped": return /* @__PURE__ */ U("div", {
 			className: "fishing-over",
 			"data-phase": "escaped",
 			"aria-hidden": "true",
-			children: [/* @__PURE__ */ W("div", {
+			children: [/* @__PURE__ */ U("div", {
 				className: "fishing-over__splash",
 				children: [
-					/* @__PURE__ */ U("i", {}),
-					/* @__PURE__ */ U("i", {}),
-					/* @__PURE__ */ U("i", {})
+					/* @__PURE__ */ H("i", {}),
+					/* @__PURE__ */ H("i", {}),
+					/* @__PURE__ */ H("i", {})
 				]
-			}), /* @__PURE__ */ U("div", {
+			}), /* @__PURE__ */ H("div", {
 				className: "fishing-over__label",
 				children: e.text("fishing.over.escaped")
 			})]
 		});
 		default: return null;
 	}
-}, De = () => /* @__PURE__ */ W("div", {
+}, De = () => /* @__PURE__ */ U("div", {
 	className: "fishing-bobber",
 	"aria-hidden": "true",
 	children: [
-		/* @__PURE__ */ U("i", { className: "fishing-bobber__ripple" }),
-		/* @__PURE__ */ U("i", { className: "fishing-bobber__ripple fishing-bobber__ripple--late" }),
-		/* @__PURE__ */ U(K, { scale: 2 })
+		/* @__PURE__ */ H("i", { className: "fishing-bobber__ripple" }),
+		/* @__PURE__ */ H("i", { className: "fishing-bobber__ripple fishing-bobber__ripple--late" }),
+		/* @__PURE__ */ H(G, { scale: 2 })
 	]
 }), Oe = ({ volt: e, spot: t, session: n, cast: r, strike: i, reelIn: a }) => {
 	let { near: o } = t.use(), s = n.use(), { text: c } = e.chat.field.use();
@@ -761,51 +761,51 @@ var ue = (e) => {
 	switch (s.phase) {
 		case "idle":
 		case "caught":
-		case "casting": return o ? /* @__PURE__ */ U("div", {
+		case "casting": return o ? /* @__PURE__ */ H("div", {
 			className: "fishing-prompt-row",
-			children: /* @__PURE__ */ W("button", {
+			children: /* @__PURE__ */ U("button", {
 				type: "button",
 				className: "fishing-prompt",
 				"data-kind": "cast",
 				disabled: s.phase === "casting",
 				onClick: r,
-				children: [/* @__PURE__ */ U("img", {
+				children: [/* @__PURE__ */ H("img", {
 					className: "fishing-prompt__icon",
 					src: e.asset("img/icon.png"),
 					alt: "",
 					width: 32,
 					height: 32
-				}), /* @__PURE__ */ W("div", {
+				}), /* @__PURE__ */ U("div", {
 					className: "fishing-prompt__text",
-					children: [/* @__PURE__ */ U("div", {
+					children: [/* @__PURE__ */ H("div", {
 						className: "fishing-prompt__title",
 						children: e.text("fishing.cast")
-					}), /* @__PURE__ */ U("div", {
+					}), /* @__PURE__ */ H("div", {
 						className: "fishing-prompt__sub",
 						children: e.text("fishing.cast.sub")
 					})]
 				})]
 			})
 		}) : null;
-		case "waiting": return /* @__PURE__ */ U("div", {
+		case "waiting": return /* @__PURE__ */ H("div", {
 			className: "fishing-prompt-row",
-			children: /* @__PURE__ */ W("div", {
+			children: /* @__PURE__ */ U("div", {
 				className: "fishing-prompt",
 				"data-kind": "waiting",
 				role: "status",
 				children: [
-					/* @__PURE__ */ U(De, {}),
-					/* @__PURE__ */ W("div", {
+					/* @__PURE__ */ H(De, {}),
+					/* @__PURE__ */ U("div", {
 						className: "fishing-prompt__text",
-						children: [/* @__PURE__ */ U("div", {
+						children: [/* @__PURE__ */ H("div", {
 							className: "fishing-prompt__title",
 							children: e.text("fishing.waiting")
-						}), /* @__PURE__ */ U("div", {
+						}), /* @__PURE__ */ H("div", {
 							className: "fishing-prompt__sub",
 							children: e.text("fishing.waiting.sub")
 						})]
 					}),
-					/* @__PURE__ */ U("button", {
+					/* @__PURE__ */ H("button", {
 						type: "button",
 						className: "fishing-prompt__small",
 						onClick: a,
@@ -815,9 +815,9 @@ var ue = (e) => {
 			})
 		});
 		case "bite":
-		case "striking": return /* @__PURE__ */ U("div", {
+		case "striking": return /* @__PURE__ */ H("div", {
 			className: "fishing-prompt-row",
-			children: /* @__PURE__ */ W("button", {
+			children: /* @__PURE__ */ U("button", {
 				type: "button",
 				className: "fishing-prompt",
 				"data-kind": "bite",
@@ -825,34 +825,34 @@ var ue = (e) => {
 				onClick: i,
 				style: { "--fishing-strike-ms": `${s.phase === "bite" ? s.strikeMs : 0}ms` },
 				children: [
-					/* @__PURE__ */ U("div", {
+					/* @__PURE__ */ H("div", {
 						className: "fishing-prompt__alert",
 						"aria-hidden": "true",
 						children: "!"
 					}),
-					/* @__PURE__ */ W("div", {
+					/* @__PURE__ */ U("div", {
 						className: "fishing-prompt__text",
-						children: [/* @__PURE__ */ U("div", {
+						children: [/* @__PURE__ */ H("div", {
 							className: "fishing-prompt__title",
 							children: e.text("fishing.bite")
-						}), /* @__PURE__ */ U("div", {
+						}), /* @__PURE__ */ H("div", {
 							className: "fishing-prompt__sub",
 							children: e.text("fishing.bite.sub")
 						})]
 					}),
-					/* @__PURE__ */ U("i", { className: "fishing-prompt__timer" })
+					/* @__PURE__ */ H("i", { className: "fishing-prompt__timer" })
 				]
 			})
 		});
-		case "missed": return /* @__PURE__ */ U("div", {
+		case "missed": return /* @__PURE__ */ H("div", {
 			className: "fishing-prompt-row",
-			children: /* @__PURE__ */ U("div", {
+			children: /* @__PURE__ */ H("div", {
 				className: "fishing-prompt",
 				"data-kind": "missed",
 				role: "status",
-				children: /* @__PURE__ */ U("div", {
+				children: /* @__PURE__ */ H("div", {
 					className: "fishing-prompt__text",
-					children: /* @__PURE__ */ U("div", {
+					children: /* @__PURE__ */ H("div", {
 						className: "fishing-prompt__title",
 						children: e.text(s.reason)
 					})
@@ -880,44 +880,46 @@ var ue = (e) => {
 			return e.text(n) === n ? "fishing.error.other" : n;
 		}, f = async () => {
 			let t = a.get().phase;
-			if (t === "idle" || t === "missed" || t === "caught") {
-				c++, a.set({ phase: "casting" });
-				try {
-					let t = await e.messages.request(Z.cast, {});
-					if (!t.ok) return u(d(t.error));
-					l("cast");
-					let n = ++c, r = performance.now() + t.biteInMs;
-					a.set({
-						phase: "waiting",
+			if (t !== "idle" && t !== "missed" && t !== "caught") return;
+			let n = ++c;
+			a.set({ phase: "casting" });
+			try {
+				let t = await e.messages.request(Z.cast, {});
+				if (c !== n) return;
+				if (!t.ok) return u(d(t.error));
+				l("cast");
+				let r = ++c, i = performance.now() + t.biteInMs;
+				a.set({
+					phase: "waiting",
+					cast: t.cast,
+					biteAt: i,
+					strikeMs: t.strikeMs
+				}), e.timers.after(t.biteInMs, () => {
+					let t = a.get();
+					c === r && t.phase === "waiting" && (l("bite"), a.set({
+						phase: "bite",
 						cast: t.cast,
-						biteAt: r,
+						until: performance.now() + t.strikeMs,
 						strikeMs: t.strikeMs
-					}), e.timers.after(t.biteInMs, () => {
-						let t = a.get();
-						c === n && t.phase === "waiting" && (l("bite"), a.set({
-							phase: "bite",
-							cast: t.cast,
-							until: performance.now() + t.strikeMs,
-							strikeMs: t.strikeMs
-						}), e.timers.after(t.strikeMs + 300, () => {
-							let e = a.get();
-							c === n && e.phase === "bite" && u("fishing.missed.late");
-						}));
-					});
-				} catch {
-					u("fishing.error.no_answer");
-				}
+					}), e.timers.after(t.strikeMs + 300, () => {
+						let e = a.get();
+						c === r && e.phase === "bite" && u("fishing.missed.late");
+					}));
+				});
+			} catch {
+				c === n && u("fishing.error.no_answer");
 			}
 		}, p = async () => {
 			let t = a.get();
 			if (t.phase !== "bite" && t.phase !== "waiting") return;
-			let n = t.cast;
-			c++, a.set({
+			let n = t.cast, r = ++c;
+			a.set({
 				phase: "striking",
 				cast: n
 			});
 			try {
 				let t = await e.messages.request(Z.strike, { cast: n });
+				if (c !== r) return;
 				if (!t.ok) return u(t.error === "too_early" ? "fishing.missed.early" : t.error === "too_late" ? "fishing.missed.late" : d(t.error));
 				l("strike"), a.set({
 					phase: "fight",
@@ -925,38 +927,39 @@ var ue = (e) => {
 					fight: t.fight
 				});
 			} catch {
-				u("fishing.error.no_answer");
+				c === r && u("fishing.error.no_answer");
 			}
 		}, m = async (n, r) => {
 			let i = a.get();
-			if (i.phase === "fight" && i.cast === n) {
-				a.set({
-					phase: "landing",
+			if (i.phase !== "fight" || i.cast !== n) return;
+			let o = c;
+			a.set({
+				phase: "landing",
+				cast: n,
+				fight: i.fight,
+				caught: r
+			});
+			try {
+				let i = await e.messages.request(Z.land, {
 					cast: n,
-					fight: i.fight,
 					caught: r
 				});
-				try {
-					let i = await e.messages.request(Z.land, {
-						cast: n,
-						caught: r
+				if (c !== o) return;
+				if (i.ok && i.catch.fishId > 0) {
+					let n = ++c, r = t.get().find((e) => e.id === i.catch.fishId);
+					l("catch"), a.set({
+						phase: "caught",
+						catch: i.catch
+					}), e.timers.after(Q, () => {
+						c === n && a.get().phase === "caught" && a.set({ phase: "idle" });
+					}), r && e.notifications.bubble({
+						message: e.text("fishing.caught_bubble", { name: r.name }),
+						image: e.asset("img/icon.png"),
+						link: "fishing/bucket"
 					});
-					if (i.ok && i.catch.fishId > 0) {
-						let n = ++c, r = t.get().find((e) => e.id === i.catch.fishId);
-						l("catch"), a.set({
-							phase: "caught",
-							catch: i.catch
-						}), e.timers.after(Q, () => {
-							c === n && a.get().phase === "caught" && a.set({ phase: "idle" });
-						}), r && e.notifications.bubble({
-							message: e.text("fishing.caught_bubble", { name: r.name }),
-							image: e.asset("img/icon.png"),
-							link: "fishing/bucket"
-						});
-					} else l("escape"), u("fishing.missed.escaped");
-				} catch {
-					u("fishing.missed.escaped");
-				}
+				} else l("escape"), u("fishing.missed.escaped");
+			} catch {
+				c === o && u("fishing.missed.escaped");
 			}
 		}, h = () => {
 			let e = a.get();
@@ -1000,7 +1003,12 @@ var ue = (e) => {
 			}
 		};
 		e.messages.on(Z.fish, (e) => t.set(e.fish)), e.messages.on(Z.bucket, (e) => r.set(e.rows)), e.messages.on(Z.spot, (e) => {
-			i.set(e), e.rodOut || a.get().phase !== "waiting" && a.get().phase !== "bite" || (c++, a.set({ phase: "idle" }));
+			i.set(e), !e.rodOut && [
+				"waiting",
+				"bite",
+				"striking",
+				"fight"
+			].includes(a.get().phase) && (c++, a.set({ phase: "idle" }));
 		}), e.messages.on(Z.angler, (t) => {
 			let n = new Map(o.get()), r = Date.now();
 			t.phase === "None" ? n.delete(t.player) : n.set(t.player, {
@@ -1023,12 +1031,16 @@ var ue = (e) => {
 		});
 		let v = (e) => {
 			let t = e.target, n = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t : null, r = n !== null && n.value !== "" || t instanceof HTMLElement && t.isContentEditable, i = a.get().phase;
-			i === "bite" && e.code === "Space" && !r ? (e.preventDefault(), e.stopPropagation(), p()) : i === "fight" && (e.key === "ArrowLeft" || e.key === "ArrowRight") ? (e.preventDefault(), e.stopPropagation(), xe(e.key === "ArrowLeft" ? -.06 : .06)) : i === "fight" && (e.key === "ArrowUp" || e.key === "ArrowDown") ? (e.preventDefault(), e.stopPropagation()) : i === "fight" && e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), h());
+			if (r || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			let o = () => {
+				e.preventDefault(), e.stopImmediatePropagation();
+			};
+			i === "bite" && e.code === "Space" ? (o(), p()) : i === "fight" && (e.key === "ArrowLeft" || e.key === "ArrowRight") ? (o(), xe(e.key === "ArrowLeft" ? -.06 : .06)) : i === "fight" && (e.key === "ArrowUp" || e.key === "ArrowDown") ? o() : i === "fight" && e.key === "Escape" && (o(), h());
 		};
-		window.addEventListener("keydown", v, !0), $ = () => window.removeEventListener("keydown", v, !0), e.windows.register("fishing.bucket", () => /* @__PURE__ */ U(n, {
+		$(), window.addEventListener("keydown", v, !0), $ = () => window.removeEventListener("keydown", v, !0), e.windows.register("fishing.bucket", () => /* @__PURE__ */ H(n, {
 			title: e.text("fishing.bucket.title"),
 			width: 520,
-			children: /* @__PURE__ */ U(ge, {
+			children: /* @__PURE__ */ H(ge, {
 				volt: e,
 				fish: t,
 				rows: r,
@@ -1044,7 +1056,7 @@ var ue = (e) => {
 		}), e.links.register("fishing/bucket", () => e.windows.open("fishing.bucket")), e.screen.add({
 			id: "fishing.prompt",
 			place: "chat-field",
-			component: () => /* @__PURE__ */ U(Oe, {
+			component: () => /* @__PURE__ */ H(Oe, {
 				volt: e,
 				spot: i,
 				session: a,
@@ -1055,7 +1067,7 @@ var ue = (e) => {
 		}), e.screen.add({
 			id: "fishing.over",
 			place: "avatar",
-			component: ({ target: n }) => /* @__PURE__ */ U(Ee, {
+			component: ({ target: n }) => /* @__PURE__ */ H(Ee, {
 				volt: e,
 				target: n,
 				anglers: o,
@@ -1066,7 +1078,7 @@ var ue = (e) => {
 		}), e.screen.add({
 			id: "fishing.aim",
 			place: "room",
-			component: () => a.use().phase === "fight" ? /* @__PURE__ */ U(we, {}) : null
+			component: () => a.use().phase === "fight" ? /* @__PURE__ */ H(we, {}) : null
 		});
 	},
 	deactivate() {

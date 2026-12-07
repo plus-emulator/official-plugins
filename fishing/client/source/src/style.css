@@ -294,8 +294,8 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(var(--fishing-zone) * -106px);
-    width: calc(var(--fishing-zone) * 212px);
+    left: calc(var(--fishing-zone) * var(--fishing-water, 196px) / -2);
+    width: calc(var(--fishing-zone) * var(--fishing-water, 196px));
     border-right: 2px solid var(--fx-beam-edge);
     border-left: 2px solid var(--fx-beam-edge);
     background: var(--fx-beam);
@@ -1180,10 +1180,10 @@ html[data-volt-color-scheme='dark']:has(link[data-volt-theme='liquid-glass']) .f
 
 @keyframes fishing-swim {
     from {
-        transform: rotate(-3deg) translateY(-1px);
+        transform: translateX(-50%) rotate(-3deg) translateY(-1px);
     }
     to {
-        transform: rotate(3deg) translateY(1px);
+        transform: translateX(-50%) rotate(3deg) translateY(1px);
     }
 }
 
@@ -1299,7 +1299,9 @@ html[data-volt-color-scheme='dark']:has(link[data-volt-theme='liquid-glass']) .f
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .fishing-hud,
     .fishing-hud *,
+    .fishing-pop,
     .fishing-pop *,
     .fishing-bucket *,
     .fishing-prompt-row *,
