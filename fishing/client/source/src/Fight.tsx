@@ -78,7 +78,7 @@ export const FightHud = ({ volt, cast, view, landing, onEnd }: { volt: VoltPlugi
 
             if (width !== drawnWidth && box.current) {
                 drawnWidth = width;
-                box.current.style.setProperty('--fishing-water', `${width}px`);
+                box.current.style.setProperty('--fishing-water-width', `${width}px`);
             }
 
             if (box.current) {

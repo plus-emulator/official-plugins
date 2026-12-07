@@ -1,7 +1,7 @@
 {
     "id": "fishing",
     "name": "Fishing",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "authors": ["Plus"],
     "api": "1.6",
     "texts": { "en": "texts/en.json", "de": "texts/de.json", "nl": "texts/nl.json" }

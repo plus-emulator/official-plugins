@@ -522,7 +522,7 @@ var ue = (e) => {
 		Y = e, J = o.current;
 		let _ = 0, v = (e) => {
 			let t = o.current?.clientWidth ?? 0;
-			t !== _ && a.current && (_ = t, a.current.style.setProperty("--fishing-water", `${t}px`)), a.current && (a.current.dataset.in = String(e.inZone), a.current.dataset.dash = String(e.dashing)), s.current && (s.current.style.transform = `translateX(${Math.round(e.fish * t)}px) scaleX(${e.facing})`), c.current && (c.current.style.transform = `translateX(${Math.round(e.zone * t)}px)`), l.current && (l.current.style.transform = `scaleX(${e.reel.toFixed(3)})`), u.current && (u.current.style.transform = `scaleX(${e.strain.toFixed(3)})`);
+			t !== _ && a.current && (_ = t, a.current.style.setProperty("--fishing-water-width", `${t}px`)), a.current && (a.current.dataset.in = String(e.inZone), a.current.dataset.dash = String(e.dashing)), s.current && (s.current.style.transform = `translateX(${Math.round(e.fish * t)}px) scaleX(${e.facing})`), c.current && (c.current.style.transform = `translateX(${Math.round(e.zone * t)}px)`), l.current && (l.current.style.transform = `scaleX(${e.reel.toFixed(3)})`), u.current && (u.current.style.transform = `scaleX(${e.strain.toFixed(3)})`);
 		}, y = (e) => {
 			let t = e - f;
 			f = e, e >= p && !h && (h = !0, g(!0)), h && i(t), v(r), r.ended ? m.current(r.ended === "caught") : d = requestAnimationFrame(y);
