@@ -143,10 +143,29 @@ The settings are in the table `server_settings` with the key `plugin.fishing.<na
 |---|---|---|
 | `water_furni` | `bw_water_2` | The item names of the furni that count as deep water, split by commas. `bw_water_2` is "Deep Water Patch". |
 | `reach` | 1 | How many tiles a player may stand from the water. 1: on a tile next to it, also diagonal. |
-| `rod_effect` | 158 | The avatar effect while a player fishes. Habbo has no fishing rod effect, so the default is the Piñata stick (158), a long stick in the hand. Set the id of another effect, also one of your own, or 0 for no effect. The effect of the player before fishing comes back after. |
+| `rod_effect` | 158 | The avatar effect while a player fishes. The default is the Piñata stick (158), a long stick in the hand, because every hotel has it. The plugin comes with its own fishing rod effect (900): see [The fishing rod effect](#the-fishing-rod-effect). 0 shows no effect. The effect of the player before fishing comes back after. |
 | `shortest_wait_seconds`, `longest_wait_seconds` | 4, 14 | The time before a fish bites is random between these two. |
 | `strike_milliseconds` | 1600 | How long a player has to strike after the bite. |
 | `example_fish` | true | Adds the 14 example fish when the fish table is empty. |
+
+## The fishing rod effect
+
+Habbo has no fishing rod effect, so the plugin brings one: a rod with a reel, a line and a float, in the hand of the avatar.
+
+![The fishing rod in all 8 directions](../screenshots/rod-effect.png)
+
+An effect is a file of the hotel, not of the plugin, so you add it once:
+
+1. Copy the effect file from `hotel-files/effect/` to the effect folder of your hotel files. Use `FishingRod.hab` when your hotel serves `.hab` files (the Volt default), or `FishingRod.nitro` when it serves `.nitro` files.
+2. Add this line to the list `effects` in `gamedata/EffectMap.json`:
+
+   ```json
+   { "id": "900", "lib": "FishingRod", "type": "fx", "revision": 1 }
+   ```
+
+3. Set `plugin.fishing.rod_effect` to `900` in the table `server_settings`, and type `:update settings` in the hotel chat.
+
+The effect has the id 900 inside its file, so keep that id.
 
 ## Fair play
 
