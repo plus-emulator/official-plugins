@@ -6,7 +6,7 @@ Version 1.0.0.
 
 ## What you need
 
-- PlusEMU v1.3.0 or later (plugin SDK 1.2). SDK 1.2 adds the call that lists the commands a player may use. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.2. This emulator has SDK 1.1. Update the emulator.`
+- PlusEMU v1.4.0 or later (plugin SDK 1.2). SDK 1.2 adds the call that lists the commands a player may use. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.2. This emulator has SDK 1.1. Update the emulator.`
 - The client part of the command list in Volt.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
