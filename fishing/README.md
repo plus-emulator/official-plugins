@@ -2,7 +2,7 @@
 
 Players fish in deep water in a room. They cast, wait for a bite, strike in time, and then fight the fish with the mouse, right above their avatar in the room. Each fish they land goes into their fish bucket, where they see what they caught and sell it. Each fish is a real Habbo furni, such as the Salmon, the Catfish or the hanging shark, drawn by the room just like in the catalogue. The Sea Turtle is the plugin's own picture, made from the Habbo pet turtle.
 
-- A player who stands next to deep water gets a "Cast your line" button above the chat bar. Casting gives their avatar the rod effect.
+- A player who stands next to deep water gets a "Cast your line" button above the chat bar. Casting gives their avatar the rod effect and turns it to the water.
 - The float waits in the water. When a fish bites, the player has a moment to strike, with a click or with Space.
 - Then the fight starts in a bubble above the avatar, with no window. The player keeps a beam of light over the fish with the mouse (or the arrow keys). In the beam, the reel fills. Outside the beam, the line strains. When the line strains too long, the fish escapes.
 - Every fish has a rarity, a weight and a difficulty. Hard fish swim faster, dash more and need a longer fight. A new kind or a heavier fish than before gets a mark.
@@ -16,10 +16,10 @@ The fishing plugin has two parts. You need both.
 
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
-| Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.0.1 | [client/README.md](client/README.md) |
+| Server part | the PlusEMU emulator | 1.1.0 | [server/README.md](server/README.md) |
+| Client part | the Volt client | 1.1.0 | [client/README.md](client/README.md) |
 
-What must match is the message version: both parts say `"messages": 1`.
+What must match is the message version: both parts say `"messages": 2`.
 
 ## Screenshots
 
@@ -58,7 +58,7 @@ The plugin comes with 14 example fish. 13 of them are Habbo furni, and the Sea T
 ## How players fish
 
 1. Walk next to deep water. The "Cast your line" button shows above the chat bar.
-2. Press it. The avatar holds the rod, and the float lands in the water. "Reel in" stops fishing.
+2. Press it. The avatar turns to the water and holds the rod, and the float lands in the water. "Reel in" stops fishing.
 3. Wait. When the float goes under, the button turns orange and says "Strike!": press it, or press Space, before the bar runs out. Too early or too late, and the fish is gone.
 4. The fight starts in a bubble above your avatar. Move the mouse left and right, anywhere over the room: the beam of light follows it. The arrow keys move the beam too. The green bar fills while the fish is in the beam. The red bar fills while it is not. A full green bar lands the fish. A full red bar lets it escape. Escape lets the fish go.
 5. The landed fish jumps up above your avatar with its weight and price. "Cast your line" shows again to fish on. The fish bucket is in the menu of your avatar.

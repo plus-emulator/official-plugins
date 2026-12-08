@@ -2,6 +2,9 @@ using Plus.Plugin;
 
 namespace Fishing;
 
+/// <param name="Tile">The water tile closest to the avatar.</param>
+public sealed record Water(string ItemName, Tile Tile);
+
 /// <summary>The deep water furni of each room. It runs on the plugin's queue only.</summary>
 public sealed class Waters(IRooms rooms, ISettings<FishingSettings> settings, TimeProvider clock)
 {
@@ -14,13 +17,14 @@ public sealed class Waters(IRooms rooms, ISettings<FishingSettings> settings, Ti
 
     public void ForgetAll() => _rooms.Clear();
 
-    /// <summary>The item name of the deep water next to this tile, or null.</summary>
-    public async ValueTask<string?> NearAsync(RoomId roomId, Tile tile) => Near(await WaterAsync(roomId), tile, Math.Clamp(settings.Value.Reach, 1, 3));
+    /// <summary>The deep water next to this tile, or null.</summary>
+    public async ValueTask<Water?> NearAsync(RoomId roomId, Tile tile) => Near(await WaterAsync(roomId), tile, Math.Clamp(settings.Value.Reach, 1, 3));
 
-    public static string? Near(IReadOnlyList<FurniInfo> water, Tile tile, int reach) => water
-        .FirstOrDefault(furni => tile.X >= furni.Tile.X - reach && tile.X < furni.Tile.X + furni.Width + reach
-                                 && tile.Y >= furni.Tile.Y - reach && tile.Y < furni.Tile.Y + furni.Length + reach)
-        ?.ItemName;
+    public static Water? Near(IReadOnlyList<FurniInfo> water, Tile tile, int reach) => water
+        .Where(furni => tile.X >= furni.Tile.X - reach && tile.X < furni.Tile.X + furni.Width + reach
+                        && tile.Y >= furni.Tile.Y - reach && tile.Y < furni.Tile.Y + furni.Length + reach)
+        .Select(furni => new Water(furni.ItemName, new Tile(Math.Clamp(tile.X, furni.Tile.X, furni.Tile.X + furni.Width - 1), Math.Clamp(tile.Y, furni.Tile.Y, furni.Tile.Y + furni.Length - 1))))
+        .FirstOrDefault();
 
     private async ValueTask<IReadOnlyList<FurniInfo>> WaterAsync(RoomId roomId)
     {

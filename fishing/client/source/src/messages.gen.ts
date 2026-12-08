@@ -27,6 +27,8 @@ export interface CastAnswer {
     readonly cast: number;
     readonly biteInMs: number;
     readonly strikeMs: number;
+    readonly waterX: number;
+    readonly waterY: number;
 }
 
 export interface CastRequest {}

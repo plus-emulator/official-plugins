@@ -1,7 +1,7 @@
 {
     "id": "fishing",
     "name": "Fishing",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "authors": [
         "Plus"
     ],
@@ -11,8 +11,8 @@
         "de": "texts/de.json",
         "nl": "texts/nl.json"
     },
-    "messages": 1,
-    "entry": "index-OwIlsPKj.js",
+    "messages": 2,
+    "entry": "index-E_bXgqsX.js",
     "styles": [
         "style-zt4c4A-C.css"
     ]

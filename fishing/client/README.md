@@ -2,7 +2,7 @@
 
 The part of fishing that runs in the Volt client. It shows the fishing button above the chat bar, the fight in a bubble above the own avatar, what other players in the room do, and the fish bucket in the menu of your own avatar.
 
-Version 1.0.1. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.1.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-client-1.0.1.zip
-   sudo unzip -o fishing-client-1.0.1.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-client-1.1.0.zip
+   sudo unzip -o fishing-client-1.1.0.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-client-1.0.1.zip -OutFile fishing-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-client-1.1.0.zip -OutFile fishing-client.zip
    Expand-Archive fishing-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 

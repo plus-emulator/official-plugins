@@ -96,13 +96,13 @@ public sealed class Anglers(
             return CastAnswer.Refused("not_near_water");
         }
 
-        if (catalog.Pick(water, _random) is not { } fish) {
+        if (catalog.Pick(water.ItemName, _random) is not { } fish) {
             return CastAnswer.Refused("no_fish");
         }
 
         if (angler == null) {
             var rod = settings.Value.RodEffect;
-            angler = new Angler { Room = roomId, Tile = avatar.Tile, Water = water, EffectBefore = avatar.Effect == rod ? 0 : avatar.Effect };
+            angler = new Angler { Room = roomId, Tile = avatar.Tile, Water = water.ItemName, EffectBefore = avatar.Effect == rod ? 0 : avatar.Effect };
             _anglers[player.Id] = angler;
             await ShowEffectAsync(player, rod);
         }
@@ -119,7 +119,7 @@ public sealed class Anglers(
         await SendSpotAsync(player);
         await TellRoomAsync(player.Id, angler, AnglerPhase.Waiting);
 
-        return new CastAnswer(true, "", angler.Cast, (int)wait.TotalMilliseconds, (int)StrikeTime().TotalMilliseconds);
+        return new CastAnswer(true, "", angler.Cast, (int)wait.TotalMilliseconds, (int)StrikeTime().TotalMilliseconds, water.Tile.X, water.Tile.Y);
     }
 
     public async ValueTask<StrikeAnswer> StrikeAsync(IPlayer player, int cast)
