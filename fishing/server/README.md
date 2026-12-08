@@ -2,7 +2,7 @@
 
 The part of fishing that runs in the PlusEMU emulator. It knows where the deep water is, picks the fish that bites, checks the timing of the strike and the fight, keeps the fish of each player, and pays for sold fish.
 
-Version 1.0.0.
+Version 1.1.0.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-server-1.0.0.zip
-   unzip -o fishing-server-1.0.0.zip
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-server-1.1.0.zip
+   unzip -o fishing-server-1.1.0.zip
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -58,7 +58,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-server-1.0.0.zip -OutFile fishing-server.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/fishing-server-1.1.0.zip -OutFile fishing-server.zip
    Expand-Archive fishing-server.zip -DestinationPath fishing-server -Force
    ```
 
@@ -90,7 +90,7 @@ Log in to the hotel with the owner account, enter a room, and type in the chat:
 :plugins list
 ```
 
-The line `fishing` must show version 1.0.0 and the state `Active`.
+The line `fishing` must show version 1.1.0 and the state `Active`.
 
 ### Next
 
@@ -203,7 +203,7 @@ The tables `plg_fishing_*` stay in the database, so the fish of the players come
 | `fishing.bucket` | server to client | The fish of the player: per kind the count, the heaviest and the total caught. |
 | `fishing.spot` | server to client | Whether the player stands next to deep water, and whether their rod is out. |
 | `fishing.angler` | server to client | What a player in the room does: waiting, fighting, caught (with fish and weight) or escaped. |
-| `fishing.cast` | request | Casts the line. The answer has the cast number, the time to the bite and the time to strike, or an error. |
+| `fishing.cast` | request | Casts the line. The answer has the cast number, the time to the bite, the time to strike and the water tile that the avatar turns to, or an error. |
 | `fishing.strike` | request | Strikes. The answer has the fight: rarity, shape, difficulty, a random seed, the reel time, the escape time and the size of the beam. |
 | `fishing.land` | request | Ends the fight, caught or escaped. The answer has the fish, its weight, and whether it is a new kind or a record. |
 | `fishing.reel` | client to server | Takes the line out of the water. |

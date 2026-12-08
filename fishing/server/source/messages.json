@@ -2,7 +2,7 @@
   "$comment": "Written by the build from the [Message] records. Do not edit.",
   "format": 1,
   "plugin": "fishing",
-  "messages": 1,
+  "messages": 2,
   "toClient": [
     {
       "name": "fishing.angler",
@@ -132,6 +132,14 @@
         },
         {
           "name": "strikeMs",
+          "type": "int"
+        },
+        {
+          "name": "waterX",
+          "type": "int"
+        },
+        {
+          "name": "waterY",
           "type": "int"
         }
       ]

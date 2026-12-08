@@ -60,9 +60,10 @@ public sealed record CastRequest : IRequest<CastAnswer>;
 /// <param name="Cast">The number of this cast. The next requests name it.</param>
 /// <param name="BiteInMs">When the fish bites, counted from the answer.</param>
 /// <param name="StrikeMs">How long the player has to strike after the bite.</param>
-public sealed record CastAnswer(bool Ok, string Error, int Cast, int BiteInMs, int StrikeMs)
+/// <param name="WaterX">The water tile closest to the avatar. The client part turns the avatar to it.</param>
+public sealed record CastAnswer(bool Ok, string Error, int Cast, int BiteInMs, int StrikeMs, int WaterX, int WaterY)
 {
-    public static CastAnswer Refused(string error) => new(false, error, 0, 0, 0);
+    public static CastAnswer Refused(string error) => new(false, error, 0, 0, 0, 0, 0);
 }
 
 [Message("fishing.strike")]

@@ -1,4 +1,5 @@
 import { definePlugin, Window } from 'volt-plugin-sdk';
+import { GetCommunication, RoomUnitLookComposer } from 'volt-plugin-sdk/renderer';
 import { setAssetResolver } from './furni';
 import { BucketContent } from './BucketWindow';
 import { AimLayer, nudge } from './Fight';
@@ -61,6 +62,7 @@ export default definePlugin({
                 if (ticket !== asked) return;
                 if (!answer.ok) return miss(errorText(answer.error));
 
+                GetCommunication().connection.send(new RoomUnitLookComposer(answer.waterX, answer.waterY));
                 play('cast');
                 const mine = ++ticket;
                 const biteAt = performance.now() + answer.biteInMs;

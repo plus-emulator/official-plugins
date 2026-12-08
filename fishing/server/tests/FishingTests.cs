@@ -68,6 +68,23 @@ public sealed class FishingTests
         Assert.False(ann.Messages.OfType<SpotMessage>().Last().RodOut);
     }
 
+    [Theory]
+    [InlineData(3, 4, 4, 4)]
+    [InlineData(6, 5, 5, 5)]
+    [InlineData(3, 3, 4, 4)]
+    [InlineData(5, 6, 5, 5)]
+    public async Task ACastNamesTheWaterTileNextToTheAvatar(int x, int y, int waterX, int waterY)
+    {
+        await using var test = await LakeTest.StartAsync();
+        var ann = await test.ArriveAsync("Ann");
+        await test.StepAsync(ann, new Tile(x, y));
+
+        var cast = await test.CastAsync(ann);
+
+        Assert.True(cast.Ok, cast.Error);
+        Assert.Equal((waterX, waterY), (cast.WaterX, cast.WaterY));
+    }
+
     [Fact]
     public async Task ACastFarFromWaterIsRefused()
     {
