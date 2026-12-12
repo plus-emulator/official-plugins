@@ -2,7 +2,7 @@
 
 The part of the build tool that runs in the Volt client. It adds "Build tool" to the room tools and draws the build tool window. A click on a floor furni while the window is open adds the furni to the selection.
 
-Version 1.1.1. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.1.2. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/buildtool-client-1.1.1.zip
-   sudo unzip -o buildtool-client-1.1.1.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/buildtool-client-1.1.2.zip
+   sudo unzip -o buildtool-client-1.1.2.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/buildtool-client-1.1.1.zip -OutFile buildtool-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/buildtool-client-1.1.2.zip -OutFile buildtool-client.zip
    Expand-Archive buildtool-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 
