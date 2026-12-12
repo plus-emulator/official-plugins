@@ -14,7 +14,7 @@ The build tool has two parts. You need both.
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
 | Server part | the PlusEMU emulator | 1.1.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.1.0 | [client/README.md](client/README.md) |
+| Client part | the Volt client | 1.1.1 | [client/README.md](client/README.md) |
 
 What must match is the message version: both parts say `"messages": 2`. A server part 1.0.0 does not work with a client part 1.1.0, so update both.
 
