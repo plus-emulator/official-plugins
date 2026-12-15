@@ -1,5 +1,5 @@
 import { type ReactNode, type SyntheticEvent, useLayoutEffect, useRef, useState } from 'react';
-import { BadgeImage } from 'volt-plugin-sdk';
+import { BadgeImage, FurniImage } from 'volt-plugin-sdk';
 import type { VoltPluginApi } from 'volt-plugin-sdk';
 import { TickMark } from './Icons';
 import { CURRENCY_TYPES, type Reward } from './pass';
@@ -48,8 +48,8 @@ const BADGE = 40;
 const LARGEST_FACTOR = 3;
 
 /** How many times a pixel picture fits into the room. Pixel art stays sharp only at a whole factor. */
-const wholeFactor = (picture: Size, room: Size | null) =>
-    room ? Math.max(1, Math.min(LARGEST_FACTOR, Math.floor(room.width / picture.width), Math.floor(room.height / picture.height))) : 1;
+const wholeFactor = (picture: Size, room: Size | null, limit = LARGEST_FACTOR) =>
+    room ? Math.max(1, Math.min(limit, Math.floor(room.width / picture.width), Math.floor(room.height / picture.height))) : 1;
 
 /** The inner size of an element. It follows the element, so a card of another size gets a picture of another size. */
 const useRoom = () => {
@@ -121,10 +121,10 @@ const useLabelFit = (text: string) => {
  * A picture of the game data. Without `room` it is drawn 1:1, with `room` at the largest whole factor that fits. The size
  * belongs to one address, so a new address starts fresh.
  */
-export const PixelPicture = ({ src, room = null }: { src: string; room?: Size | null }) => {
+export const PixelPicture = ({ src, room = null, maxScale }: { src: string; room?: Size | null; maxScale?: number }) => {
     const [loaded, setLoaded] = useState<({ src: string } & Size) | null>(null);
     const size = loaded?.src === src ? loaded : null;
-    const factor = size ? wholeFactor(size, room) : 1;
+    const factor = size ? wholeFactor(size, room, maxScale) : 1;
     const onLoad = (event: SyntheticEvent<HTMLImageElement>) => setLoaded({ src, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
 
     if (!src) return null;
@@ -153,32 +153,34 @@ export const rewardName = (volt: VoltPluginApi, reward: Reward) => {
  * The picture of a reward, as large as its card allows, and its amount or name. `small` is a reward that shares its card with
  * others. A claimed reward shows a tick on its picture.
  */
-export const RewardItem = ({ volt, reward, small, claimed }: { volt: VoltPluginApi; reward: Reward; small?: boolean; claimed?: boolean }) => {
+export const RewardItem = ({ volt, reward, small, claimed, air }: { air: boolean; volt: VoltPluginApi; reward: Reward; small?: boolean; claimed?: boolean }) => {
     const [pictureRef, room] = useRoom();
     const currency = CURRENCY_TYPES[reward.kind];
     const amount = reward.amount.toLocaleString();
     const name = rewardName(volt, reward);
-    let picture;
+    let picture: ReactNode;
     let label: string;
     let isAmount = currency !== undefined;
 
     if (currency !== undefined) {
-        picture = <PixelPicture src={volt.gameData.currency(currency).iconUrl} room={room} />;
-        label = amount;
+        const src = air ? volt.asset(`img/${reward.kind}.png`) : volt.gameData.currency(currency).iconUrl;
+
+        picture = <PixelPicture src={src} room={room} maxScale={air ? 2 : undefined} />;
+        label = air ? name : amount;
     } else if (reward.kind === 'Badge') {
         picture = (
             <EvenBox>
-                <BadgeImage code={reward.badge} scale={wholeFactor({ width: BADGE, height: BADGE }, room)} />
+                <BadgeImage code={reward.badge} scale={air ? 1 : wholeFactor({ width: BADGE, height: BADGE }, room)} />
             </EvenBox>
         );
-        label = volt.text('battlepass.reward.badge');
+        label = air ? name : volt.text('battlepass.reward.badge');
     } else {
-        picture = <PixelPicture src={volt.gameData.furni(reward.furniClientId, reward.wallFurni ? 'wall' : 'floor')?.iconUrl ?? ''} room={room} />;
+        picture = air ? <FurniImage typeId={reward.furniClientId} kind={reward.wallFurni ? 'wall' : 'floor'} /> : <PixelPicture src={volt.gameData.furni(reward.furniClientId, reward.wallFurni ? 'wall' : 'floor')?.iconUrl ?? ''} room={room} />;
         label = name;
     }
 
     // Beside other rewards there is room for a number only, and a badge has none. The name is in the tooltip.
-    if (small) {
+    if (small && !air) {
         isAmount = reward.kind !== 'Badge';
         label = isAmount ? amount : '';
     }

@@ -12,7 +12,7 @@ The battle pass has two parts. You need both.
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
 | Server part | the PlusEMU emulator | 2.2.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 2.0.0 | [client/README.md](client/README.md) |
+| Client part | the Volt client | 2.1.0 | [client/README.md](client/README.md) |
 
 The two parts have different version numbers, but they work together. What must match is the message version: both parts say `"messages": 2`.
 
