@@ -1,3 +1,32 @@
+import type { Track } from './pass';
+
+const ticketColors = {
+    Gold: { base: '#ffce15', light: '#fff494', dark: '#df8300', ink: '#703500' },
+    Free: { base: '#48c4ff', light: '#b7f4ff', dark: '#1484ca', ink: '#003c6a' }
+};
+
+export const PixelTicket = ({ track, width }: { track: Track; width: number }) => {
+    const { base, light, dark, ink } = ticketColors[track];
+
+    return (
+        <svg className="battlepass-pixel-ticket" width={width} height={Math.round((width * 36) / 64)} viewBox="0 0 64 36" aria-hidden="true">
+            <g shapeRendering="crispEdges">
+                <path fill="#181611" d="M2 0H62V2H64V14H62V16H60V20H62V22H64V34H62V36H2V34H0V22H2V20H4V16H2V14H0V2H2Z" />
+                <path fill={ink} d="M2 2H62V12H60V14H58V22H60V24H62V32H60V34H4V32H2V24H4V22H6V14H4V12H2Z" />
+                <path fill={dark} d="M2 2H62V12H60V14H58V22H60V24H62V30H60V32H4V30H2V24H4V22H6V14H4V12H2Z" />
+                <path fill={base} d="M2 2H62V12H60V14H58V22H60V24H62V28H60V30H4V28H2V24H4V22H6V14H4V12H2Z" />
+                <path fill={light} d="M2 2H62V4H4V12H2ZM2 24H4V28H2ZM4 12H6V14H4ZM6 14H8V22H6ZM4 22H6V24H4Z" />
+                <path fill="#fff" opacity=".28" d="M4 4H60V12H58V16H8V12H4Z" />
+                <path fill={dark} d="M60 4H62V12H60ZM58 12H60V14H58ZM56 14H58V22H56ZM58 22H60V24H58ZM60 24H62V28H60Z" />
+                <path stroke={light} strokeWidth="2" strokeDasharray="4 2" d="M13 5V29M55 5V29" />
+                <path stroke={ink} strokeWidth="2" strokeDasharray="4 2" d="M11 4V28M53 4V28" />
+            </g>
+            <path fill={light} stroke="#221c13" strokeWidth="2.4" strokeLinejoin="round" d="M32 5L35.7 12.5L44 13.7L38 19.6L39.4 28L32 24L24.6 28L26 19.6L20 13.7L28.3 12.5Z" />
+            <path fill="#fff" d="M32 8L34.7 13.7L41 14.6L32 17L26.3 25.3L27.4 19L23 14.6L29.3 13.7Z" />
+        </svg>
+    );
+};
+
 /** Drawn signs. They take their colours from CSS, so a theme can change them and they stay sharp at every size. */
 
 /** The small ticket beside a text. */

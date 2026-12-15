@@ -6,6 +6,8 @@
     "battlepass.time.minutes": "%minutes% Min.",
     "battlepass.season_over": "Die Saison ist vorbei",
     "battlepass.tier": "Stufe %level%",
+    "battlepass.remaining": "%xp% XP bis Stufe %level%",
+    "battlepass.active": "Aktiv",
     "battlepass.next_tier": "Nächste: Stufe %level%",
     "battlepass.last_tier": "Du hast die letzte Stufe erreicht",
     "battlepass.progress": "%xp% / %next% XP",

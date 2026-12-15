@@ -2,7 +2,7 @@
 
 The part of the battle pass that runs in the Volt client. It adds a battle pass button to the toolbar, the battle pass window, a small season bar next to the purse, and notices when a player reaches a tier.
 
-Version 2.0.0. It needs the [server part](../server/README.md) in the emulator: without it, players see no season.
+Version 2.1.0. It needs the [server part](../server/README.md) in the emulator: without it, players see no season.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/battlepass-client-2.0.0.zip
-   sudo unzip -o battlepass-client-2.0.0.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/battlepass-client-2.1.0.zip
+   sudo unzip -o battlepass-client-2.1.0.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/battlepass-client-2.0.0.zip -OutFile battlepass-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/battlepass-client-2.1.0.zip -OutFile battlepass-client.zip
    Expand-Archive battlepass-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 

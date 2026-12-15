@@ -6,6 +6,8 @@
     "battlepass.time.minutes": "%minutes% min",
     "battlepass.season_over": "Het seizoen is voorbij",
     "battlepass.tier": "Niveau %level%",
+    "battlepass.remaining": "%xp% XP tot niveau %level%",
+    "battlepass.active": "Actief",
     "battlepass.next_tier": "Volgende: niveau %level%",
     "battlepass.last_tier": "Je hebt het laatste niveau bereikt",
     "battlepass.progress": "%xp% / %next% XP",

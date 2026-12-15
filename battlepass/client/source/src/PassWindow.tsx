@@ -1,9 +1,10 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, LoadingSpinner, Window } from 'volt-plugin-sdk';
 import type { PluginStore, VoltPluginApi } from 'volt-plugin-sdk';
-import { ClockIcon, EmblemShape, PadlockIcon, TicketIcon, TicketShape } from './Icons';
+import { ClockIcon, EmblemShape, PadlockIcon, PixelTicket, TickMark, TicketIcon, TicketShape } from './Icons';
 import { cardState, lineFill, type PassState, type Price, type Reward, rewardsOf, type Season, type Tier, tierForSale, tierProgress, timeLeft, type Track } from './pass';
 import { PixelPicture, RewardItem, rewardName } from './RewardItem';
+import { useAir } from './useAir';
 import { XpBar } from './XpBar';
 
 interface PassWindowProps {
@@ -16,30 +17,20 @@ interface PassWindowProps {
     buyLevel(): void;
 }
 
-/** The size of a tier column. The CSS reads the same numbers. */
-const COLUMN = 100;
-const GAP = 8;
+const THEMED = { width: 100, gap: 8, max: 7 };
+const AIR = { width: 124, gap: 0, max: 5 };
 const LABELS = 100;
-const MOST_VISIBLE = 7;
-/** The frame of the window, its padding, the edge of the stage, the label column and the screen edge, around the tier columns. */
-const AROUND_COLUMNS = 172;
+const AROUND_COLUMNS = LABELS + 72;
 
-/** How many tier columns fit on the screen, so a phone shows fewer columns instead of a cut window. */
-const fitColumns = () => Math.max(2, Math.min(MOST_VISIBLE, Math.floor((window.innerWidth - AROUND_COLUMNS + GAP) / (COLUMN + GAP))));
+const subscribeToResize = (notify: () => void) => {
+    window.addEventListener('resize', notify);
 
-const useVisibleColumns = () => {
-    const [visible, setVisible] = useState(fitColumns);
-
-    useEffect(() => {
-        const onResize = () => setVisible(fitColumns());
-
-        window.addEventListener('resize', onResize);
-
-        return () => window.removeEventListener('resize', onResize);
-    }, []);
-
-    return visible;
+    return () => window.removeEventListener('resize', notify);
 };
+
+const useVisibleColumns = ({ width, gap, max }: typeof AIR) =>
+    useSyncExternalStore(subscribeToResize, () => Math.max(2, Math.min(max, Math.floor((window.innerWidth - AROUND_COLUMNS + gap) / (width + gap)))));
+
 /** Two pictures fill the width of a card. A tier with more rewards shows the first one and the number of the others. */
 const MOST_REWARDS_IN_A_CARD = 2;
 
@@ -75,26 +66,47 @@ const EndsIn = ({ volt, endsAt }: { volt: VoltPluginApi; endsAt: string }) => {
     );
 };
 
-const Header = ({ volt, season, state, isBusy, buyGoldPass, buyLevel }: { volt: VoltPluginApi; season: Season; state: PassState; isBusy: boolean } & Pick<PassWindowProps, 'buyGoldPass' | 'buyLevel'>) => {
+const Header = ({ air, volt, season, state, isBusy, buyGoldPass, buyLevel }: { air: boolean; volt: VoltPluginApi; season: Season; state: PassState; isBusy: boolean } & Pick<PassWindowProps, 'buyGoldPass' | 'buyLevel'>) => {
     const progress = tierProgress(season, state.xp);
     // The window has one main action: the gold pass while it is for sale, else a level.
     const sellsGoldPass = !state.goldPass && season.goldPass.amount > 0;
 
+    const tier = volt.text('battlepass.tier', { level: state.level });
+    const next = progress.next
+        ? volt.text(air ? 'battlepass.remaining' : 'battlepass.next_tier', { xp: (progress.max - progress.value).toLocaleString(), level: progress.next.level })
+        : volt.text('battlepass.last_tier');
+
     return (
         <div className="battlepass-header">
             <div className="battlepass-season">
+                {air && (
+                    <div className="battlepass-scenery" aria-hidden="true">
+                        <img src={volt.asset('img/prizes-background.png')} className="battlepass-skyline" alt="" />
+                        <img src={volt.asset('img/prizes-background-stars.png')} className="battlepass-stars" alt="" />
+                        <img src={volt.asset('img/frank-tips.png')} className="battlepass-frank" alt="" />
+                        <img src={volt.asset('img/reward-gift.png')} className="battlepass-present" alt="" />
+                        <img src={volt.asset('img/reward-gift-premium.png')} className="battlepass-present-gold" alt="" />
+                    </div>
+                )}
                 <div className="battlepass-season__name">{season.name}</div>
                 <EndsIn volt={volt} endsAt={season.endsAt} />
             </div>
             <div className="battlepass-level">
-                <div className="battlepass-emblem" data-gold={state.goldPass || undefined} data-wide={state.level > 99 || undefined} title={volt.text('battlepass.tier', { level: state.level })}>
-                    <div className="battlepass-plate" />
-                    <EmblemShape />
-                    <div className="battlepass-emblem__level">{state.level}</div>
-                </div>
+                {air ? (
+                    <div className="battlepass-tier">
+                        <PixelTicket track={state.goldPass ? 'Gold' : 'Free'} width={32} />
+                        {tier}
+                    </div>
+                ) : (
+                    <div className="battlepass-emblem" data-gold={state.goldPass || undefined} data-wide={state.level > 99 || undefined} title={tier}>
+                        <div className="battlepass-plate" />
+                        <EmblemShape />
+                        <div className="battlepass-emblem__level">{state.level}</div>
+                    </div>
+                )}
                 <div className="battlepass-level__bar">
                     <div className="battlepass-level__caption">
-                        <div>{progress.next ? volt.text('battlepass.next_tier', { level: progress.next.level }) : volt.text('battlepass.last_tier')}</div>
+                        <div>{next}</div>
                         <div className="battlepass-level__xp">
                             {progress.next
                                 ? volt.text('battlepass.progress', { xp: progress.value.toLocaleString(), next: progress.max.toLocaleString() })
@@ -187,16 +199,21 @@ const useWholePixelCentre = (selector: string | null) => {
 /** The part of each footer that must start on a whole pixel. */
 const CENTRED = { later: null, ready: '[data-volt-part="button"]', claimed: null, locked: '.battlepass-card__status', empty: null } as const;
 
-const Card = ({ volt, tier, track, state, waiting, claim, buyGoldPass }: { volt: VoltPluginApi; tier: Tier; track: Track; state: PassState; waiting: string | null } & Pick<PassWindowProps, 'claim' | 'buyGoldPass'>) => {
+const Card = ({ air, volt, tier, track, state, waiting, claim, buyGoldPass }: { air: boolean; volt: VoltPluginApi; tier: Tier; track: Track; state: PassState; waiting: string | null } & Pick<PassWindowProps, 'claim' | 'buyGoldPass'>) => {
     const cardOf = cardState(tier, track, state);
     const footerRef = useWholePixelCentre(CENTRED[cardOf]);
 
-    if (cardOf === 'empty') return <div className="battlepass-card" data-track={track} data-state="empty" />;
+    const current = (air && tier.level === state.level) || undefined;
+
+    if (cardOf === 'empty') return <div className="battlepass-card" data-track={track} data-current={current} data-state="empty" />;
 
     const rewards = rewardsOf(tier, track);
     const shown = rewards.length > MOST_REWARDS_IN_A_CARD ? rewards.slice(0, 1) : rewards;
     const more = rewards.slice(shown.length);
     const isWaiting = waiting === `${track}:${tier.level}`;
+    const status = cardOf === 'later'
+        ? volt.text('battlepass.tier.xp', { xp: tier.xpNeeded.toLocaleString() })
+        : volt.text(`battlepass.${cardOf === 'ready' ? 'claim' : cardOf}`);
     const click = cardOf === 'ready' ? () => claim(tier.level, track) : cardOf === 'locked' ? () => buyGoldPass(true) : undefined;
 
     // The whole card takes the click, so the "Claim" button only shows the action in the look of the theme.
@@ -206,6 +223,8 @@ const Card = ({ volt, tier, track, state, waiting, claim, buyGoldPass }: { volt:
             className="battlepass-card"
             data-track={track}
             data-state={cardOf}
+            aria-label={air ? [volt.text('battlepass.tier', { level: tier.level }), ...rewards.map((reward) => rewardName(volt, reward)), status].join(', ') : undefined}
+            data-current={current}
             data-reached={tier.xpNeeded <= state.xp || undefined}
             data-waiting={isWaiting || undefined}
             disabled={!click || waiting !== null}
@@ -213,24 +232,26 @@ const Card = ({ volt, tier, track, state, waiting, claim, buyGoldPass }: { volt:
         >
             <div className="battlepass-card__rewards" data-count={shown.length + (more.length > 0 ? 1 : 0)}>
                 {shown.map((reward, index) => (
-                    <RewardItem key={index} volt={volt} reward={reward} small={rewards.length > 1} claimed={cardOf === 'claimed'} />
+                    <RewardItem key={index} volt={volt} reward={reward} small={rewards.length > 1} claimed={!air && cardOf === 'claimed'} air={air} />
                 ))}
                 {more.length > 0 && <MoreRewards volt={volt} rewards={more} />}
             </div>
             <div className="battlepass-card__footer" ref={footerRef}>
                 {cardOf === 'ready' ? (
                     <Button variant="secondary" disabled={waiting !== null}>
-                        {volt.text('battlepass.claim')}
+                        {status}
                     </Button>
+                ) : air ? (
+                    <div title={status}>{cardOf === 'claimed' ? <TickMark /> : <PadlockIcon />}</div>
                 ) : cardOf === 'locked' ? (
                     <div className="battlepass-card__status">
                         <div className="battlepass-card__locked">
                             <PadlockIcon />
                         </div>
-                        <div>{volt.text('battlepass.locked')}</div>
+                        <div>{status}</div>
                     </div>
                 ) : (
-                    <div>{cardOf === 'claimed' ? volt.text('battlepass.claimed') : volt.text('battlepass.tier.xp', { xp: tier.xpNeeded.toLocaleString() })}</div>
+                    <div>{status}</div>
                 )}
             </div>
         </button>
@@ -238,7 +259,13 @@ const Card = ({ volt, tier, track, state, waiting, claim, buyGoldPass }: { volt:
 };
 
 /** The name of a track on a ticket. */
-const TrackLabel = ({ track, text }: { track: Track; text: string }) => (
+const TrackLabel = ({ track, text, air, active }: { track: Track; text: string; air: boolean; active?: string }) => air ? (
+    <div className="battlepass-label" data-track={track}>
+        <PixelTicket track={track} width={64} />
+        {text}
+        {active && <div className="battlepass-active"><TickMark />{active}</div>}
+    </div>
+) : (
     <div className="battlepass-label" data-track={track}>
         <div className="battlepass-ticket">
             <div className="battlepass-plate" />
@@ -248,21 +275,24 @@ const TrackLabel = ({ track, text }: { track: Track; text: string }) => (
     </div>
 );
 
-const Arrow = ({ side, disabled, label, onClick }: { side: 'left' | 'right'; disabled: boolean; label: string; onClick(): void }) => (
-    <button type="button" className="battlepass-arrow" data-side={side} disabled={disabled} onClick={onClick} aria-label={label} title={label}>
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d={side === 'left' ? 'M6.5 1.5L3 5l3.5 3.5' : 'M3.5 1.5L7 5 3.5 8.5'} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+const Arrow = ({ air, side, disabled, label, onClick }: { air: boolean; side: 'left' | 'right'; disabled: boolean; label: string; onClick(): void }) => (
+    <button type="button" className={air ? 'battlepass-page' : 'battlepass-arrow'} data-side={side} disabled={disabled} onClick={onClick} aria-label={label} title={label}>
+        {air ? (
+            <Button variant="secondary" disabled={disabled}>{side === 'left' ? '<' : '>'}</Button>
+        ) : (
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <path d={side === 'left' ? 'M6.5 1.5L3 5l3.5 3.5' : 'M3.5 1.5L7 5 3.5 8.5'} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+        )}
     </button>
 );
 
-const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: VoltPluginApi; season: Season; state: PassState; waiting: string | null } & Pick<PassWindowProps, 'claim' | 'buyGoldPass'>) => {
+const Tracks = ({ air, visibleColumns, volt, season, state, waiting, claim, buyGoldPass }: { air: boolean; visibleColumns: number; volt: VoltPluginApi; season: Season; state: PassState; waiting: string | null } & Pick<PassWindowProps, 'claim' | 'buyGoldPass'>) => {
     const scroller = useRef<HTMLDivElement>(null);
     const tracks = useRef<HTMLDivElement>(null);
-    const visibleColumns = useVisibleColumns();
-    const [{ column, labels }, setSizes] = useState({ column: COLUMN, labels: LABELS });
+    const { gap, width } = air ? AIR : THEMED;
+    const [{ column, labels }, setSizes] = useState({ column: width, labels: LABELS });
     const [ends, setEnds] = useState({ left: false, right: false });
-    const fill = lineFill(season, state.xp, column, GAP);
 
     const showArrows = () => {
         const element = scroller.current;
@@ -270,13 +300,13 @@ const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: Vo
         if (element) setEnds({ left: element.scrollLeft > 1, right: element.scrollLeft + element.clientWidth < element.scrollWidth - 1 });
     };
 
-    const page = (direction: number) => scroller.current?.scrollBy({ left: direction * (visibleColumns - 1) * (column + GAP), behavior: 'smooth' });
+    const page = (direction: number) => scroller.current?.scrollBy({ left: direction * (visibleColumns - 1) * (column + gap), behavior: 'smooth' });
 
     // Opens at the tier the player works on now. A reward that waits to be claimed is in view too, when both fit.
     const [firstColumn] = useState(() => {
-        const current = Math.min(state.level, season.tiers.length - 1);
-        const firstReady = season.tiers.findIndex((tier) => cardState(tier, 'Free', state) === 'ready' || cardState(tier, 'Gold', state) === 'ready');
+        const current = air ? season.tiers.findIndex((tier) => tier.level === state.level) : Math.min(state.level, season.tiers.length - 1);
         const half = Math.floor(visibleColumns / 2);
+        const firstReady = season.tiers.findIndex((tier) => cardState(tier, 'Free', state) === 'ready' || cardState(tier, 'Gold', state) === 'ready');
 
         return Math.max(0, firstReady === -1 ? current - half : Math.max(Math.min(firstReady, current - half), current - visibleColumns + 1));
     });
@@ -285,15 +315,15 @@ const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: Vo
     const shownColumn = useRef(firstColumn);
 
     const onScroll = () => {
-        if (scroller.current) shownColumn.current = Math.round(scroller.current.scrollLeft / (column + GAP));
+        if (scroller.current) shownColumn.current = Math.round(scroller.current.scrollLeft / (column + gap));
         showArrows();
     };
 
     useLayoutEffect(() => {
-        if (scroller.current) scroller.current.scrollLeft = shownColumn.current * (column + GAP);
+        if (scroller.current) scroller.current.scrollLeft = shownColumn.current * (column + gap);
         showArrows();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [column, season.tiers.length]);
+    }, [column, gap, season.tiers.length]);
 
     // A window that is wider than its columns, as on a phone, makes the columns wider, so they fill it. A column keeps an
     // even width, so the pictures in it start on whole pixels, and the label column takes the pixels that are left.
@@ -303,8 +333,8 @@ const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: Vo
         if (!element) return;
 
         const measure = () => {
-            const room = element.clientWidth - LABELS - GAP - GAP * (visibleColumns - 1);
-            const even = Math.max(COLUMN, Math.floor(room / visibleColumns / 2) * 2);
+            const room = element.clientWidth - LABELS - gap - gap * (visibleColumns - 1);
+            const even = Math.max(air ? 88 : width, Math.floor(room / visibleColumns / 2) * 2);
 
             setSizes({ column: even, labels: LABELS + Math.max(0, room - even * visibleColumns) });
             showArrows();
@@ -316,7 +346,7 @@ const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: Vo
 
         return () => observer.disconnect();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [visibleColumns]);
+    }, [visibleColumns, air, width, gap]);
 
     // A mouse wheel moves the tiers sideways.
     useEffect(() => {
@@ -337,36 +367,40 @@ const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: Vo
     }, []);
 
     return (
-        <div className="battlepass-tracks" ref={tracks} style={{ '--bp-visible': visibleColumns, '--bp-column': `${column}px`, '--battlepass-labels': `${labels}px` } as CSSProperties}>
+        <div className="battlepass-tracks" ref={tracks} style={{ '--bp-visible': visibleColumns, '--battlepass-width': `${width}px`, '--bp-gap': `${gap}px`, '--bp-column': `${column}px`, '--battlepass-labels': `${labels}px` } as CSSProperties}>
             <div className="battlepass-labels">
-                <TrackLabel track="Gold" text={volt.text('battlepass.track.gold')} />
+                <TrackLabel air={air} active={state.goldPass ? volt.text('battlepass.active') : undefined} track="Gold" text={volt.text('battlepass.track.gold')} />
                 <div className="battlepass-labels__arrows">
-                    <Arrow side="left" disabled={!ends.left} label={volt.text('battlepass.scroll.back')} onClick={() => page(-1)} />
-                    <Arrow side="right" disabled={!ends.right} label={volt.text('battlepass.scroll.next')} onClick={() => page(1)} />
+                    <Arrow air={air} side="left" disabled={!ends.left} label={volt.text('battlepass.scroll.back')} onClick={() => page(-1)} />
+                    <Arrow air={air} side="right" disabled={!ends.right} label={volt.text('battlepass.scroll.next')} onClick={() => page(1)} />
                 </div>
-                <TrackLabel track="Free" text={volt.text('battlepass.track.free')} />
+                <TrackLabel air={air} track="Free" text={volt.text('battlepass.track.free')} />
             </div>
             <div className="battlepass-scroller" ref={scroller} onScroll={onScroll}>
                 <div className="battlepass-grid" style={{ '--battlepass-tiers': season.tiers.length } as CSSProperties}>
                     {season.tiers.map((tier) => (
-                        <Card key={`gold-${tier.level}`} volt={volt} tier={tier} track="Gold" state={state} waiting={waiting} claim={claim} buyGoldPass={buyGoldPass} />
+                        <Card air={air} key={`gold-${tier.level}`} volt={volt} tier={tier} track="Gold" state={state} waiting={waiting} claim={claim} buyGoldPass={buyGoldPass} />
                     ))}
-                    <div className="battlepass-line">
-                        <div className="battlepass-line__fill" style={{ width: fill }} />
-                    </div>
+                    {!air && (
+                        <div className="battlepass-line">
+                            <div className="battlepass-line__fill" style={{ width: lineFill(season, state.xp, column, gap) }} />
+                        </div>
+                    )}
                     {season.tiers.map((tier, index) => (
                         <div
                             key={`point-${tier.level}`}
                             className="battlepass-point"
                             style={{ gridColumn: index + 1 }}
                             data-reached={tier.xpNeeded <= state.xp || undefined}
+                            data-current={tier.level === state.level || undefined}
+                            title={volt.text('battlepass.tier.xp', { xp: tier.xpNeeded.toLocaleString() })}
                             data-wide={tier.level > 99 || undefined}
                         >
-                            <div>{tier.level}</div>
+                            <div>{air ? volt.text('battlepass.tier', { level: tier.level }) : tier.level}</div>
                         </div>
                     ))}
                     {season.tiers.map((tier) => (
-                        <Card key={`free-${tier.level}`} volt={volt} tier={tier} track="Free" state={state} waiting={waiting} claim={claim} buyGoldPass={buyGoldPass} />
+                        <Card air={air} key={`free-${tier.level}`} volt={volt} tier={tier} track="Free" state={state} waiting={waiting} claim={claim} buyGoldPass={buyGoldPass} />
                     ))}
                 </div>
             </div>
@@ -374,8 +408,9 @@ const Tracks = ({ volt, season, state, waiting, claim, buyGoldPass }: { volt: Vo
     );
 };
 
-/** The window of the battle pass: the season and the progress on top, then the gold and the free track over one tier line. */
 export const PassWindow = ({ volt, season: seasonStore, pass, busy, claim, buyGoldPass, buyLevel }: PassWindowProps) => {
+    const air = useAir();
+    const visibleColumns = useVisibleColumns(air ? AIR : THEMED);
     const season = seasonStore.use();
     const state = pass.use();
     const waiting = busy.use();
@@ -401,9 +436,9 @@ export const PassWindow = ({ volt, season: seasonStore, pass, busy, claim, buyGo
 
     return (
         <Window title={title}>
-            <div className="battlepass">
-                <Header volt={volt} season={season} state={state} isBusy={waiting !== null} buyGoldPass={buyGoldPass} buyLevel={buyLevel} />
-                <Tracks key={season.id} volt={volt} season={season} state={state} waiting={waiting} claim={claim} buyGoldPass={buyGoldPass} />
+            <div className={air ? 'battlepass battlepass--air' : 'battlepass'}>
+                <Header air={air} volt={volt} season={season} state={state} isBusy={waiting !== null} buyGoldPass={buyGoldPass} buyLevel={buyLevel} />
+                <Tracks air={air} visibleColumns={visibleColumns} key={`${season.id}:${air ? visibleColumns : 'themed'}`} volt={volt} season={season} state={state} waiting={waiting} claim={claim} buyGoldPass={buyGoldPass} />
             </div>
         </Window>
     );

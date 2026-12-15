@@ -4,6 +4,8 @@ import { isCurrentSeason, type PassState, type Price, readyCount, type Season, t
 import { PassWindow } from './PassWindow';
 import { PurseBar } from './PurseBar';
 import './style.css';
+import './air-purse.css';
+import './air-window.css';
 
 /** The client part of the battle pass. The server part keeps the points, sells the gold pass and gives the rewards; this part only shows them. */
 export default definePlugin({
