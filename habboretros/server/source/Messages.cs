@@ -54,7 +54,8 @@ public sealed record MilestoneView(int Day, IReadOnlyList<RewardLine> Rewards);
 /// <param name="NextDay">The streak day that the next counted vote gives.</param>
 /// <param name="Today">The rewards of every vote.</param>
 /// <param name="Popup">The client part opens the window after <c>PopupDelaySeconds</c>.</param>
-/// <param name="HotelName">The name of the hotel on HabboRetros. Empty until the owner tested the connection.</param>
+/// <param name="HotelName">The name of the hotel on HabboRetros. Empty until the owner saved a working connection.</param>
+/// <param name="Collect">The player voted, but the reward of that vote never came. Voting again gives a new token for the same vote.</param>
 [Message("habboretros.state")]
 public sealed record StateMessage(
     bool Configured,
@@ -69,7 +70,8 @@ public sealed record StateMessage(
     int PopupDelaySeconds,
     OpenIn OpenIn,
     bool Toolbar,
-    string HotelName);
+    string HotelName,
+    bool Collect);
 
 public enum WindowView
 {

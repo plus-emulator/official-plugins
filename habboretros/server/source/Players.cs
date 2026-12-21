@@ -128,7 +128,8 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
             current.PopupDelaySeconds,
             current.OpenIn,
             current.Toolbar,
-            current.HotelName);
+            current.HotelName,
+            false);
     }
 
     public async ValueTask SendAsync(IPlayer player)
