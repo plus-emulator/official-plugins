@@ -170,7 +170,7 @@ public sealed partial class Votes(
     public async ValueTask<IReadOnlySet<(string VoteId, int Line)>> PayOwedAsync(IPlayer player, IReadOnlySet<(string VoteId, int Line)>? fresh = null)
     {
         var grants = storage.Table<GrantRow>();
-        var owed = (await grants.WhereAsync(row => row.PlayerId, player.Id, 500)).Where(row => row.State == GrantRow.Due).ToList();
+        var owed = (await grants.WhereAsync(row => row.State, GrantRow.Due, 1000)).Where(row => row.PlayerId == player.Id).ToList();
         var paid = new HashSet<(string VoteId, int Line)>();
 
         foreach (var row in owed) {
