@@ -83,11 +83,16 @@ public sealed class Throttle(TimeProvider clock)
     }
 }
 
+/// <summary>The player of a vote check. The player may log out while HabboRetros answers.</summary>
+public readonly record struct Voter(PlayerId Id, string Name);
+
 public sealed partial class Votes(
     ConfigStore config,
     HabboRetrosApi api,
     IStorage storage,
     IPlayers players,
+    IClientMessages client,
+    IPluginQueue queue,
     PlayerState state,
     Sessions sessions,
     Throttle throttle,
@@ -101,28 +106,58 @@ public sealed partial class Votes(
     [GeneratedRegex("^[A-Za-z0-9._~-]{1,2048}$")]
     private static partial Regex TokenShape();
 
+    // A check ends on another thread than the queue.
+    private readonly Lock _lock = new();
+    private readonly List<Task> _running = [];
+
     /// <summary>Waits for the checks with HabboRetros that run beside the queue.</summary>
-    public Task IdleAsync() => Task.CompletedTask;
-
-    /// <summary>Checks a vote token with HabboRetros and pays the rewards when every reward rule holds.</summary>
-    public async ValueTask<VerifyAnswer> VerifyAsync(IPlayer player, string token)
+    public Task IdleAsync()
     {
-        var current = config.Current;
+        lock (_lock) {
+            return Task.WhenAll(_running);
+        }
+    }
 
-        if (!current.Connection.IsComplete) {
-            return VerifyAnswer.Refused(token, VoteOutcome.NotConfigured);
+    /// <summary>
+    /// Starts the check of a vote token. The call to HabboRetros runs beside the plugin's queue, so slow checks never wait for each
+    /// other. The answer is judged and paid on the queue, and the player gets a <see cref="VerifyAnswer"/>.
+    /// </summary>
+    public async ValueTask StartAsync(IPlayer player, string token)
+    {
+        var connection = config.Current.Connection;
+        var refused = !connection.IsComplete ? VoteOutcome.NotConfigured
+            : !TokenShape().IsMatch(token) ? VoteOutcome.Invalid
+            : !throttle.Take(player.Id) ? VoteOutcome.SlowDown
+            : (VoteOutcome?)null;
+
+        if (refused is { } outcome) {
+            await SendAsync(player.Id, VerifyAnswer.Refused(token, outcome));
+
+            return;
         }
 
-        if (!TokenShape().IsMatch(token)) {
-            return VerifyAnswer.Refused(token, VoteOutcome.Invalid);
+        var voter = new Voter(player.Id, player.Name);
+
+        lock (_lock) {
+            _running.RemoveAll(task => task.IsCompleted);
+            _running.Add(Task.Run(async () =>
+            {
+                var reply = await api.VerifyAsync(connection, token);
+                queue.Post(async _ => await SendAsync(voter.Id, await FinishAsync(voter, token, reply)));
+            }));
         }
+    }
 
-        if (!throttle.Take(player.Id)) {
-            return VerifyAnswer.Refused(token, VoteOutcome.SlowDown);
+    private async ValueTask SendAsync(PlayerId player, VerifyAnswer answer)
+    {
+        if (players.Find(player) is { IsOnline: true } online && client.IsReady(online)) {
+            await client.SendAsync(online, answer);
         }
+    }
 
-        var reply = await api.VerifyAsync(current.Connection, token);
-
+    /// <summary>Applies the reward rules to the answer of HabboRetros and pays the rewards when every rule holds.</summary>
+    private async ValueTask<VerifyAnswer> FinishAsync(Voter voter, string token, ApiResult<VerifyReply> reply)
+    {
         if (reply.Value is not { } verdict) {
             return VerifyAnswer.Refused(token, reply.Failure switch
             {
@@ -132,7 +167,7 @@ public sealed partial class Votes(
             });
         }
 
-        var outcome = VoteRules.Judge(verdict, player.Name);
+        var outcome = VoteRules.Judge(verdict, voter.Name);
         var vote = verdict.Vote;
 
         if (outcome == VoteOutcome.SetupNeedsCheck) {
@@ -140,30 +175,35 @@ public sealed partial class Votes(
             log.Warning($"HabboRetros sent vote {vote!.Id} back without a player name. Check the signing secret, the server slug and the clock of the server.");
         }
 
-        if (outcome is VoteOutcome.Pending or VoteOutcome.Rejected && vote is { User.Length: > 0 } && string.Equals(vote.User, player.Name, StringComparison.OrdinalIgnoreCase)) {
-            await RememberUnpaidAsync(player, vote, outcome);
+        if (outcome is VoteOutcome.Pending or VoteOutcome.Rejected && vote is { User.Length: > 0 } && string.Equals(vote.User, voter.Name, StringComparison.OrdinalIgnoreCase)) {
+            await RememberUnpaidAsync(voter, vote, outcome);
         }
 
         if (outcome != VoteOutcome.Granted) {
             return VerifyAnswer.Refused(token, outcome);
         }
 
+        var current = config.Current;
         var votedAt = vote!.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
-        var claim = await ClaimAsync(player, vote, votedAt, nextVoteAt, current);
+        var claim = await ClaimAsync(voter, vote, votedAt, nextVoteAt, current);
 
         if (claim == null) {
             return VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded);
         }
 
         var (streakDay, lines) = claim.Value;
+        sessions.Voted(voter.Id, nextVoteAt);
+        log.Info($"{voter.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
+
+        if (players.Find(voter.Id) is not { IsOnline: true } player) {
+            return new VerifyAnswer(token, VoteOutcome.Granted, [], [], streakDay, nextVoteAt);
+        }
+
         var paid = await PayAsync(player, lines.Select(line => line.Row).ToList(), fresh: true);
         await PayOwedAsync(player);
-        RewardLine[] PaidNow(bool bonus) => lines.Where(line => line.Row.Bonus == bonus && paid.Contains(Key(line.Row))).Select(line => line.Reward).ToArray();
-
-        sessions.Voted(player.Id, nextVoteAt);
-        log.Info($"{player.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
         await state.SendAsync(player);
+        RewardLine[] PaidNow(bool bonus) => lines.Where(line => line.Row.Bonus == bonus && paid.Contains(Key(line.Row))).Select(line => line.Reward).ToArray();
 
         return new VerifyAnswer(token, VoteOutcome.Granted, PaidNow(false), PaidNow(true), streakDay, nextVoteAt);
     }
@@ -282,7 +322,7 @@ public sealed partial class Votes(
     /// Writes the vote row and the rewards it owes before any reward is paid, so a second verify of the same vote id finds it
     /// and pays nothing. Returns the streak day and the owed rewards, or null when the vote id has paid already.
     /// </summary>
-    private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(IPlayer player, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
+    private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(Voter player, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
     {
         (int, IReadOnlyList<(GrantRow, RewardLine)>)? claim = null;
         await storage.TransactionAsync(async tables =>
@@ -352,7 +392,7 @@ public sealed partial class Votes(
     private static DateTime NextVoteAt(ApiVote vote, DateTime votedAt) => vote.ExpiresAt ?? votedAt + VoteEvery;
 
     /// <summary>A pending or rejected vote pays nothing, but the player cannot vote again for a day.</summary>
-    private async ValueTask RememberUnpaidAsync(IPlayer player, ApiVote vote, VoteOutcome outcome)
+    private async ValueTask RememberUnpaidAsync(Voter player, ApiVote vote, VoteOutcome outcome)
     {
         var votedAt = vote.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
@@ -375,7 +415,7 @@ public sealed partial class Votes(
     }
 }
 
-public sealed class VoteHandlers(Votes votes, ConfigStore config, IClientMessages client, TimeProvider clock) : IRequestHandler<LinkRequest, LinkAnswer>, IMessageHandler<VerifyMessage>
+public sealed class VoteHandlers(Votes votes, ConfigStore config, TimeProvider clock) : IRequestHandler<LinkRequest, LinkAnswer>, IMessageHandler<VerifyMessage>
 {
     public ValueTask<LinkAnswer> HandleAsync(LinkRequest request, MessageContext context)
     {
@@ -391,12 +431,5 @@ public sealed class VoteHandlers(Votes votes, ConfigStore config, IClientMessage
         return ValueTask.FromResult(new LinkAnswer(true, "", url));
     }
 
-    public async ValueTask HandleAsync(VerifyMessage message, MessageContext context)
-    {
-        var answer = await votes.VerifyAsync(context.Player, message.Token);
-
-        if (client.IsReady(context.Player)) {
-            await client.SendAsync(context.Player, answer);
-        }
-    }
+    public ValueTask HandleAsync(VerifyMessage message, MessageContext context) => votes.StartAsync(context.Player, message.Token);
 }
