@@ -72,6 +72,7 @@ public sealed partial class SetupHandlers(ConfigStore config, HabboRetrosApi api
         row.GraceHours = Math.Clamp(request.GraceHours, 24, 72);
         row.BubbleAlert = request.BubbleAlert;
         await config.SaveAsync(row, rewards);
+        await KeepHotelNameAsync();
         await state.SendAllAsync();
 
         return new SetupAnswer(true, "", await ViewAsync());
@@ -104,14 +105,22 @@ public sealed partial class SetupHandlers(ConfigStore config, HabboRetrosApi api
             }, answer.Message, null);
         }
 
-        if (server.Name != "") {
-            await config.SetHotelNameAsync(server.Name);
-        }
+        var slug = request.Slug.Trim() == "" ? connection.Slug : request.Slug.Trim().ToLowerInvariant();
 
-        return new TestAnswer(true, "", "", server);
+        return server.Slug == slug ? new TestAnswer(true, "", "", server) : new TestAnswer(false, "wrong_slug", server.Slug, server);
     }
 
     private static SetupAnswer Refused(string error) => new(false, error, null);
+
+    /// <summary>Takes the hotel name from HabboRetros when the saved key and slug belong together. A failed call keeps the old name.</summary>
+    private async ValueTask KeepHotelNameAsync()
+    {
+        var connection = config.Current.Connection;
+
+        if (connection.IsComplete && await api.ServerAsync(connection, connection.ApiKey) is { Value: { Name.Length: > 0 } server } && server.Slug == connection.Slug) {
+            await config.SetHotelNameAsync(server.Name);
+        }
+    }
 
     private async ValueTask<SetupView> ViewAsync()
     {
