@@ -44,7 +44,8 @@ public sealed record RewardLine(
     int EffectId,
     int EffectSeconds);
 
-public sealed record MilestoneView(int Day, bool Repeat, IReadOnlyList<RewardLine> Rewards);
+/// <summary>The streak bonus rewards of one day. Each reward says itself whether it repeats.</summary>
+public sealed record MilestoneView(int Day, IReadOnlyList<RewardLine> Rewards);
 
 /// <summary>What the client part needs to show the vote window, the toolbar icon and the popup.</summary>
 /// <param name="CanVote">The player can vote now.</param>

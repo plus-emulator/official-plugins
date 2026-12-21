@@ -30,7 +30,8 @@ public sealed record ApiResult<T>(T? Value, ApiFailure Failure, string Message) 
     public static ApiResult<T> Failed(ApiFailure failure, string message) => new(null, failure, message);
 }
 
-public sealed record ApiVote(string Id, string Status, bool Counted, DateTime? VotedAt, string User);
+/// <param name="ExpiresAt">When the player can vote again.</param>
+public sealed record ApiVote(string Id, string Status, bool Counted, DateTime? VotedAt, DateTime? ExpiresAt, string User);
 
 public sealed record VerifyReply(bool Valid, bool ConsumedNow, string Reason, ApiVote? Vote);
 
@@ -100,7 +101,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
                 _ => "",
             } : "";
 
-            vote = new ApiVote(id, Text(found, "status"), Bool(found, "counted"), Time(found, "voted_at"), Text(found, "user"));
+            vote = new ApiVote(id, Text(found, "status"), Bool(found, "counted"), Time(found, "voted_at"), Time(found, "expires_at"), Text(found, "user"));
         }
 
         return new VerifyReply(Bool(root, "valid"), Bool(root, "consumed_now"), Text(root, "reason"), vote);

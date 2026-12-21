@@ -21,20 +21,17 @@ public sealed record VoteConfig(
 
     public IReadOnlyList<Reward> EveryVote => Rewards.Where(reward => reward.Line.Day == 0).ToList();
 
-    /// <summary>A bonus repeats when any of its lines says so, because the owner sets it per day.</summary>
     public IReadOnlyList<MilestoneView> Milestones => Rewards
         .Where(reward => reward.Line.Day > 0)
         .GroupBy(reward => reward.Line.Day)
         .OrderBy(day => day.Key)
-        .Select(day => new MilestoneView(day.Key, day.Any(reward => reward.Line.Repeat), day.Select(reward => reward.Line).ToList()))
+        .Select(day => new MilestoneView(day.Key, day.Select(reward => reward.Line).ToList()))
         .ToList();
 
-    public IReadOnlyList<Reward> BonusFor(int streakDay)
-    {
-        var days = Milestones.Where(milestone => streakDay == milestone.Day || (milestone.Repeat && streakDay % milestone.Day == 0)).Select(milestone => milestone.Day).ToHashSet();
-
-        return Rewards.Where(reward => days.Contains(reward.Line.Day)).ToList();
-    }
+    /// <summary>The streak bonus of a day. Each bonus reward follows its own repeat flag.</summary>
+    public IReadOnlyList<Reward> BonusFor(int streakDay) => Rewards
+        .Where(reward => reward.Line.Day > 0 && (streakDay == reward.Line.Day || (reward.Line.Repeat && streakDay % reward.Line.Day == 0)))
+        .ToList();
 }
 
 /// <summary>Reads the config row and the reward rows. It makes them, with example rewards, at the first start.</summary>

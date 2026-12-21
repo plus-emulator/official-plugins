@@ -95,7 +95,7 @@ public sealed partial class Votes(
     /// <summary>The votes since the start that came back without a player name, for <c>:habboretros status</c>.</summary>
     public int UnsignedVotes { get; private set; }
 
-    [GeneratedRegex("^[A-Za-z0-9._~-]{1,200}$")]
+    [GeneratedRegex("^[A-Za-z0-9._~-]{1,2048}$")]
     private static partial Regex TokenShape();
 
     /// <summary>Checks a vote token with HabboRetros and pays the rewards when every reward rule holds.</summary>
@@ -143,17 +143,18 @@ public sealed partial class Votes(
         }
 
         var votedAt = vote!.VotedAt ?? state.Now;
-        var streakDay = await ClaimAsync(player, vote, votedAt, current.GraceHours);
+        var nextVoteAt = NextVoteAt(vote, votedAt);
+        var streakDay = await ClaimAsync(player, vote, votedAt, nextVoteAt, current.GraceHours);
 
         if (streakDay == 0) {
             return VerifyAnswer.Refused(VoteOutcome.AlreadyRewarded);
         }
 
         var bonusRewards = current.BonusFor(streakDay);
-        var everyVote = await GrantAsync(player, vote.Id, current.EveryVote);
-        var bonus = await GrantAsync(player, vote.Id, bonusRewards);
+        var (everyVote, everyVoteSettled) = await GrantAsync(player, vote.Id, current.EveryVote);
+        var (bonus, bonusSettled) = await GrantAsync(player, vote.Id, bonusRewards);
 
-        if (everyVote.Count + bonus.Count == current.EveryVote.Count + bonusRewards.Count) {
+        if (everyVoteSettled + bonusSettled == current.EveryVote.Count + bonusRewards.Count) {
             var row = await storage.Table<VoteRow>().GetAsync(vote.Id);
 
             if (row != null) {
@@ -162,7 +163,6 @@ public sealed partial class Votes(
             }
         }
 
-        var nextVoteAt = votedAt + VoteEvery;
         sessions.Voted(player.Id, nextVoteAt);
         log.Info($"{player.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
         await state.SendAsync(player);
@@ -174,7 +174,7 @@ public sealed partial class Votes(
     /// Writes the vote row before any reward, so a second verify of the same vote id finds it and pays nothing.
     /// Returns the streak day, or 0 when the vote id has paid already.
     /// </summary>
-    private async ValueTask<int> ClaimAsync(IPlayer player, ApiVote vote, DateTime votedAt, int graceHours)
+    private async ValueTask<int> ClaimAsync(IPlayer player, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, int graceHours)
     {
         await _claims.WaitAsync();
 
@@ -194,7 +194,7 @@ public sealed partial class Votes(
                 row.BestStreak = Math.Max(row.BestStreak, streakDay);
                 row.TotalVotes++;
                 row.LastVoteAt = votedAt;
-                row.NextVoteAt = votedAt + VoteEvery;
+                row.NextVoteAt = nextVoteAt;
                 await tables.Table<PlayerRow>().UpsertAsync(row);
                 await votes.UpsertAsync(new VoteRow
                 {
@@ -209,10 +209,14 @@ public sealed partial class Votes(
         }
     }
 
+    /// <summary>HabboRetros says when the player can vote again. Without that, a day after the vote.</summary>
+    private static DateTime NextVoteAt(ApiVote vote, DateTime votedAt) => vote.ExpiresAt ?? votedAt + VoteEvery;
+
     /// <summary>A pending or rejected vote pays nothing, but the player cannot vote again for a day.</summary>
     private async ValueTask RememberUnpaidAsync(IPlayer player, ApiVote vote, VoteOutcome outcome)
     {
         var votedAt = vote.VotedAt ?? state.Now;
+        var nextVoteAt = NextVoteAt(vote, votedAt);
         var votes = storage.Table<VoteRow>();
 
         if (await votes.GetAsync(vote.Id) is null) {
@@ -224,46 +228,54 @@ public sealed partial class Votes(
 
         var row = await state.RowAsync(player.Id);
 
-        if (row.NextVoteAt < votedAt + VoteEvery) {
-            row.NextVoteAt = votedAt + VoteEvery;
+        if (row.NextVoteAt < nextVoteAt) {
+            row.NextVoteAt = nextVoteAt;
             await storage.Table<PlayerRow>().UpsertAsync(row);
             sessions.Voted(player.Id, row.NextVoteAt);
         }
     }
 
-    /// <summary>Pays each reward with a key that the emulator keeps for ever, so no reward of a vote pays twice. Returns the rewards that were paid.</summary>
-    private async ValueTask<IReadOnlyList<RewardLine>> GrantAsync(IPlayer player, string voteId, IReadOnlyList<Reward> rewards)
+    /// <summary>
+    /// Pays each reward once. Currency, furni and badges use a key that the emulator keeps for ever; effects have no such key.
+    /// Returns the rewards that were paid now, and how many rewards are settled: paid now or paid before.
+    /// </summary>
+    private async ValueTask<(IReadOnlyList<RewardLine> Paid, int Settled)> GrantAsync(IPlayer player, string voteId, IReadOnlyList<Reward> rewards)
     {
         var paid = new List<RewardLine>();
+        var settled = 0;
 
         foreach (var reward in rewards) {
             var line = reward.Line;
             var once = OnceKey.Forever($"vote:{voteId}:{reward.Id}");
 
             try {
-                switch (line.Kind) {
-                    case RewardKind.Currency:
-                        await players.Actions.GiveCurrencyAsync(player.Id, new Currency(line.Currency), line.Amount, once);
-                        break;
-                    case RewardKind.Furni:
-                        await players.Actions.GiveFurniAsync(player.Id, line.FurniId, line.Amount, once);
-                        break;
-                    case RewardKind.Badge:
-                        await players.Actions.GiveBadgeAsync(player.Id, line.Badge, OnceKey.Forever($"badge:{player.Id}:{line.Badge}"));
-                        break;
-                    case RewardKind.Effect:
-                        await players.Actions.GiveEffectAsync(player.Id, line.EffectId, TimeSpan.FromSeconds(line.EffectSeconds));
-                        break;
-                }
+                var result = line.Kind switch
+                {
+                    RewardKind.Currency => await players.Actions.GiveCurrencyAsync(player.Id, new Currency(line.Currency), line.Amount, once),
+                    RewardKind.Furni => await players.Actions.GiveFurniAsync(player.Id, line.FurniId, line.Amount, once),
+                    RewardKind.Badge => await players.Actions.GiveBadgeAsync(player.Id, line.Badge, OnceKey.Forever($"badge:{player.Id}:{line.Badge}")),
+                    _ => await GiveEffectAsync(player.Id, line),
+                };
 
-                paid.Add(line);
+                settled++;
+
+                if (result == GrantResult.Done) {
+                    paid.Add(line);
+                }
             }
             catch (PluginCallException e) {
                 log.Warning($"The reward {reward.Id} of vote {voteId} for {player.Name} failed: {e.Message}");
             }
         }
 
-        return paid;
+        return (paid, settled);
+    }
+
+    private async ValueTask<GrantResult> GiveEffectAsync(PlayerId player, RewardLine line)
+    {
+        await players.Actions.GiveEffectAsync(player, line.EffectId, TimeSpan.FromSeconds(line.EffectSeconds));
+
+        return GrantResult.Done;
     }
 }
 
