@@ -2,7 +2,7 @@
 
 The part of the HabboRetros votes that runs in the Volt client. It shows the vote window, the vote icon in the toolbar, the popup at login and the setup window. It also has the page `return.html`, where HabboRetros sends the player back after a vote.
 
-Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.0.1. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.0.zip
-   sudo unzip -o habboretros-client-1.0.0.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.1.zip
+   sudo unzip -o habboretros-client-1.0.1.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.0.zip -OutFile habboretros-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.1.zip -OutFile habboretros-client.zip
    Expand-Archive habboretros-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Dropdown, FurniImage, Input, LoadingSpinner, Slider, Tabs, type VoltPluginApi, Window } from 'volt-plugin-sdk';
+import { Button, Checkbox, Dropdown, Input, LoadingSpinner, Slider, Tabs, type VoltPluginApi, Window } from 'volt-plugin-sdk';
 import { messages, type OpenIn, type PopupMode, type RewardKind, type RewardLine, type SetupView, type TestAnswer } from './messages.gen';
-import { RewardArt } from './Reward';
+import { FurniIcon, RewardArt } from './Reward';
 import { currencyName, returnUrl, rewardName } from './vote';
 
 type Tab = 'connection' | 'behaviour' | 'rewards' | 'preview';
@@ -88,7 +88,7 @@ const FurniSearch = ({ volt, onPick }: { volt: VoltPluginApi; onPick(entry: Furn
                                 setQuery('');
                             }}>
                             <span className="habboretros-search__art">
-                                <FurniImage typeId={item.id} kind={item.wall ? 'wall' : 'floor'} />
+                                <FurniIcon volt={volt} typeId={item.id} wall={item.wall} room={32} />
                             </span>
                             <span className="habboretros-search__name">{item.name}</span>
                         </button>

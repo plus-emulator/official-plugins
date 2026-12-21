@@ -60,13 +60,18 @@ const PixelPicture = ({ src, room, largest }: { src: string; room: number; large
 
 const BADGE = 40;
 
+/** The small catalogue icon of a furni, as large as `room` allows at a whole factor. */
+export const FurniIcon = ({ volt, typeId, wall, room }: { volt: VoltPluginApi; typeId: number; wall: boolean; room: number }) => (
+    <PixelPicture src={volt.gameData.furni(typeId, wall ? 'wall' : 'floor')?.iconUrl ?? ''} room={room} largest={2} />
+);
+
 /** The picture of a reward, as large as `room` allows at a whole factor. */
 export const RewardArt = ({ volt, reward, room }: { volt: VoltPluginApi; reward: RewardLine; room: number }) => {
     switch (reward.kind) {
         case 'Currency':
             return <PixelPicture src={volt.gameData.currency(reward.currency).iconUrl} room={room} largest={4} />;
         case 'Furni':
-            return <PixelPicture src={volt.gameData.furni(reward.furniClientId, reward.wallFurni ? 'wall' : 'floor')?.iconUrl ?? ''} room={room} largest={2} />;
+            return <FurniIcon volt={volt} typeId={reward.furniClientId} wall={reward.wallFurni} room={room} />;
         case 'Badge':
             return (
                 <EvenBox>
