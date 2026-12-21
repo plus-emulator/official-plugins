@@ -74,38 +74,66 @@
     // The token stays in this page only: it leaves the address bar and the history.
     history.replaceState(null, '', location.pathname);
 
-    if (!/^[A-Za-z0-9._~-]{1,200}$/.test(token)) {
+    if (!/^[A-Za-z0-9._~-]{1,2048}$/.test(token)) {
         show(t.thanks, t.open, true);
         return;
     }
 
     const inFrame = window.parent !== window;
-    const message = { type: 'habboretros.vote', token };
-    const channel = 'BroadcastChannel' in window ? new BroadcastChannel('habboretros') : null;
+    const target = inFrame ? window.parent : window.opener;
     let answered = false;
 
     const received = () => {
         if (answered) return;
         answered = true;
-        channel && channel.close();
         show(t.received, inFrame ? '' : t.close, false);
         if (!inFrame) setTimeout(() => window.close(), 1200);
     };
 
     window.addEventListener('message', (event) => {
-        if (event.origin === location.origin && event.data && event.data.type === 'habboretros.received') received();
+        if (event.origin === location.origin && event.source === target && event.data && event.data.type === 'habboretros.received') received();
     });
-    if (channel) channel.onmessage = (event) => event.data && event.data.type === 'habboretros.received' && received();
 
-    if (inFrame) window.parent.postMessage(message, location.origin);
-    if (channel) channel.postMessage(message);
+    // The token goes only to the hotel window that opened the vote: the vote window around this frame, or the tab that opened this tab.
+    try {
+        if (target) target.postMessage({ type: 'habboretros.vote', token }, location.origin);
+    } catch (failure) {}
+
+    // Same keys as src/vote.ts. A tab that lost its opener keeps the token for the attempt that the hotel tab started, at most 10 minutes.
+    const ATTEMPT = 'habboretros.attempt.';
+    const KEPT = 'habboretros.token.';
+    const read = (key) => {
+        try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (failure) { return null; }
+    };
+    const fresh = (id) => {
+        const attempt = id && read(ATTEMPT + id);
+        return !!attempt && Date.now() - attempt.at <= 10 * 60000;
+    };
+    const attemptOfThisTab = () => {
+        let id = null;
+        try { id = sessionStorage.getItem('habboretros.attempt'); } catch (failure) {}
+        if (fresh(id)) return id;
+        let open = [];
+        try { open = Object.keys(localStorage).filter((key) => key.startsWith(ATTEMPT)).map((key) => key.slice(ATTEMPT.length)).filter(fresh); } catch (failure) {}
+        return open.length === 1 ? open[0] : null;
+    };
 
     setTimeout(() => {
-        if (!answered) {
-            channel && channel.close();
+        if (answered) return;
+
+        const id = inFrame ? null : attemptOfThisTab();
+
+        if (!id) {
             show(t.thanks, t.open, true);
+            return;
         }
-    }, 2000);
+
+        try { localStorage.setItem(KEPT + id, JSON.stringify({ token, at: Date.now() })); } catch (failure) {}
+        window.addEventListener('storage', (event) => {
+            if (event.key === KEPT + id && event.newValue === null) received();
+        });
+        setTimeout(() => answered || show(t.thanks, t.open, true), 2000);
+    }, 1500);
 })();
 </script>
 </body>

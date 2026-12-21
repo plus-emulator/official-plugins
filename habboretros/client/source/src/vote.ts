@@ -1,7 +1,7 @@
 import type { VoltPluginApi } from 'volt-plugin-sdk';
-import type { MilestoneView, RewardLine, StateMessage, VerifyAnswer, VoteOutcome } from './messages.gen';
+import type { RewardLine, StateMessage, VerifyAnswer, VoteOutcome } from './messages.gen';
 
-/** What the vote window shows. Only `frame` and `waiting` accept a vote token. */
+/** What the vote window shows. Every view but `checking` accepts a vote token from the vote page that this client opened. */
 export type View =
     | { kind: 'main' }
     | { kind: 'frame'; url: string }
@@ -12,14 +12,85 @@ export type View =
 
 export const TOKEN_MESSAGE = 'habboretros.vote';
 export const RECEIVED_MESSAGE = 'habboretros.received';
-export const CHANNEL = 'habboretros';
+
+/** HabboRetros does not say how long a token is, so the plugin allows a long one. return.html and the server part use the same rule. */
+const TOKEN_SHAPE = /^[A-Za-z0-9._~-]{1,2048}$/;
 
 export const isVoteMessage = (data: unknown): data is { type: string; token: string } =>
     typeof data === 'object' &&
     data !== null &&
     (data as { type?: unknown }).type === TOKEN_MESSAGE &&
     typeof (data as { token?: unknown }).token === 'string' &&
-    /^[A-Za-z0-9._~-]{1,200}$/.test((data as { token: string }).token);
+    TOKEN_SHAPE.test((data as { token: string }).token);
+
+/*
+ * A vote in a new tab. Before the tab opens, the client writes an attempt with the player's name. The new tab gets a copy of the
+ * session storage, so its return page knows the attempt. When the return page cannot reach the hotel tab that opened it, it keeps
+ * the token under that attempt, and only a client of the same player takes it, within 10 minutes. return.html uses the same keys.
+ */
+const ATTEMPT = 'habboretros.attempt.';
+const KEPT_TOKEN = 'habboretros.token.';
+const SESSION_ATTEMPT = 'habboretros.attempt';
+const ATTEMPT_LIFE_MS = 10 * 60_000;
+
+interface Attempt {
+    player: string;
+    at: number;
+}
+
+const readJson = <T>(key: string): T | null => {
+    try {
+        return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+    } catch {
+        return null;
+    }
+};
+
+const forget = (id: string) => {
+    try {
+        localStorage.removeItem(ATTEMPT + id);
+        localStorage.removeItem(KEPT_TOKEN + id);
+    } catch {}
+};
+
+export const startAttempt = (player: string) => {
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+    try {
+        localStorage.setItem(ATTEMPT + id, JSON.stringify({ player: player.toLowerCase(), at: Date.now() } satisfies Attempt));
+        sessionStorage.setItem(SESSION_ATTEMPT, id);
+    } catch {}
+
+    return id;
+};
+
+export const endAttempt = forget;
+
+export const isKeptToken = (key: string | null) => key?.startsWith(KEPT_TOKEN) ?? false;
+
+/** Takes the tokens that return pages kept for votes of this player. Attempts older than 10 minutes go away with their token. */
+export const takeKeptTokens = (player: string) => {
+    const tokens: string[] = [];
+    let keys: string[] = [];
+
+    try {
+        keys = Object.keys(localStorage).filter((key) => key.startsWith(ATTEMPT));
+    } catch {}
+
+    for (const key of keys) {
+        const id = key.slice(ATTEMPT.length);
+        const attempt = readJson<Attempt>(key);
+        const kept = readJson<{ token: string }>(KEPT_TOKEN + id);
+
+        if (!attempt || Date.now() - attempt.at > ATTEMPT_LIFE_MS) forget(id);
+        else if (kept && attempt.player === player.toLowerCase()) {
+            forget(id);
+            if (TOKEN_SHAPE.test(kept.token)) tokens.push(kept.token);
+        }
+    }
+
+    return tokens;
+};
 
 /** One day on the streak track. `bonus` holds the rewards of a milestone on that day. */
 export interface TrackDay {
@@ -29,9 +100,9 @@ export interface TrackDay {
     bonus: readonly RewardLine[];
 }
 
-const repeatsOn = (milestone: MilestoneView, day: number) => day === milestone.day || (milestone.repeat && day % milestone.day === 0);
-
-export const bonusOn = (state: StateMessage, day: number) => state.milestones.filter((milestone) => repeatsOn(milestone, day)).flatMap((milestone) => milestone.rewards);
+/** Each bonus reward follows its own repeat flag. */
+export const bonusOn = (state: StateMessage, day: number) =>
+    state.milestones.flatMap((milestone) => milestone.rewards).filter((reward) => day === reward.day || (reward.repeat && day % reward.day === 0));
 
 /** The first day from `from` on that has a bonus, within a year. */
 export const nextBonusDay = (state: StateMessage, from: number) => {
@@ -96,6 +167,7 @@ export const OUTCOME_KEYS: Record<VoteOutcome, string> = {
     Rejected: 'habboretros.outcome.rejected',
     AlreadyUsed: 'habboretros.outcome.already_used',
     SharedConnection: 'habboretros.outcome.shared_connection',
+    SetupNeedsCheck: 'habboretros.outcome.setup_needs_check',
     AlreadyRewarded: 'habboretros.outcome.already_rewarded',
     Expired: 'habboretros.outcome.expired',
     Invalid: 'habboretros.outcome.invalid',

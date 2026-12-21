@@ -9,6 +9,7 @@ export interface VoteActions {
     later(): void;
     snooze(): void;
     back(): void;
+    retry(): void;
     openInBrowser(): void;
     close(): void;
 }
@@ -36,14 +37,15 @@ const Rewards = ({ volt, rewards, bonus, room }: { volt: VoltPluginApi; rewards:
     </div>
 );
 
-const StreakTrack = ({ volt, state }: { volt: VoltPluginApi; state: StateMessage }) => {
+/** After a vote the next day of the streak waits for the next vote, so it is not "today". */
+const StreakTrack = ({ volt, state, canVote }: { volt: VoltPluginApi; state: StateMessage; canVote: boolean }) => {
     const days = streakTrack(state);
     const bonusDay = nextBonusDay(state, state.nextDay);
     let hint: string;
 
     // The days to vote for the bonus count today, so a bonus tomorrow needs 2 more days.
     if (bonusDay === null) hint = volt.text('habboretros.streak.keep');
-    else if (bonusDay === state.nextDay) hint = volt.text('habboretros.streak.bonus_today');
+    else if (bonusDay === state.nextDay) hint = volt.text(canVote ? 'habboretros.streak.bonus_today' : 'habboretros.streak.bonus_next');
     else hint = volt.text('habboretros.streak.bonus_in', { days: bonusDay - state.streak });
 
     return (
@@ -64,7 +66,9 @@ const StreakTrack = ({ volt, state }: { volt: VoltPluginApi; state: StateMessage
                         <div className="habboretros-track__node">
                             {day.bonus.length > 0 ? <RewardArt volt={volt} reward={day.bonus[0]} room={28} /> : day.done ? <Icon volt={volt} name="tick" /> : <span>{day.day}</span>}
                         </div>
-                        <div className="habboretros-track__label">{day.next ? volt.text('habboretros.streak.today') : volt.text('habboretros.streak.day_short', { day: day.day })}</div>
+                        <div className="habboretros-track__label">
+                            {day.next ? volt.text(canVote ? 'habboretros.streak.today' : 'habboretros.streak.next_vote') : volt.text('habboretros.streak.day_short', { day: day.day })}
+                        </div>
                     </li>
                 ))}
             </ol>
@@ -101,6 +105,12 @@ const Main = ({ volt, state, actions, preview }: { volt: VoltPluginApi; state: S
                             </div>
                         )}
                     </>
+                ) : state.collect ? (
+                    <>
+                        <Icon volt={volt} name="gift" />
+                        <div className="habboretros-hero__title">{volt.text('habboretros.collect.title')}</div>
+                        <div className="habboretros-hero__time">{volt.text('habboretros.collect.text')}</div>
+                    </>
                 ) : (
                     <>
                         <Icon volt={volt} name="voted" />
@@ -109,7 +119,7 @@ const Main = ({ volt, state, actions, preview }: { volt: VoltPluginApi; state: S
                     </>
                 )}
             </section>
-            <StreakTrack volt={volt} state={state} />
+            <StreakTrack volt={volt} state={state} canVote={canVote} />
             <div className="habboretros-actions">
                 {canVote ? (
                     <>
@@ -121,6 +131,17 @@ const Main = ({ volt, state, actions, preview }: { volt: VoltPluginApi; state: S
                         <div className="habboretros-actions__row">
                             <Button variant="secondary" onClick={actions.later}>{volt.text('habboretros.main.later')}</Button>
                             <Button variant="secondary" onClick={actions.snooze}>{volt.text('habboretros.main.snooze')}</Button>
+                        </div>
+                    </>
+                ) : state.collect ? (
+                    <>
+                        <div className="habboretros-actions__main">
+                            <Button variant="primary" onClick={actions.voteNow}>
+                                {volt.text('habboretros.collect.button')}
+                            </Button>
+                        </div>
+                        <div className="habboretros-actions__row">
+                            <Button variant="secondary" onClick={actions.close}>{volt.text('habboretros.close')}</Button>
                         </div>
                     </>
                 ) : (
@@ -144,10 +165,10 @@ const Notice = ({ volt, icon, title, text, children }: { volt: VoltPluginApi; ic
     </div>
 );
 
-const Frame = ({ volt, url, actions }: { volt: VoltPluginApi; url: string; actions: VoteActions }) => (
+const Frame = ({ volt, url, actions, frame }: { volt: VoltPluginApi; url: string; actions: VoteActions; frame: { current: HTMLIFrameElement | null } }) => (
     <div className="habboretros-frame">
         <div className="habboretros-frame__box">
-            <iframe src={url} title="HabboRetros" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" referrerPolicy="no-referrer" />
+            <iframe ref={(element) => void (frame.current = element)} src={url} title="HabboRetros" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" referrerPolicy="no-referrer" />
         </div>
         <div className="habboretros-actions__row">
             <Button variant="secondary" onClick={actions.back}>{volt.text('habboretros.frame.back')}</Button>
@@ -189,8 +210,11 @@ const Granted = ({ volt, answer, actions }: { volt: VoltPluginApi; answer: Verif
     </>
 );
 
-/** Outcomes after which voting again later can help. The others are final for this vote. */
-const RETRY = new Set(['Pending', 'Expired', 'Invalid', 'Unreachable', 'RateLimited', 'SlowDown', 'no_answer', 'link_failed', 'popup_blocked']);
+/** HabboRetros did not look at the token, so the same token can go again. */
+const SAME_TOKEN = new Set(['Unreachable', 'RateLimited', 'SlowDown']);
+
+/** A new vote link can help. The other outcomes are final for this vote. */
+const NEW_LINK = new Set(['Expired', 'Invalid', 'no_answer', 'link_failed', 'popup_blocked']);
 
 const OutcomeNotice = ({ volt, code, actions }: { volt: VoltPluginApi; code: string; actions: VoteActions }) => {
     const known = (OUTCOME_KEYS as Record<string, string>)[code] ?? `habboretros.problem.${code}`;
@@ -199,13 +223,31 @@ const OutcomeNotice = ({ volt, code, actions }: { volt: VoltPluginApi; code: str
 
     return (
         <Notice volt={volt} icon={icon} title={volt.text(`${key}_title`)} text={volt.text(key)}>
-            {RETRY.has(code) && <Button variant="secondary" onClick={actions.back}>{volt.text('habboretros.try_again')}</Button>}
+            {(SAME_TOKEN.has(code) || NEW_LINK.has(code)) && (
+                <Button variant="secondary" onClick={SAME_TOKEN.has(code) ? actions.retry : actions.back}>
+                    {volt.text('habboretros.try_again')}
+                </Button>
+            )}
             <Button variant="secondary" onClick={actions.close}>{volt.text('habboretros.close')}</Button>
         </Notice>
     );
 };
 
-export const VoteWindow = ({ volt, state, view, preview, actions }: { volt: VoltPluginApi; state: PluginStore<StateMessage | null>; view: PluginStore<View>; preview: PluginStore<boolean>; actions: VoteActions }) => {
+export const VoteWindow = ({
+    volt,
+    state,
+    view,
+    preview,
+    actions,
+    frame
+}: {
+    volt: VoltPluginApi;
+    state: PluginStore<StateMessage | null>;
+    view: PluginStore<View>;
+    preview: PluginStore<boolean>;
+    actions: VoteActions;
+    frame: { current: HTMLIFrameElement | null };
+}) => {
     const current = state.use();
     const shown = view.use();
     const isPreview = preview.use();
@@ -214,7 +256,7 @@ export const VoteWindow = ({ volt, state, view, preview, actions }: { volt: Volt
 
     if (!current) body = <LoadingSpinner />;
     else if (shown.kind === 'main') body = <Main volt={volt} state={current} actions={actions} preview={isPreview} />;
-    else if (shown.kind === 'frame') body = <Frame volt={volt} url={shown.url} actions={actions} />;
+    else if (shown.kind === 'frame') body = <Frame volt={volt} url={shown.url} actions={actions} frame={frame} />;
     else if (shown.kind === 'waiting')
         body = (
             <Notice volt={volt} icon="tab" title={volt.text('habboretros.waiting.title')} text={volt.text('habboretros.waiting.text')}>
