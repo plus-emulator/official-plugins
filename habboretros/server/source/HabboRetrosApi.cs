@@ -188,18 +188,25 @@ public sealed class HabboRetrosApi(TimeProvider clock)
             return json == null ? Failed(ApiFailure.Unreachable, "HabboRetros sent an answer that is not JSON.") : new Raw(json, ApiFailure.None, "");
         }
 
-        var message = json is { ValueKind: JsonValueKind.Object } error && error.TryGetProperty("error", out var detail) && detail.ValueKind == JsonValueKind.Object
-            ? Text(detail, "message")
-            : "";
-
         if (response.StatusCode == HttpStatusCode.TooManyRequests) {
             lock (_lock) {
                 _blockedUntil = clock.GetUtcNow() + RetryAfter(response);
             }
         }
 
-        return Failed(Failure(response.StatusCode), message == "" ? $"HabboRetros answered {(int)response.StatusCode}." : message);
+        return Failed(Failure(response.StatusCode), MessageOf(response.StatusCode));
     }
+
+    /// <summary>A fixed text per status. The error text of HabboRetros never reaches the owner, because it could repeat a secret.</summary>
+    private static string MessageOf(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.Unauthorized => "Invalid API key.",
+        HttpStatusCode.Forbidden => "HabboRetros hides this server.",
+        HttpStatusCode.NotFound => "HabboRetros does not know this address.",
+        HttpStatusCode.UnprocessableEntity or HttpStatusCode.BadRequest => "HabboRetros refused the request.",
+        HttpStatusCode.TooManyRequests => "HabboRetros asked to wait before the next call.",
+        _ => $"HabboRetros answered {(int)status}.",
+    };
 
     private static bool IsRedirect(HttpStatusCode status) => (int)status is 301 or 302 or 303 or 307 or 308;
 
