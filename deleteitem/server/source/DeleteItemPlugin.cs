@@ -17,5 +17,15 @@ public sealed class Requests(IPlayers players) : IRequestHandler<DeleteRequest, 
     /// <summary>The most furni that the hotel deletes in one call.</summary>
     public const int MostFurni = 500;
 
-    public async ValueTask<DeleteAnswer> HandleAsync(DeleteRequest request, MessageContext context) => throw new NotImplementedException();
+    public async ValueTask<DeleteAnswer> HandleAsync(DeleteRequest request, MessageContext context)
+    {
+        if (request.Furni.Count is 0 or > MostFurni || request.Furni.Distinct().Count() != request.Furni.Count) {
+            return new(false, "invalid", 0);
+        }
+
+        // The hotel checks that every furni is in the player's own inventory and that the player does not trade.
+        return await players.Actions.DeleteFurniAsync(context.Player.Id, request.Furni)
+            ? new(true, "", request.Furni.Count)
+            : new(false, "refused", 0);
+    }
 }
