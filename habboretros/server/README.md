@@ -123,7 +123,7 @@ The server checks the key for each request of the setup window: also a changed c
 |---|---|---|
 | `:habboretros` | every player | Opens the vote window. |
 | `:habboretros setup` | ranks with `habboretros.setup` | Opens the setup window. |
-| `:habboretros status` | ranks with `habboretros.setup` | Asks HabboRetros for the state of the hotel and whispers it: the name, the status, the rank, the votes of today, the number of rewards and the last error. |
+| `:habboretros status` | ranks with `habboretros.setup` | Asks HabboRetros for the state of the hotel and whispers it: the name, the status, the rank, the votes of today, the number of rewards and the last error. It also says how many rewards of votes are not paid yet, how many effects need a person, and how many votes came back without a player name. |
 | `:habboretros reload` | ranks with `habboretros.setup` | Reads the settings and the rewards from the database again, after you changed them there. |
 
 A player without the key who types `:habboretros setup`, `status` or `reload` gets the vote window, the same as `:habboretros`.
@@ -143,7 +143,7 @@ The setup window changes all settings. They are in the table `plg_habboretros_co
 | `Toolbar` | 1 | 1 shows the vote icon in the toolbar while the player can vote. |
 | `GraceHours` | 48 | A vote within this many hours after the last vote keeps the streak, 24 to 72. |
 | `BubbleAlert` | 1 | 1 tells players with a bubble when they can vote again. |
-| `HotelName` | empty | The name of the hotel on HabboRetros. "Test connection" fills it in. |
+| `HotelName` | empty | The name of the hotel on HabboRetros. Save fills it in when the API key and the slug belong together. "Test connection" changes nothing. |
 
 ## Rewards
 
@@ -152,11 +152,11 @@ The rewards are in the table `plg_habboretros_rewards`. The tab "Rewards" of the
 | Column | What it means |
 |---|---|
 | `Day` | 0: a reward for every vote. 2 to 365: a streak bonus on this day of the streak. |
-| `Repeat` | For a streak bonus: 1 gives it again on every multiple of `Day`, such as day 7, 14 and 21. 0 gives it on that day only. |
+| `Repeat` | For a streak bonus: 1 gives it again on every multiple of `Day`, such as day 7, 14 and 21. 0 gives it on that day only. Each reward follows its own `Repeat`, also when two rewards have the same day. |
 | `Kind` | `currency`, `furni`, `badge` or `effect`. |
 | `Currency`, `Amount` | For `currency`: the type (-1 credits, 0 duckets, 5 diamonds, or any other type of the hotel) and the amount, 1 to 1,000,000. For `furni`: the amount, 1 to 100. |
 | `FurniId` | For `furni`: the id of the furni in the table `furniture`. |
-| `Badge` | For `badge`: the badge code. A player gets each badge once only. |
+| `Badge` | For `badge`: the badge code. It must be in `badge_definitions`. A player gets each badge once only, and the window shows it only the first time. |
 | `EffectId`, `EffectSeconds` | For `effect`: the avatar effect and how long the player has it. |
 
 ## How a vote is checked
@@ -166,17 +166,30 @@ The client part never says how a vote went. It only passes on the one-time token
 - HabboRetros used up the token with this check (`consumed_now`).
 - HabboRetros counted the vote.
 - The vote is from this player. Names are compared without case.
-- This vote never paid before. Each vote has one row in `plg_habboretros_votes`, and each reward of a vote is paid at most once, also when two checks of the same vote come in at the same time.
+- This vote never paid before. Each vote has one row in `plg_habboretros_votes`, and each reward of a vote is paid at most once.
 
-The vote link of each player is signed with the signing secret and is valid for 10 minutes. The server makes a new one at each click on "Vote now". Each player can check at most 5 votes a minute, so one player cannot use up the requests of the hotel's key. When HabboRetros asks the hotel to wait (HTTP 429), the plugin waits as long as HabboRetros asks.
+The plugin looks at the player name of the vote first. So a player whose connection voted for another account learns why, also when the token was used already. A vote without a player name means that the signing secret, the slug or the clock of the server is wrong. The player sees "This hotel's vote setup needs a check", the log gets a warning, and `:habboretros status` counts it.
 
-When the emulator stops between two rewards of one vote, the rewards that are paid stay paid, and the vote is not paid again. Look for `Rewarded = 0` in `plg_habboretros_votes` to find such a vote.
+The vote link of each player is signed with the signing secret and is valid for 10 minutes. The server makes a new one at each click on "Vote now". Each player can check at most 5 votes a minute, so one player cannot use up the requests of the hotel's key. When HabboRetros asks the hotel to wait (HTTP 429), the plugin waits as long as HabboRetros asks. A call to HabboRetros stops after 3 seconds, so the player gets an answer before the client stops waiting. The plugin follows a redirect itself, and sends the API key only to `habboretros.com`, `www.habboretros.com` or the host of `ApiBase`. The next vote time comes from HabboRetros (`expires_at`).
+
+### Rewards that did not arrive
+
+Before it pays, the plugin writes each reward of the vote into `plg_habboretros_grants`, with the once-only key of the emulator. A later change of the rewards does not change these rows. When a reward fails, for example because the badge is not in `badge_definitions`, or because the emulator stopped, the row stays `due`. The plugin pays it again at the next login of the player and after the next vote, with the same key, so it never pays twice.
+
+Effects have no once-only key, so the plugin never gives a failed effect again by itself. Its row gets the state `failed`, and the log names the player, the effect and its time. Give it by hand, then set the row to `done`.
+
+### Votes outside the hotel
+
+At login the plugin sends the state at once, then asks HabboRetros (`votes/check`) whether the player voted on the website. This call runs beside the plugin's queue, so it never slows down a vote check. The plugin keeps each answer for 5 minutes, stops asking for a minute after a failed call, and asks at most 60 times a minute, so verify keeps half of the 120 calls a minute of the key.
+
+When HabboRetros counted a vote of the player that never paid here, for example because the player closed the vote page too early, the window shows "Collect reward". It opens the vote page again, and HabboRetros gives a new token for the same vote.
 
 ## Where the votes are kept
 
 | Table | What it has |
 |---|---|
-| `plg_habboretros_votes` | One row per vote: the HabboRetros vote id, the player, the time, the status (`counted`, `pending` or `rejected`), the streak day and whether it paid. |
+| `plg_habboretros_votes` | One row per vote: the HabboRetros vote id, the player, the time, the status (`counted`, `pending` or `rejected`), the streak day and whether all its rewards are settled. |
+| `plg_habboretros_grants` | One row per reward of a counted vote: the reward as it was at the vote, its once-only key, and its state (`due`, `done` or `failed`). |
 | `plg_habboretros_players` | One row per player: the streak, the best streak, the number of votes, the last and the next vote time, and the last day of the popup. |
 
 "Don't remind me this session" is kept in memory only. A new login starts without it.
@@ -208,14 +221,14 @@ The tables `plg_habboretros_*` stay in the database, with the API key and the si
 
 | Name | Direction | Content |
 |---|---|---|
-| `habboretros.state` | server to client | What the vote window shows: whether the hotel is set up, whether the player can vote and when next, the streak, the rewards of today and the bonuses, and whether to open the popup. |
+| `habboretros.state` | server to client | What the vote window shows: whether the hotel is set up, whether the player can vote and when next, whether a vote waits to be collected, the streak, the rewards of today and the bonuses, and whether to open the popup. |
 | `habboretros.open` | server to client | Opens the vote window or the setup window, after `:habboretros`. |
 | `habboretros.snooze` | client to server | "Don't remind me this session": no more vote again bubble until the next login. |
 | `habboretros.link` | request | The signed vote link of the player. |
-| `habboretros.verify` | request | Checks the token from the vote page. The answer has the outcome, the rewards and the bonus that were paid, the streak day and the next vote time. |
+| `habboretros.verify` | request | Checks the token from the vote page. The answer has the outcome, the rewards and the bonus that were paid now, the streak day and the next vote time. |
 | `habboretros.setup` | request | The settings and rewards for the setup window, with the key and the secret masked. Needs `habboretros.setup`. |
 | `habboretros.save` | request | Saves the settings and rewards. An empty key or secret keeps the saved one. Needs `habboretros.setup`. |
-| `habboretros.test` | request | Asks HabboRetros for the hotel with the given key, or the saved one. Needs `habboretros.setup`. |
+| `habboretros.test` | request | Asks HabboRetros for the hotel with the given key and slug, or the saved ones, and says when the key belongs to another slug. It saves nothing. Needs `habboretros.setup`. |
 
 No message to a client has the API key or the signing secret.
 

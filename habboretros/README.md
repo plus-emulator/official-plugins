@@ -57,7 +57,7 @@ You need a HabboRetros account with your hotel listed on it.
 3. On the tab "Connection", fill in:
    - **Server slug:** the name of your hotel in its HabboRetros address. For `habboretros.com/servers/my-hotel` it is `my-hotel`.
    - **API key** and **Signing secret:** the two values from step 1.
-4. Press "Test connection". It shows the name of your hotel, its rank and the votes of today.
+4. Press "Test connection". It shows the name of your hotel, its rank and the votes of today. When the key belongs to another server slug, it says so. It saves nothing.
 5. Copy the **Return URL** with "Copy", and paste it as Return URL on the HabboRetros API page. It looks like `https://your-hotel.com/client/plugins/habboretros/return.html`. HabboRetros sends players back to this page after they vote.
 6. Set the rewards on the tab "Rewards", and press "Save".
 
@@ -70,9 +70,9 @@ The plugin starts with example rewards: 100 credits and 25 duckets for every vot
 1. The vote window opens a few seconds after login, or the player clicks the vote icon in the toolbar, or types `:habboretros`.
 2. "Vote now" opens the vote page of HabboRetros. The player votes there.
 3. HabboRetros sends the player back. The window shows "Checking your vote with HabboRetros...", and then the rewards and the streak day.
-4. The next vote is possible 24 hours later. The window shows the time until then.
+4. The next vote is possible when HabboRetros allows it, mostly 24 hours later. The window shows the time until then.
 
-When HabboRetros is still checking a vote, the player sees "HabboRetros is still checking your vote" and can try again later. When HabboRetros did not count a vote, the player sees "HabboRetros did not count this vote" and gets nothing.
+When HabboRetros has not counted a vote, or did not count it, the player sees "Vote not counted yet" or "Vote not counted" and gets nothing. When HabboRetros cannot be reached, "Try again" checks the same vote again. When the player voted but the reward did not arrive, for example because the vote page was closed too early, the window shows "Collect reward". A reward that the hotel could not give is paid at the next login.
 
 ## Themes
 
