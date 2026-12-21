@@ -189,8 +189,12 @@ public sealed class HabboRetrosApi(TimeProvider clock)
         }
 
         if (response.StatusCode == HttpStatusCode.TooManyRequests) {
+            var until = clock.GetUtcNow() + RetryAfter(response);
+
             lock (_lock) {
-                _blockedUntil = clock.GetUtcNow() + RetryAfter(response);
+                if (until > _blockedUntil) {
+                    _blockedUntil = until;
+                }
             }
         }
 
