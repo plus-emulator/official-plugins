@@ -58,6 +58,8 @@
     "habboretros.outcome.shared_connection": "HabboRetros counts one vote per internet connection each day. Another account on your connection used today's vote, so this account gets no reward.",
     "habboretros.outcome.setup_needs_check_title": "The vote setup needs a check",
     "habboretros.outcome.setup_needs_check": "This hotel's vote setup needs a check. Please tell the hotel staff.",
+    "habboretros.outcome.staff_check_title": "The hotel staff will check your vote",
+    "habboretros.outcome.staff_check": "HabboRetros may have counted your vote, but the hotel did not get a sure answer. The hotel staff will check your vote and give the reward by hand.",
     "habboretros.outcome.already_rewarded_title": "Reward already given",
     "habboretros.outcome.already_rewarded": "The reward for this vote was given already. Each vote gives a reward once. When another account shares your connection, it may have used today's vote.",
     "habboretros.outcome.expired_title": "The vote took too long",

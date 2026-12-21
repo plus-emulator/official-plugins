@@ -58,6 +58,8 @@
     "habboretros.outcome.shared_connection": "HabboRetros telt één stem per internetverbinding per dag. Een ander account op jouw verbinding heeft de stem van vandaag gebruikt. Daarom krijgt dit account geen beloning.",
     "habboretros.outcome.setup_needs_check_title": "De steminstellingen moeten gecontroleerd worden",
     "habboretros.outcome.setup_needs_check": "De steminstellingen van dit hotel moeten gecontroleerd worden. Laat het hotelteam het weten.",
+    "habboretros.outcome.staff_check_title": "Het hotelteam controleert je stem",
+    "habboretros.outcome.staff_check": "HabboRetros heeft je stem misschien geteld, maar het hotel kreeg geen zeker antwoord. Het hotelteam controleert je stem en geeft de beloning met de hand.",
     "habboretros.outcome.already_rewarded_title": "Beloning al gegeven",
     "habboretros.outcome.already_rewarded": "De beloning voor deze stem is al gegeven. Elke stem geeft één keer een beloning. Als een ander account jouw verbinding deelt, heeft dat misschien de stem van vandaag gebruikt.",
     "habboretros.outcome.expired_title": "Het stemmen duurde te lang",

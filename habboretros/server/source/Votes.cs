@@ -99,6 +99,9 @@ public sealed partial class Votes(
     [GeneratedRegex("^[A-Za-z0-9._~-]{1,2048}$")]
     private static partial Regex TokenShape();
 
+    /// <summary>Waits for the checks with HabboRetros that run beside the queue.</summary>
+    public Task IdleAsync() => Task.CompletedTask;
+
     /// <summary>Checks a vote token with HabboRetros and pays the rewards when every reward rule holds.</summary>
     public async ValueTask<VerifyAnswer> VerifyAsync(IPlayer player, string token)
     {

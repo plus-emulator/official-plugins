@@ -144,6 +144,10 @@ public sealed class GrantRow
     [Index]
     public PlayerId PlayerId { get; set; }
 
+    /// <summary>The player while the row is <see cref="Due"/>, else empty. The login finds the owed rewards of a player by it.</summary>
+    [Index]
+    public PlayerId DuePlayer { get; set; }
+
     public bool Bonus { get; set; }
 
     /// <summary><c>currency</c>, <c>furni</c>, <c>badge</c> or <c>effect</c>.</summary>
@@ -171,4 +175,32 @@ public sealed class GrantRow
     [Index]
     [MaxLength(16)]
     public string State { get; set; } = Due;
+}
+
+/// <summary>
+/// A vote token whose check with HabboRetros started. A sure answer removes it. A check without a sure answer stays for staff,
+/// because HabboRetros may have used the token.
+/// </summary>
+[Table("attempts")]
+public sealed class AttemptRow
+{
+    public const string Open = "open";
+    public const string Review = "review";
+
+    /// <summary>The SHA-256 of the token, so the table never holds a token that still works.</summary>
+    [Key]
+    [MaxLength(64)]
+    public string TokenHash { get; set; } = "";
+
+    public PlayerId PlayerId { get; set; }
+
+    [MaxLength(64)]
+    public string Username { get; set; } = "";
+
+    public DateTime At { get; set; }
+
+    /// <summary><see cref="Open"/> or <see cref="Review"/>.</summary>
+    [Index]
+    [MaxLength(16)]
+    public string State { get; set; } = Open;
 }

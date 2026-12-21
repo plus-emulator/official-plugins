@@ -107,7 +107,8 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
             current.OpenIn,
             current.Toolbar,
             current.HotelName,
-            configured && await IsUncollectedAsync(website));
+            configured && await IsUncollectedAsync(website),
+            "");
     }
 
     /// <summary>A vote of the player that HabboRetros counts, and that never paid here, such as after a lost vote token.</summary>

@@ -58,6 +58,8 @@
     "habboretros.outcome.shared_connection": "HabboRetros zählt eine Stimme pro Internetverbindung und Tag. Ein anderes Konto mit deiner Verbindung hat die heutige Stimme benutzt. Darum bekommt dieses Konto keine Belohnung.",
     "habboretros.outcome.setup_needs_check_title": "Die Abstimmung muss geprüft werden",
     "habboretros.outcome.setup_needs_check": "Die Einstellungen für Abstimmungen in diesem Hotel müssen geprüft werden. Bitte sag es dem Hotelteam.",
+    "habboretros.outcome.staff_check_title": "Das Hotelteam prüft deine Stimme",
+    "habboretros.outcome.staff_check": "HabboRetros hat deine Stimme vielleicht gezählt, aber das Hotel hat keine sichere Antwort bekommen. Das Hotelteam prüft deine Stimme und gibt dir die Belohnung von Hand.",
     "habboretros.outcome.already_rewarded_title": "Belohnung schon vergeben",
     "habboretros.outcome.already_rewarded": "Die Belohnung für diese Stimme wurde schon vergeben. Jede Stimme gibt nur einmal eine Belohnung. Wenn ein anderes Konto deine Verbindung teilt, hat es vielleicht die heutige Stimme benutzt.",
     "habboretros.outcome.expired_title": "Die Stimme hat zu lange gedauert",

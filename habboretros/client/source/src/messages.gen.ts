@@ -99,6 +99,7 @@ export interface StateMessage {
     readonly toolbar: boolean;
     readonly hotelName: string;
     readonly collect: boolean;
+    readonly session: string;
 }
 
 export interface TestAnswer {
@@ -126,7 +127,7 @@ export interface VerifyMessage {
     readonly token: string;
 }
 
-export type VoteOutcome = 'Granted' | 'Pending' | 'Rejected' | 'AlreadyUsed' | 'SharedConnection' | 'SetupNeedsCheck' | 'AlreadyRewarded' | 'Expired' | 'Invalid' | 'WrongServer' | 'NotConfigured' | 'Unreachable' | 'RateLimited' | 'SlowDown';
+export type VoteOutcome = 'Granted' | 'Pending' | 'Rejected' | 'AlreadyUsed' | 'SharedConnection' | 'SetupNeedsCheck' | 'StaffCheck' | 'AlreadyRewarded' | 'Expired' | 'Invalid' | 'WrongServer' | 'NotConfigured' | 'Unreachable' | 'RateLimited' | 'SlowDown';
 
 export type WindowView = 'Vote' | 'Setup';
 

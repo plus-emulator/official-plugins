@@ -168,6 +168,7 @@ export const OUTCOME_KEYS: Record<VoteOutcome, string> = {
     AlreadyUsed: 'habboretros.outcome.already_used',
     SharedConnection: 'habboretros.outcome.shared_connection',
     SetupNeedsCheck: 'habboretros.outcome.setup_needs_check',
+    StaffCheck: 'habboretros.outcome.staff_check',
     AlreadyRewarded: 'habboretros.outcome.already_rewarded',
     Expired: 'habboretros.outcome.expired',
     Invalid: 'habboretros.outcome.invalid',

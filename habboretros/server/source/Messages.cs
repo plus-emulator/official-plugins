@@ -56,6 +56,7 @@ public sealed record MilestoneView(int Day, IReadOnlyList<RewardLine> Rewards);
 /// <param name="Popup">The client part opens the window after <c>PopupDelaySeconds</c>.</param>
 /// <param name="HotelName">The name of the hotel on HabboRetros. Empty until the owner saved a working connection.</param>
 /// <param name="Collect">The player voted, but the reward of that vote never came. Voting again gives a new token for the same vote.</param>
+/// <param name="Session">The id of this login. A new id means a new session, so the client part forgets "Don't remind me this session".</param>
 [Message("habboretros.state")]
 public sealed record StateMessage(
     bool Configured,
@@ -71,7 +72,8 @@ public sealed record StateMessage(
     OpenIn OpenIn,
     bool Toolbar,
     string HotelName,
-    bool Collect);
+    bool Collect,
+    string Session);
 
 public enum WindowView
 {
@@ -108,6 +110,9 @@ public enum VoteOutcome
 
     /// <summary>The vote came back without a player name. The signing secret, the slug or the server clock is wrong.</summary>
     SetupNeedsCheck,
+
+    /// <summary>HabboRetros may have used the token, but the hotel has no sure answer. Staff checks the vote.</summary>
+    StaffCheck,
     AlreadyRewarded,
     Expired,
     Invalid,
