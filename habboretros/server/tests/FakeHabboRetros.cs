@@ -25,6 +25,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     private readonly ConcurrentQueue<SeenRequest> _seen = new();
     private readonly Task _loop;
     private TaskCompletionSource? _held;
+    private TaskCompletionSource? _heldChecks;
     private int _holdCount;
     private int _verifies;
 
@@ -68,6 +69,13 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     public IReadOnlyList<SeenRequest> Requests => _seen.ToList();
 
     public int VerifyCalls => _seen.Count(request => request.Path == "/api/v2/vote-tokens/verify");
+
+    public int CheckCalls => _seen.Count(request => request.Path == "/api/v2/votes/check");
+
+    /// <summary>Holds the answers of votes/check until <see cref="ReleaseChecks"/>.</summary>
+    public void HoldChecks() => _heldChecks = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void ReleaseChecks() => _heldChecks?.TrySetResult();
 
     /// <summary>
     /// A token of a vote. The first verify of any token of the vote consumes the vote: every later verify of a token of the same
@@ -169,6 +177,10 @@ public sealed class FakeHabboRetros : IAsyncDisposable
             case ("POST", "/api/v2/vote-tokens/verify"):
                 return (200, await VerifyAsync(body));
             case ("GET", "/api/v2/votes/check"):
+                if (_heldChecks is { } held) {
+                    await held.Task;
+                }
+
                 return Check(request.QueryString["user"] ?? "");
             case ("GET", "/api/v2/server"):
                 return (200, JsonNode.Parse(ServerReply.ToJsonString())!);

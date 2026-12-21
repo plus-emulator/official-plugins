@@ -60,6 +60,13 @@ public sealed class HabboRetrosTests
         await hotel.ClientReadyAsync(player);
     }
 
+    /// <summary>Waits for the website checks that run beside the queue, then lets the queue run what they handed to it.</summary>
+    private static async Task SettleAsync(FakeHotel hotel, FakePlayer player)
+    {
+        await hotel.Services.GetRequiredService<WebsiteChecks>().IdleAsync();
+        await hotel.RequestFromClientAsync(player, new LinkRequest());
+    }
+
     private static StateMessage LastState(FakePlayer player) => player.Messages.OfType<StateMessage>().Last();
 
     private static int Wallet(FakePlayer player, Currency currency) => player.Wallet.GetValueOrDefault(currency);
@@ -721,10 +728,105 @@ public sealed class HabboRetrosTests
         };
 
         var frank = await ReadyAsync(hotel, "Frank");
+        await SettleAsync(hotel, frank);
 
         Assert.Equal((false, false), (LastState(frank).CanVote, LastState(frank).Popup));
         Assert.Equal(new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc), LastState(frank).NextVoteAt);
         Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
+    }
+
+    [Fact]
+    public async Task TheLoginStateDoesNotWaitForHabboRetros()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        api.CheckReplies["Frank"] = new JsonObject
+        {
+            ["voted"] = true, ["status"] = "counted", ["vote_id"] = 900, ["voted_at"] = "2026-12-07T08:00:00Z", ["next_vote_at"] = "2026-12-08T08:00:00Z",
+        };
+        api.HoldChecks();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var frank = await ReadyAsync(hotel, "Frank");
+        var waited = clock.Elapsed;
+        var first = LastState(frank);
+        api.ReleaseChecks();
+        await SettleAsync(hotel, frank);
+
+        Assert.True(waited < TimeSpan.FromSeconds(1), $"The login waited {waited.TotalMilliseconds} ms.");
+        Assert.True(first.CanVote);
+        Assert.False(LastState(frank).CanVote);
+        Assert.Equal(new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc), LastState(frank).NextVoteAt);
+    }
+
+    [Fact]
+    public async Task ACheckAnswerIsKeptForAFewMinutes()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        await SettleAsync(hotel, frank);
+
+        await ReloginAsync(hotel, frank);
+        await SettleAsync(hotel, frank);
+        var soon = api.CheckCalls;
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(6));
+        await ReloginAsync(hotel, frank);
+        await SettleAsync(hotel, frank);
+
+        Assert.Equal((1, 2), (soon, api.CheckCalls));
+    }
+
+    [Fact]
+    public async Task AFailedCheckPausesChecksForAMinute()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        api.FailWith = 503;
+        var frank = await ReadyAsync(hotel, "Frank");
+        await SettleAsync(hotel, frank);
+        var ann = await ReadyAsync(hotel, "Ann");
+        await SettleAsync(hotel, ann);
+        var paused = api.CheckCalls;
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(61));
+        var bob = await ReadyAsync(hotel, "Bob");
+        await SettleAsync(hotel, bob);
+
+        Assert.Equal((1, 2), (paused, api.CheckCalls));
+        Assert.True(LastState(ann).CanVote);
+    }
+
+    [Fact]
+    public async Task ChecksLeaveHalfOfTheCallsOfTheKeyForVerify()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        FakePlayer? last = null;
+
+        for (var i = 0; i < 70; i++) {
+            last = await ReadyAsync(hotel, $"Player{i}");
+        }
+
+        await SettleAsync(hotel, last!);
+
+        Assert.Equal(60, api.CheckCalls);
+    }
+
+    [Fact]
+    public async Task VerifyAnswersWithinThreeSecondsWhenHabboRetrosHangs()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        await SettleAsync(hotel, frank);
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start));
+        api.HoldVerifies(2);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+
+        Assert.Equal(VoteOutcome.Unreachable, answer.Outcome);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3.5), $"The verify took {clock.Elapsed.TotalMilliseconds} ms.");
     }
 
     [Fact]
