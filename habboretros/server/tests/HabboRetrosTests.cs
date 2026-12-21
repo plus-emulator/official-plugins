@@ -419,6 +419,81 @@ public sealed class HabboRetrosTests
     }
 
     [Fact]
+    public async Task EachBonusRewardFollowsItsOwnRepeat()
+    {
+        await using var api = new FakeHabboRetros();
+        RewardRow[] rewards = [Credits(1, 10), Currency(2, 0, 7, day: 2, repeat: true), Currency(3, 5, 3, day: 2)];
+        await using var hotel = await StartAsync(api, rewards: rewards);
+        var frank = await ReadyAsync(hotel, "Frank");
+        var bonuses = new List<string>();
+
+        for (var day = 0; day < 4; day++) {
+            await hotel.AdvanceAsync(TimeSpan.FromHours(day == 0 ? 0 : 30));
+            api.AddVote($"token-{day}", new FakeVote($"{700 + day}", "Frank", Start.AddHours(30 * day)));
+            var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest($"token-{day}"));
+            bonuses.Add(string.Join(",", answer.Bonus.Select(bonus => bonus.Currency)));
+        }
+
+        Assert.Equal(["", "0,5", "", "0"], bonuses);
+        Assert.Equal(14, Wallet(frank, Plus.Plugin.Currency.Duckets));
+        Assert.Equal(3, Wallet(frank, Plus.Plugin.Currency.Diamonds));
+        var milestone = Assert.Single(LastState(frank).Milestones);
+        Assert.Equal([true, false], milestone.Rewards.Select(reward => reward.Repeat));
+    }
+
+    [Fact]
+    public async Task ABadgeThatThePlayerHasIsNotShownAsNew()
+    {
+        await using var api = new FakeHabboRetros();
+        RewardRow[] rewards = [Credits(1, 10), new() { Id = 2, Day = 0, Kind = "badge", Badge = "VOTE1" }];
+        await using var hotel = await StartAsync(api, rewards: rewards);
+        var frank = await ReadyAsync(hotel, "Frank");
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start));
+        api.AddVote("token-2", new FakeVote("502", "Frank", Start.AddHours(25)));
+
+        var first = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await hotel.AdvanceAsync(TimeSpan.FromHours(25));
+        var second = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+
+        Assert.Equal([RewardKind.Currency, RewardKind.Badge], first.Rewards.Select(reward => reward.Kind));
+        Assert.Equal([RewardKind.Currency], second.Rewards.Select(reward => reward.Kind));
+        Assert.Equal(20, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.True((await hotel.Storage.Table<VoteRow>().GetAsync("502"))!.Rewarded);
+    }
+
+    [Fact]
+    public async Task TheNextVoteTimeComesFromHabboRetros()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        var again = Start.AddHours(20).UtcDateTime;
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start, ExpiresAt: again));
+
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+
+        Assert.Equal(again, answer.NextVoteAt);
+        Assert.Equal(again, LastState(frank).NextVoteAt);
+        Assert.Equal(again, (await hotel.Storage.Table<PlayerRow>().GetAsync(frank.Id))!.NextVoteAt);
+    }
+
+    [Fact]
+    public async Task ATokenOfUpTo2048CharactersReachesHabboRetros()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        var longest = new string('a', 2048);
+        api.AddVote(longest, new FakeVote("501", "Frank", Start));
+
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest(longest));
+        var tooLong = await hotel.RequestFromClientAsync(frank, new VerifyRequest(longest + "a"));
+
+        Assert.Equal((VoteOutcome.Granted, VoteOutcome.Invalid), (answer.Outcome, tooLong.Outcome));
+        Assert.Equal(1, api.VerifyCalls);
+    }
+
+    [Fact]
     public async Task AShorterGraceEndsTheStreakSooner()
     {
         await using var api = new FakeHabboRetros();
@@ -454,7 +529,7 @@ public sealed class HabboRetrosTests
         Assert.Equal((0, 1, 1), (ended.Streak, ended.NextDay, ended.BestStreak));
         Assert.Equal([(-1, 10)], alive.Today.Select(reward => (reward.Currency, reward.Amount)));
         var milestone = Assert.Single(alive.Milestones);
-        Assert.Equal((7, true, 5), (milestone.Day, milestone.Repeat, milestone.Rewards.Single().Currency));
+        Assert.Equal((7, true, 5), (milestone.Day, milestone.Rewards.Single().Repeat, milestone.Rewards.Single().Currency));
     }
 
     [Fact]
