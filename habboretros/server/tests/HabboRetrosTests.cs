@@ -1903,13 +1903,14 @@ public sealed class HabboRetrosTests
         await OweAsync(hotel, frank, "900", Owed("900", 0, frank, "currency", "vote:900:1", currency: -1, amount: 40), Owed("900", 1, frank, "badge", "badge:vote", badge: "ACH_Test1"));
 
         await hotel.ClientReadyAsync(frank);
+        await OweAsync(hotel, frank, "901", Owed("901", 0, frank, "badge", "badge:vote", badge: "ACH_Test1"));
         await ReloginAsync(hotel, frank);
         await hotel.SayAsync(boss, ":habboretros status");
 
-        Assert.Equal(["900:0:unsure", "900:1:done"], await GrantStatesAsync(hotel, frank));
+        Assert.Equal(["900:0:unsure", "900:1:unsure", "901:0:done"], await GrantStatesAsync(hotel, frank));
         Assert.Equal(40, Wallet(frank, Plus.Plugin.Currency.Credits));
         Assert.Single(hotel.Log, line => line.Level == PluginLogLevel.Warning && line.Message.Contains("reward 0 of vote 900"));
-        Assert.Contains(boss.Whispers, whisper => whisper.Contains("1 rewards of votes may be missing"));
+        Assert.Contains(boss.Whispers, whisper => whisper.Contains("2 rewards of votes may be missing"));
     }
 
     [Fact]

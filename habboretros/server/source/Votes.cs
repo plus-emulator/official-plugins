@@ -492,8 +492,7 @@ public sealed partial class Votes(
             };
 
             // The emulator saves the key before it pays. So a used key does not prove that the player got a reward of this vote.
-            // The key of a badge is the same for every vote, so there a used key is normal.
-            if (result != GrantResult.Done && row.Kind != "badge") {
+            if (result != GrantResult.Done && !await IsKnownRepeatAsync(row)) {
                 log.Warning($"The hotel started to pay reward {row.Line} of vote {row.VoteId} for {player.Name} before, but the plugin does not know whether it arrived. Check it, and give it by hand if it is missing.");
 
                 return (GrantRow.Unsure, false);
@@ -513,6 +512,13 @@ public sealed partial class Votes(
             return null;
         }
     }
+
+    /// <summary>
+    /// The key of a badge is the same for every vote, so a used key is normal when another row with that key settled, or waits for staff.
+    /// </summary>
+    private async ValueTask<bool> IsKnownRepeatAsync(GrantRow row) =>
+        row.Kind == "badge" && (await storage.Table<GrantRow>().WhereAsync(other => other.OnceKey, row.OnceKey, 100))
+            .Any(other => Key(other) != Key(row) && other.State is GrantRow.Done or GrantRow.Unsure);
 
     /// <summary>Tries an effect once only. The row says that the try started before the call goes out.</summary>
     private async ValueTask<(string State, bool Paid)?> GrantEffectAsync(IPlayer player, GrantRow row)

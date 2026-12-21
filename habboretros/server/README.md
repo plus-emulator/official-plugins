@@ -205,7 +205,7 @@ Before it pays, the plugin writes each reward of the vote into `plg_habboretros_
 
 When the hotel refuses a reward, for example a badge that is not in `badge_definitions`, it would fail again at every login. So its row gets the state `failed`, and the log names the player and the reward. Fix the reward, give it by hand, then set the row to `done`.
 
-The emulator saves the once-only key before it pays credits, points or furni. When it stops between these two steps, the plugin cannot know whether the reward arrived. Then it does not pay the reward again. The row gets the state `unsure`, the log names the player and the reward, and `:habboretros status` counts it. Check it, give it by hand if it is missing, then set the row to `done`.
+The emulator saves the once-only key before it pays credits, points, furni or a badge. When it stops between these two steps, the plugin cannot know whether the reward arrived. Then it does not pay the reward again. The row gets the state `unsure`, the log names the player and the reward, and `:habboretros status` counts it. Check it, give it by hand if it is missing, then set the row to `done`. A badge has one key for all votes of a player, so a later vote with the same badge is `done` at once.
 
 Effects have no once-only key, so the plugin tries each effect once only. When the player was offline at the vote, the plugin did not try it yet, and gives it at the next login. When a try had no sure result, the plugin never gives the effect again by itself. Its row gets the state `failed`, and the log names the player, the effect and its time. Give it by hand, then set the row to `done`.
 

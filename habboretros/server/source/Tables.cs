@@ -174,6 +174,7 @@ public sealed class GrantRow
     public int EffectSeconds { get; set; }
 
     /// <summary>The once-only key of the emulator. Empty for an effect.</summary>
+    [Index]
     [MaxLength(120)]
     public string OnceKey { get; set; } = "";
 
