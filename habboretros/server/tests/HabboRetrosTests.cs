@@ -67,6 +67,15 @@ public sealed class HabboRetrosTests
         await hotel.RequestFromClientAsync(player, new LinkRequest());
     }
 
+    /// <summary>Sends a vote token as the client part does and returns the answer that came back for it.</summary>
+    private static async Task<VerifyAnswer> VerifyAsync(FakeHotel hotel, FakePlayer player, string token)
+    {
+        var before = player.Messages.OfType<VerifyAnswer>().Count();
+        await hotel.SendFromClientAsync(player, new VerifyMessage(token));
+
+        return Assert.Single(player.Messages.OfType<VerifyAnswer>().Skip(before));
+    }
+
     private static StateMessage LastState(FakePlayer player) => player.Messages.OfType<StateMessage>().Last();
 
     private static int Wallet(FakePlayer player, Currency currency) => player.Wallet.GetValueOrDefault(currency);
@@ -107,7 +116,7 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
 
         var link = await hotel.RequestFromClientAsync(frank, new LinkRequest());
-        var verify = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var verify = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(new LinkAnswer(false, "not_configured", ""), link);
         Assert.Equal(VoteOutcome.NotConfigured, verify.Outcome);
@@ -123,8 +132,8 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "frank", Start));
 
-        var first = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
-        var second = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var first = await VerifyAsync(hotel, frank, "token-1");
+        var second = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.Granted, first.Outcome);
         Assert.Equal([(-1, 100), (0, 10)], first.Rewards.Select(reward => (reward.Currency, reward.Amount)));
@@ -213,7 +222,7 @@ public sealed class HabboRetrosTests
         await OweAsync(hotel, frank, "900", Owed("900", 0, frank, "currency", "vote:900:1", currency: -1, amount: 40));
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal([(-1, 100), (0, 10)], answer.Rewards.Select(reward => (reward.Currency, reward.Amount)));
         Assert.Equal(140, Wallet(frank, Plus.Plugin.Currency.Credits));
@@ -249,7 +258,7 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
 
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         var verify = Assert.Single(api.Requests, request => request.Path == "/api/v2/vote-tokens/verify");
         Assert.Equal(("POST", $"Bearer {FakeHabboRetros.Key}"), (verify.Method, verify.Authorization));
@@ -264,7 +273,7 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start), consumedNow: false);
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.AlreadyUsed, answer.Outcome);
         Assert.DoesNotContain(frank.Wallet, pair => pair.Value != 0);
@@ -281,7 +290,7 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start, status, counted));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(outcome, answer.Outcome);
         Assert.DoesNotContain(frank.Wallet, pair => pair.Value != 0);
@@ -300,7 +309,7 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddRefused("token-1", reason, new FakeVote("501", "Frank", Start, reason == "vote_rejected" ? "rejected" : "counted"));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(outcome, answer.Outcome);
         Assert.DoesNotContain(frank.Wallet, pair => pair.Value != 0);
@@ -316,8 +325,8 @@ public sealed class HabboRetrosTests
         api.AddVote("token-frank", new FakeVote("501", "Frank", Start));
         api.AddVote("token-ann", new FakeVote("501", "Frank", Start));
 
-        var paid = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-frank"));
-        var shared = await hotel.RequestFromClientAsync(ann, new VerifyRequest("token-ann"));
+        var paid = await VerifyAsync(hotel, frank, "token-frank");
+        var shared = await VerifyAsync(hotel, ann, "token-ann");
 
         Assert.Equal(VoteOutcome.Granted, paid.Outcome);
         Assert.Equal(VoteOutcome.SharedConnection, shared.Outcome);
@@ -333,8 +342,8 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.AddVote("token-2", new FakeVote("501", "Frank", Start));
 
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
-        var again = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+        await VerifyAsync(hotel, frank, "token-1");
+        var again = await VerifyAsync(hotel, frank, "token-2");
 
         Assert.Equal(VoteOutcome.AlreadyUsed, again.Outcome);
         Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
@@ -350,7 +359,7 @@ public sealed class HabboRetrosTests
         await hotel.Storage.Table<VoteRow>().UpsertAsync(new VoteRow { VoteId = "501", PlayerId = frank.Id, Username = "Frank", VotedAt = Start.UtcDateTime, Status = "counted", StreakDay = 1, Rewarded = true });
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.AlreadyRewarded, answer.Outcome);
         Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
@@ -365,8 +374,8 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start, "pending"));
         api.AddVote("token-2", new FakeVote("501", "Frank", Start));
 
-        var first = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
-        var later = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+        var first = await VerifyAsync(hotel, frank, "token-1");
+        var later = await VerifyAsync(hotel, frank, "token-2");
 
         Assert.Equal((VoteOutcome.Pending, VoteOutcome.AlreadyUsed), (first.Outcome, later.Outcome));
         Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
@@ -380,7 +389,7 @@ public sealed class HabboRetrosTests
         var ann = await ReadyAsync(hotel, "Ann");
         api.AddVote("token-ann", new FakeVote("501", "Frank", Start), consumedNow: false);
 
-        var answer = await hotel.RequestFromClientAsync(ann, new VerifyRequest("token-ann"));
+        var answer = await VerifyAsync(hotel, ann, "token-ann");
 
         Assert.Equal(VoteOutcome.SharedConnection, answer.Outcome);
         Assert.Equal(0, Wallet(ann, Plus.Plugin.Currency.Credits));
@@ -405,7 +414,7 @@ public sealed class HabboRetrosTests
             api.AddRefused("token-1", reason, vote);
         }
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
         await hotel.SayAsync(boss, ":habboretros status");
 
         Assert.Equal(VoteOutcome.SetupNeedsCheck, answer.Outcome);
@@ -421,7 +430,7 @@ public sealed class HabboRetrosTests
         await using var hotel = await StartAsync(api);
         var frank = await ReadyAsync(hotel, "Frank");
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("../../api/v2/server?x=<1>"));
+        var answer = await VerifyAsync(hotel, frank, "../../api/v2/server?x=<1>");
 
         Assert.Equal(VoteOutcome.Invalid, answer.Outcome);
         Assert.Equal(0, api.VerifyCalls);
@@ -435,12 +444,12 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
 
         for (var i = 0; i < 5; i++) {
-            Assert.Equal(VoteOutcome.Invalid, (await hotel.RequestFromClientAsync(frank, new VerifyRequest($"unknown-{i}"))).Outcome);
+            Assert.Equal(VoteOutcome.Invalid, (await VerifyAsync(hotel, frank, $"unknown-{i}")).Outcome);
         }
 
-        var blocked = await hotel.RequestFromClientAsync(frank, new VerifyRequest("unknown-5"));
+        var blocked = await VerifyAsync(hotel, frank, "unknown-5");
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
-        var later = await hotel.RequestFromClientAsync(frank, new VerifyRequest("unknown-6"));
+        var later = await VerifyAsync(hotel, frank, "unknown-6");
 
         Assert.Equal(VoteOutcome.SlowDown, blocked.Outcome);
         Assert.Equal(VoteOutcome.Invalid, later.Outcome);
@@ -456,7 +465,7 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.FailWith = 500;
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.Unreachable, answer.Outcome);
         Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
@@ -471,7 +480,7 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.RedirectTo = api.Url;
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.Granted, answer.Outcome);
         var moved = Assert.Single(api.Requests, request => request.Path == "/moved/api/v2/vote-tokens/verify");
@@ -488,7 +497,7 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.RedirectTo = other.Url;
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.Unreachable, answer.Outcome);
         Assert.DoesNotContain(other.Requests, request => request.Authorization.Contains(FakeHabboRetros.Key) || request.Body.Contains("token-1"));
@@ -502,7 +511,7 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.NotConfigured, answer.Outcome);
     }
@@ -516,13 +525,13 @@ public sealed class HabboRetrosTests
         var ann = await ReadyAsync(hotel, "Ann");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
 
-        var limited = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var limited = await VerifyAsync(hotel, frank, "token-1");
         var calls = api.VerifyCalls;
-        var waiting = await hotel.RequestFromClientAsync(ann, new VerifyRequest("token-2"));
+        var waiting = await VerifyAsync(hotel, ann, "token-2");
         var callsWhileWaiting = api.VerifyCalls;
         api.FailWith = null;
         await hotel.AdvanceAsync(TimeSpan.FromSeconds(61));
-        var later = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var later = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.RateLimited, limited.Outcome);
         Assert.Equal(VoteOutcome.RateLimited, waiting.Outcome);
@@ -544,7 +553,7 @@ public sealed class HabboRetrosTests
             await hotel.AdvanceAsync(TimeSpan.FromHours(hours));
             at = at.AddHours(hours);
             api.AddVote($"token-{streaks.Count}", new FakeVote($"{600 + streaks.Count}", "Frank", at));
-            var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest($"token-{streaks.Count}"));
+            var answer = await VerifyAsync(hotel, frank, $"token-{streaks.Count}");
             Assert.Equal(VoteOutcome.Granted, answer.Outcome);
             streaks.Add((answer.Streak, string.Join(",", answer.Bonus.Select(bonus => bonus.Currency))));
         }
@@ -569,7 +578,7 @@ public sealed class HabboRetrosTests
         for (var day = 0; day < 4; day++) {
             await hotel.AdvanceAsync(TimeSpan.FromHours(day == 0 ? 0 : 30));
             api.AddVote($"token-{day}", new FakeVote($"{700 + day}", "Frank", Start.AddHours(30 * day)));
-            var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest($"token-{day}"));
+            var answer = await VerifyAsync(hotel, frank, $"token-{day}");
             bonuses.Add(string.Join(",", answer.Bonus.Select(bonus => bonus.Currency)));
         }
 
@@ -590,9 +599,9 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.AddVote("token-2", new FakeVote("502", "Frank", Start.AddHours(25)));
 
-        var first = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var first = await VerifyAsync(hotel, frank, "token-1");
         await hotel.AdvanceAsync(TimeSpan.FromHours(25));
-        var second = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+        var second = await VerifyAsync(hotel, frank, "token-2");
 
         Assert.Equal([RewardKind.Currency, RewardKind.Badge], first.Rewards.Select(reward => reward.Kind));
         Assert.Equal([RewardKind.Currency], second.Rewards.Select(reward => reward.Kind));
@@ -609,7 +618,7 @@ public sealed class HabboRetrosTests
         var again = Start.AddHours(20).UtcDateTime;
         api.AddVote("token-1", new FakeVote("501", "Frank", Start, ExpiresAt: again));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(again, answer.NextVoteAt);
         Assert.Equal(again, LastState(frank).NextVoteAt);
@@ -625,8 +634,8 @@ public sealed class HabboRetrosTests
         var longest = new string('a', 2048);
         api.AddVote(longest, new FakeVote("501", "Frank", Start));
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest(longest));
-        var tooLong = await hotel.RequestFromClientAsync(frank, new VerifyRequest(longest + "a"));
+        var answer = await VerifyAsync(hotel, frank, longest);
+        var tooLong = await VerifyAsync(hotel, frank, longest + "a");
 
         Assert.Equal((VoteOutcome.Granted, VoteOutcome.Invalid), (answer.Outcome, tooLong.Outcome));
         Assert.Equal(1, api.VerifyCalls);
@@ -641,9 +650,9 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.AddVote("token-2", new FakeVote("502", "Frank", Start.AddHours(30)));
 
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
         await hotel.AdvanceAsync(TimeSpan.FromHours(30));
-        var second = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+        var second = await VerifyAsync(hotel, frank, "token-2");
 
         Assert.Equal(1, second.Streak);
     }
@@ -655,7 +664,7 @@ public sealed class HabboRetrosTests
         await using var hotel = await StartAsync(api, rewards: [Credits(1, 10), Currency(2, 5, 5, day: 7, repeat: true)]);
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         await hotel.AdvanceAsync(TimeSpan.FromHours(25));
         await ReloginAsync(hotel, frank);
@@ -710,7 +719,7 @@ public sealed class HabboRetrosTests
         await using var hotel = await StartAsync(api, config => config.Popup = "every_login");
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         await ReloginAsync(hotel, frank);
 
@@ -751,7 +760,7 @@ public sealed class HabboRetrosTests
         var before = LastState(frank);
         api.AddVote("token-1", new FakeVote("900", "Frank", new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero)));
 
-        var collected = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var collected = await VerifyAsync(hotel, frank, "token-1");
         await ReloginAsync(hotel, frank);
 
         Assert.Equal((false, true), (before.CanVote, before.Collect));
@@ -876,7 +885,7 @@ public sealed class HabboRetrosTests
         api.HoldVerifies(2);
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var answer = await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Equal(VoteOutcome.Unreachable, answer.Outcome);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3.5), $"The verify took {clock.Elapsed.TotalMilliseconds} ms.");
@@ -889,7 +898,7 @@ public sealed class HabboRetrosTests
         await using var hotel = await StartAsync(api);
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         await hotel.AdvanceAsync(TimeSpan.FromHours(23));
         var before = frank.Bubbles.Count;
@@ -907,7 +916,7 @@ public sealed class HabboRetrosTests
         await using var hotel = await StartAsync(api, config => config.BubbleAlert = false);
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         await hotel.AdvanceAsync(TimeSpan.FromHours(26));
 
@@ -922,12 +931,12 @@ public sealed class HabboRetrosTests
         var frank = await ReadyAsync(hotel, "Frank");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
         api.AddVote("token-2", new FakeVote("502", "Frank", Start.AddHours(26)));
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         await hotel.SendFromClientAsync(frank, new SnoozeMessage());
         await hotel.AdvanceAsync(TimeSpan.FromHours(26));
         var snoozed = frank.Bubbles.Count;
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+        await VerifyAsync(hotel, frank, "token-2");
         await ReloginAsync(hotel, frank);
         await hotel.AdvanceAsync(TimeSpan.FromHours(25));
 
@@ -1140,7 +1149,7 @@ public sealed class HabboRetrosTests
         await hotel.SayAsync(boss, ":habboretros status");
         await hotel.SayAsync(boss, ":habboretros reload");
         api.AddVote("token-1", new FakeVote("501", "Frank", Start));
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await VerifyAsync(hotel, frank, "token-1");
 
         Assert.Contains("Votes today: 12", boss.Whispers[^2]);
         Assert.Contains("2 rewards", boss.Whispers[^1]);

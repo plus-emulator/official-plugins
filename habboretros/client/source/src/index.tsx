@@ -1,5 +1,5 @@
 import { definePlugin, type PluginTimer, type ToolbarItemHandle } from 'volt-plugin-sdk';
-import { messages, type StateMessage } from './messages.gen';
+import { messages, type StateMessage, type VoteOutcome } from './messages.gen';
 import { SetupWindow } from './SetupWindow';
 import { endAttempt, isKeptToken, isVoteMessage, RECEIVED_MESSAGE, startAttempt, takeKeptTokens, type View } from './vote';
 import { VoteWindow } from './VoteWindow';
@@ -7,6 +7,10 @@ import './style.css';
 
 const MAIN = 'habboretros.main';
 const SETUP = 'habboretros.setup';
+/** HabboRetros gets 3 seconds, and the check may wait for other work of the server part first. */
+const CHECK_WAIT_MS = 15_000;
+/** Outcomes after which the same token may still work, so "Try again" checks it again. */
+const RETRY_OUTCOMES: readonly VoteOutcome[] = ['Unreachable', 'RateLimited', 'SlowDown'];
 let removeListeners: (() => void) | null = null;
 
 /**
@@ -68,22 +72,42 @@ export default definePlugin({
             volt.windows.open(MAIN);
         };
 
-        const verify = async (token: string) => {
+        /** The check that waits for its answer. The server part answers with a message, so the client part sets its own time limit. */
+        let checking: { token: string; timer: PluginTimer } | null = null;
+
+        const verify = (token: string) => {
             lastToken = token;
+            checking?.timer.cancel();
             view.set({ kind: 'checking' });
             volt.windows.open(MAIN);
 
-            try {
-                const answer = await volt.messages.request(messages.verify, { token });
+            const timer = volt.timers.after(CHECK_WAIT_MS, () => {
+                checking = null;
+                lastToken = null;
+                view.set({ kind: 'problem', code: 'no_answer' });
+            });
 
-                if (!['Unreachable', 'RateLimited', 'SlowDown'].includes(answer.outcome)) lastToken = null;
-                view.set({ kind: 'result', answer });
-                if (answer.outcome === 'Granted') volt.sounds.play('credits');
+            checking = { token, timer };
+
+            try {
+                volt.messages.send(messages.verify, { token });
             } catch {
+                timer.cancel();
+                checking = null;
                 lastToken = null;
                 view.set({ kind: 'problem', code: 'no_answer' });
             }
         };
+
+        volt.messages.on(messages.verified, (answer) => {
+            if (!checking || answer.token !== checking.token) return;
+
+            checking.timer.cancel();
+            checking = null;
+            if (!RETRY_OUTCOMES.includes(answer.outcome)) lastToken = null;
+            view.set({ kind: 'result', answer });
+            if (answer.outcome === 'Granted') volt.sounds.play('credits');
+        });
 
         const playerName = () => volt.state.player.get()?.name ?? '';
 
@@ -95,7 +119,7 @@ export default definePlugin({
 
             const [token] = takeKeptTokens(name);
 
-            if (token) void verify(token);
+            if (token) verify(token);
         };
 
         let firstState = true;
@@ -137,7 +161,7 @@ export default definePlugin({
             }
 
             (event.source as Window).postMessage({ type: RECEIVED_MESSAGE }, window.location.origin);
-            void verify(event.data.token);
+            verify(event.data.token);
         };
 
         // A return page that lost the hotel tab that opened it keeps the token in the storage of the browser.
@@ -217,7 +241,7 @@ export default definePlugin({
                 syncToolbar();
             },
             back: () => view.set({ kind: 'main' }),
-            retry: () => (lastToken ? void verify(lastToken) : view.set({ kind: 'main' })),
+            retry: () => (lastToken ? verify(lastToken) : view.set({ kind: 'main' })),
             openInBrowser: voteInTab,
             close: () => {
                 volt.windows.close(MAIN);

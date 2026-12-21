@@ -105,21 +105,21 @@ public sealed partial class Votes(
         var current = config.Current;
 
         if (!current.Connection.IsComplete) {
-            return VerifyAnswer.Refused(VoteOutcome.NotConfigured);
+            return VerifyAnswer.Refused(token, VoteOutcome.NotConfigured);
         }
 
         if (!TokenShape().IsMatch(token)) {
-            return VerifyAnswer.Refused(VoteOutcome.Invalid);
+            return VerifyAnswer.Refused(token, VoteOutcome.Invalid);
         }
 
         if (!throttle.Take(player.Id)) {
-            return VerifyAnswer.Refused(VoteOutcome.SlowDown);
+            return VerifyAnswer.Refused(token, VoteOutcome.SlowDown);
         }
 
         var reply = await api.VerifyAsync(current.Connection, token);
 
         if (reply.Value is not { } verdict) {
-            return VerifyAnswer.Refused(reply.Failure switch
+            return VerifyAnswer.Refused(token, reply.Failure switch
             {
                 ApiFailure.BadKey or ApiFailure.Hidden or ApiFailure.NotFound => VoteOutcome.NotConfigured,
                 ApiFailure.RateLimited => VoteOutcome.RateLimited,
@@ -140,7 +140,7 @@ public sealed partial class Votes(
         }
 
         if (outcome != VoteOutcome.Granted) {
-            return VerifyAnswer.Refused(outcome);
+            return VerifyAnswer.Refused(token, outcome);
         }
 
         var votedAt = vote!.VotedAt ?? state.Now;
@@ -148,7 +148,7 @@ public sealed partial class Votes(
         var claim = await ClaimAsync(player, vote, votedAt, nextVoteAt, current);
 
         if (claim == null) {
-            return VerifyAnswer.Refused(VoteOutcome.AlreadyRewarded);
+            return VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded);
         }
 
         var (streakDay, lines) = claim.Value;
@@ -159,7 +159,7 @@ public sealed partial class Votes(
         log.Info($"{player.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
         await state.SendAsync(player);
 
-        return new VerifyAnswer(VoteOutcome.Granted, PaidNow(false), PaidNow(true), streakDay, nextVoteAt);
+        return new VerifyAnswer(token, VoteOutcome.Granted, PaidNow(false), PaidNow(true), streakDay, nextVoteAt);
     }
 
     /// <summary>
@@ -345,7 +345,7 @@ public sealed partial class Votes(
     }
 }
 
-public sealed class VoteHandlers(Votes votes, ConfigStore config, TimeProvider clock) : IRequestHandler<LinkRequest, LinkAnswer>, IRequestHandler<VerifyRequest, VerifyAnswer>
+public sealed class VoteHandlers(Votes votes, ConfigStore config, IClientMessages client, TimeProvider clock) : IRequestHandler<LinkRequest, LinkAnswer>, IMessageHandler<VerifyMessage>
 {
     public ValueTask<LinkAnswer> HandleAsync(LinkRequest request, MessageContext context)
     {
@@ -361,5 +361,12 @@ public sealed class VoteHandlers(Votes votes, ConfigStore config, TimeProvider c
         return ValueTask.FromResult(new LinkAnswer(true, "", url));
     }
 
-    public ValueTask<VerifyAnswer> HandleAsync(VerifyRequest request, MessageContext context) => votes.VerifyAsync(context.Player, request.Token);
+    public async ValueTask HandleAsync(VerifyMessage message, MessageContext context)
+    {
+        var answer = await votes.VerifyAsync(context.Player, message.Token);
+
+        if (client.IsReady(context.Player)) {
+            await client.SendAsync(context.Player, answer);
+        }
+    }
 }

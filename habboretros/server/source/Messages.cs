@@ -94,8 +94,9 @@ public sealed record LinkRequest : IRequest<LinkAnswer>;
 /// <param name="Error">A short code such as <c>not_configured</c>. Empty when <c>Ok</c>.</param>
 public sealed record LinkAnswer(bool Ok, string Error, string Url);
 
+/// <summary>A vote token from the vote page. The result comes back as <see cref="VerifyAnswer"/>.</summary>
 [Message("habboretros.verify")]
-public sealed record VerifyRequest(string Token) : IRequest<VerifyAnswer>;
+public sealed record VerifyMessage(string Token);
 
 public enum VoteOutcome
 {
@@ -117,17 +118,20 @@ public enum VoteOutcome
     SlowDown,
 }
 
+/// <param name="Token">The token that was checked, so the client part knows which check ended.</param>
 /// <param name="Rewards">The rewards of every vote that the player got.</param>
 /// <param name="Bonus">The streak bonus that the player got. Empty on a day without a bonus.</param>
 /// <param name="Streak">The streak day of this vote.</param>
+[Message("habboretros.verified")]
 public sealed record VerifyAnswer(
+    string Token,
     VoteOutcome Outcome,
     IReadOnlyList<RewardLine> Rewards,
     IReadOnlyList<RewardLine> Bonus,
     int Streak,
     DateTime NextVoteAt)
 {
-    public static VerifyAnswer Refused(VoteOutcome outcome) => new(outcome, [], [], 0, DateTime.UnixEpoch);
+    public static VerifyAnswer Refused(string token, VoteOutcome outcome) => new(token, outcome, [], [], 0, DateTime.UnixEpoch);
 }
 
 /// <summary>The settings of the owner. The API key and the signing secret are masked.</summary>

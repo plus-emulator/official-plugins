@@ -11,12 +11,20 @@
     {
       "name": "habboretros.state",
       "type": "StateMessage"
+    },
+    {
+      "name": "habboretros.verified",
+      "type": "VerifyAnswer"
     }
   ],
   "fromClient": [
     {
       "name": "habboretros.snooze",
       "type": "SnoozeMessage"
+    },
+    {
+      "name": "habboretros.verify",
+      "type": "VerifyMessage"
     }
   ],
   "requests": [
@@ -39,11 +47,6 @@
       "name": "habboretros.test",
       "type": "TestRequest",
       "answer": "TestAnswer"
-    },
-    {
-      "name": "habboretros.verify",
-      "type": "VerifyRequest",
-      "answer": "VerifyAnswer"
     }
   ],
   "types": {
@@ -411,6 +414,10 @@
       "kind": "record",
       "fields": [
         {
+          "name": "token",
+          "type": "string"
+        },
+        {
           "name": "outcome",
           "type": "VoteOutcome"
         },
@@ -432,7 +439,7 @@
         }
       ]
     },
-    "VerifyRequest": {
+    "VerifyMessage": {
       "kind": "record",
       "fields": [
         {

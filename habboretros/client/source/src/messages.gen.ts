@@ -114,6 +114,7 @@ export interface TestRequest {
 }
 
 export interface VerifyAnswer {
+    readonly token: string;
     readonly outcome: VoteOutcome;
     readonly rewards: readonly RewardLine[];
     readonly bonus: readonly RewardLine[];
@@ -121,7 +122,7 @@ export interface VerifyAnswer {
     readonly nextVoteAt: string;
 }
 
-export interface VerifyRequest {
+export interface VerifyMessage {
     readonly token: string;
 }
 
@@ -132,10 +133,11 @@ export type WindowView = 'Vote' | 'Setup';
 export const messages = defineMessages({
     open: toClient<OpenMessage>('habboretros.open'),
     state: toClient<StateMessage>('habboretros.state'),
+    verified: toClient<VerifyAnswer>('habboretros.verified'),
     snooze: fromClient<SnoozeMessage>('habboretros.snooze'),
+    verify: fromClient<VerifyMessage>('habboretros.verify'),
     link: request<LinkRequest, LinkAnswer>('habboretros.link'),
     save: request<SaveRequest, SetupAnswer>('habboretros.save'),
     setup: request<SetupRequest, SetupAnswer>('habboretros.setup'),
-    test: request<TestRequest, TestAnswer>('habboretros.test'),
-    verify: request<VerifyRequest, VerifyAnswer>('habboretros.verify')
+    test: request<TestRequest, TestAnswer>('habboretros.test')
 });
