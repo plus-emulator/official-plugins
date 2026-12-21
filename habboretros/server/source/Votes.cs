@@ -9,6 +9,7 @@ public static class VoteRules
     /// <summary>
     /// What a verify answer means for this player. <see cref="VoteOutcome.Granted"/> means the vote may pay, if its id never paid before.
     /// The user of the vote comes first, so a player who shares a connection learns why, also for a token that was used already.
+    /// HabboRetros sends <c>already_used</c> and <c>vote_rejected</c> with <c>valid: true</c>, so the reason counts whatever <c>valid</c> says.
     /// </summary>
     public static VoteOutcome Judge(VerifyReply reply, string username)
     {
@@ -20,31 +21,32 @@ public static class VoteRules
             return VoteOutcome.SharedConnection;
         }
 
-        if (!reply.Valid) {
-            return reply.Reason switch
-            {
-                "already_used" => VoteOutcome.AlreadyUsed,
-                "vote_rejected" => VoteOutcome.Rejected,
-                "expired" => VoteOutcome.Expired,
-                "wrong_server" => VoteOutcome.WrongServer,
-                _ => VoteOutcome.Invalid,
-            };
+        switch (reply.Reason) {
+            case "already_used":
+                return VoteOutcome.AlreadyUsed;
+            case "vote_rejected":
+                return VoteOutcome.Rejected;
+            case "expired":
+                return VoteOutcome.Expired;
+            case "wrong_server":
+                return VoteOutcome.WrongServer;
+            case not "":
+                return VoteOutcome.Invalid;
+        }
+
+        if (!reply.Valid || reply.Vote is not { Id.Length: > 0 } vote) {
+            return VoteOutcome.Invalid;
+        }
+
+        if (vote.Status == "rejected") {
+            return VoteOutcome.Rejected;
         }
 
         if (!reply.ConsumedNow) {
             return VoteOutcome.AlreadyUsed;
         }
 
-        if (reply.Vote is not { Id.Length: > 0 } vote) {
-            return VoteOutcome.Invalid;
-        }
-
-        return vote.Status switch
-        {
-            "rejected" => VoteOutcome.Rejected,
-            "counted" when vote.Counted => VoteOutcome.Granted,
-            _ => VoteOutcome.Pending,
-        };
+        return vote.Status == "counted" && vote.Counted ? VoteOutcome.Granted : VoteOutcome.Pending;
     }
 }
 
