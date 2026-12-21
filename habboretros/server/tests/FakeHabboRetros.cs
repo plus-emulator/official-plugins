@@ -46,6 +46,9 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
     public string? RetryAfter { get; set; }
 
+    /// <summary>When set, every API call answers 308 to the same path under <c>/moved</c> at this address, such as a move to www.</summary>
+    public string? RedirectTo { get; set; }
+
     public Dictionary<string, JsonObject> CheckReplies { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public JsonObject ServerReply { get; set; } = new()
@@ -127,6 +130,18 @@ public sealed class FakeHabboRetros : IAsyncDisposable
         var body = await new StreamReader(request.InputStream, Encoding.UTF8).ReadToEndAsync();
         var path = request.Url!.AbsolutePath;
         _seen.Enqueue(new SeenRequest(request.HttpMethod, path, request.Url.Query, body, request.Headers["Authorization"] ?? ""));
+
+        if (path.StartsWith("/moved/", StringComparison.Ordinal)) {
+            path = path["/moved".Length..];
+        }
+        else if (RedirectTo != null) {
+            context.Response.StatusCode = 308;
+            context.Response.RedirectLocation = $"{RedirectTo}/moved{path}{request.Url.Query}";
+            context.Response.Close();
+
+            return;
+        }
+
         var (status, reply) = await ReplyAsync(request, path, body);
 
         if (status == 429 && RetryAfter != null) {

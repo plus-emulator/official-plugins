@@ -456,6 +456,38 @@ public sealed class HabboRetrosTests
     }
 
     [Fact]
+    public async Task AMoveOnTheSameHostKeepsTheApiKey()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start));
+        api.RedirectTo = api.Url;
+
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+
+        Assert.Equal(VoteOutcome.Granted, answer.Outcome);
+        var moved = Assert.Single(api.Requests, request => request.Path == "/moved/api/v2/vote-tokens/verify");
+        Assert.Equal(("POST", $"Bearer {FakeHabboRetros.Key}", "token-1"), (moved.Method, moved.Authorization, JsonNode.Parse(moved.Body)!["token"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task AMoveToAnotherHostNeverGetsTheApiKey()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var other = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start));
+        api.RedirectTo = other.Url;
+
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+
+        Assert.Equal(VoteOutcome.Unreachable, answer.Outcome);
+        Assert.DoesNotContain(other.Requests, request => request.Authorization.Contains(FakeHabboRetros.Key) || request.Body.Contains("token-1"));
+    }
+
+    [Fact]
     public async Task AWrongApiKeyCountsAsNotSetUp()
     {
         await using var api = new FakeHabboRetros { ExpectedKey = "hrk_other" };
