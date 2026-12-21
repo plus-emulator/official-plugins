@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Plus.Plugin;
 
@@ -137,15 +139,30 @@ public sealed partial class Votes(
         }
 
         var voter = new Voter(player.Id, player.Name);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        var attempts = storage.Table<AttemptRow>();
+
+        if (await attempts.GetAsync(hash) is null) {
+            await attempts.UpsertAsync(new AttemptRow { TokenHash = hash, PlayerId = voter.Id, Username = voter.Name, At = state.Now });
+        }
 
         lock (_lock) {
             _running.RemoveAll(task => task.IsCompleted);
             _running.Add(Task.Run(async () =>
             {
                 var reply = await api.VerifyAsync(connection, token);
-                queue.Post(async _ => await SendAsync(voter.Id, await FinishAsync(voter, token, reply)));
+                queue.Post(async _ => await SendAsync(voter.Id, await FinishAsync(voter, token, hash, reply)));
             }));
         }
+    }
+
+    /// <summary>The checks that never got a sure answer, also those that stopped halfway, such as at a restart.</summary>
+    public async ValueTask<int> StaffChecksAsync()
+    {
+        var attempts = storage.Table<AttemptRow>();
+        var stopped = (await attempts.WhereAsync(row => row.State, AttemptRow.Open, 1000)).Count(row => state.Now - row.At > TimeSpan.FromMinutes(1));
+
+        return (await attempts.WhereAsync(row => row.State, AttemptRow.Review, 1000)).Count + stopped;
     }
 
     private async ValueTask SendAsync(PlayerId player, VerifyAnswer answer)
@@ -155,8 +172,29 @@ public sealed partial class Votes(
         }
     }
 
-    /// <summary>Applies the reward rules to the answer of HabboRetros and pays the rewards when every rule holds.</summary>
-    private async ValueTask<VerifyAnswer> FinishAsync(Voter voter, string token, ApiResult<VerifyReply> reply)
+    /// <summary>Ends the attempt of the token: a sure answer removes it, else it stays for staff.</summary>
+    private async ValueTask<VerifyAnswer> FinishAsync(Voter voter, string token, string hash, ApiResult<VerifyReply> reply)
+    {
+        var attempts = storage.Table<AttemptRow>();
+        var attempt = await attempts.GetAsync(hash);
+        var answer = await JudgeAsync(voter, token, reply, unsure: attempt is { State: AttemptRow.Review });
+
+        if (answer.Outcome is not (VoteOutcome.Unreachable or VoteOutcome.StaffCheck)) {
+            await attempts.DeleteAsync(hash);
+        }
+        else if (attempt is not { State: AttemptRow.Review }) {
+            await attempts.UpsertAsync(new AttemptRow { TokenHash = hash, PlayerId = voter.Id, Username = voter.Name, At = attempt?.At ?? state.Now, State = AttemptRow.Review });
+            log.Warning($"The check of a vote of {voter.Name} got no sure answer from HabboRetros, so HabboRetros may have counted it. Check the votes of {voter.Name} on HabboRetros and give the reward by hand if needed.");
+        }
+
+        return answer;
+    }
+
+    /// <summary>
+    /// Applies the reward rules to the answer of HabboRetros and pays the rewards when every rule holds.
+    /// <paramref name="unsure"/> means that an earlier check of the same token got no sure answer.
+    /// </summary>
+    private async ValueTask<VerifyAnswer> JudgeAsync(Voter voter, string token, ApiResult<VerifyReply> reply, bool unsure)
     {
         if (reply.Value is not { } verdict) {
             return VerifyAnswer.Refused(token, reply.Failure switch
@@ -179,6 +217,10 @@ public sealed partial class Votes(
             await RememberUnpaidAsync(voter, vote, outcome);
         }
 
+        if (outcome == VoteOutcome.AlreadyUsed && unsure) {
+            return VerifyAnswer.Refused(token, VoteOutcome.StaffCheck);
+        }
+
         if (outcome != VoteOutcome.Granted) {
             return VerifyAnswer.Refused(token, outcome);
         }
@@ -186,7 +228,11 @@ public sealed partial class Votes(
         var current = config.Current;
         var votedAt = vote!.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
-        var claim = await ClaimAsync(voter, vote, votedAt, nextVoteAt, current);
+        var (saved, claim) = await ClaimWithRetriesAsync(voter, vote, votedAt, nextVoteAt, current);
+
+        if (!saved) {
+            return VerifyAnswer.Refused(token, VoteOutcome.StaffCheck);
+        }
 
         if (claim == null) {
             return VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded);
@@ -358,6 +404,27 @@ public sealed partial class Votes(
         });
 
         return claim;
+    }
+
+    /// <summary>HabboRetros counted the vote and used its token, so the claim must be saved. A failed save is tried again.</summary>
+    private async ValueTask<(bool Saved, (int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)? Claim)> ClaimWithRetriesAsync(
+        Voter voter, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
+    {
+        const int Tries = 3;
+
+        for (var round = 1; ; round++) {
+            try {
+                return (true, await ClaimAsync(voter, vote, votedAt, nextVoteAt, current));
+            }
+            catch (PluginCallException e) when (round < Tries) {
+                log.Debug($"Saving vote {vote.Id} of {voter.Name} failed, trying again: {e.Message}");
+            }
+            catch (PluginCallException e) {
+                log.Warning($"HabboRetros counted vote {vote.Id} of {voter.Name}, but the plugin could not save it: {e.Message} Give the reward by hand.");
+
+                return (false, null);
+            }
+        }
     }
 
     /// <summary>The owed reward with its once-only key. A badge is once per player, the other rewards once per vote.</summary>

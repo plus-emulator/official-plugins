@@ -37,6 +37,7 @@ public sealed class HabboRetrosTexts
     public string UnpaidRewards { get; set; } = "{count} rewards of votes are not paid yet. The plugin pays them when the player logs in again.";
     public string FailedEffects { get; set; } = "{count} effects of votes failed. The log names the player and the effect, so you can give it by hand.";
     public string RefusedRewards { get; set; } = "The hotel refused {count} rewards of votes, for example a badge that the hotel does not have. The log names the player and the reward, so you can give it by hand.";
+    public string StaffChecks { get; set; } = "{count} vote checks did not get a sure answer, so HabboRetros may have counted these votes. The log names each player. Check their votes on HabboRetros, give rewards by hand, then delete the rows in plg_habboretros_attempts.";
     public string UnsignedVotes { get; set; } = "{count} votes came back without a player name. Check the signing secret, the server slug and the clock of the server.";
     public string Reloaded { get; set; } = "The HabboRetros settings and {rewards} rewards are loaded again.";
 }
@@ -73,6 +74,10 @@ public sealed class VoteCommand(IClientMessages client, ConfigStore config, Habb
 
                 if (refused > 0) {
                     context.Reply(texts.Value.RefusedRewards.Format(new { count = refused }));
+                }
+
+                if (await votes.StaffChecksAsync() is > 0 and var unsure) {
+                    context.Reply(texts.Value.StaffChecks.Format(new { count = unsure }));
                 }
 
                 if (votes.UnsignedVotes > 0) {
