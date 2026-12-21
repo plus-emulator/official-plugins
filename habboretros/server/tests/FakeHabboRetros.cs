@@ -46,6 +46,9 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     /// <summary>Every answer has this status code and an error body, when set.</summary>
     public int? FailWith { get; set; }
 
+    /// <summary>The status codes of the next answers of verify, in order. <see cref="FailWith"/> follows when it is empty.</summary>
+    public ConcurrentQueue<int> FailNextVerifies { get; } = new();
+
     public string? RetryAfter { get; set; }
 
     /// <summary>The <c>Retry-After</c> values of the next answers with 429, in order. <see cref="RetryAfter"/> follows when it is empty.</summary>
@@ -212,7 +215,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
             await gate.WaitAsync();
         }
 
-        if (FailWith is { } failure) {
+        if ((path == "/api/v2/vote-tokens/verify" && FailNextVerifies.TryDequeue(out var next) ? next : FailWith) is { } failure) {
             return (failure, Error(failure == 429 ? "rate_limited" : "server_error", FailMessage ?? (failure == 429 ? "Too many requests." : "Something went wrong.")));
         }
 

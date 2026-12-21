@@ -14,6 +14,13 @@ public sealed class Session(DateTime started)
     public bool Snoozed { get; set; }
 
     public bool Alerted { get; set; }
+
+    /// <summary>The last answer of HabboRetros about a vote on its website.</summary>
+    public WebsiteAnswer? Website { get; set; }
+
+    /// <summary>The vote on the website, until the player can vote again or the owner changes the connection.</summary>
+    public CheckReply? WebsiteVote(Connection connection, DateTime now) =>
+        Website is { Reply.Voted: true } known && known.Connection == connection && !(known.Reply.NextVoteAt <= now) ? known.Reply : null;
 }
 
 /// <summary>The client sessions of the players who are online.</summary>
@@ -42,6 +49,14 @@ public sealed class Sessions
         }
     }
 
+    /// <summary>A vote token said how this vote ended, so the older answer about it is out of date.</summary>
+    public void Settle(PlayerId player, string voteId)
+    {
+        if (_sessions.TryGetValue(player, out var session) && session.Website?.Reply.VoteId == voteId) {
+            session.Website = null;
+        }
+    }
+
     /// <summary>The players whose next vote time passed during this session, and who were not told yet. They are marked as told.</summary>
     public IReadOnlyList<PlayerId> TakeDue(DateTime now)
     {
@@ -67,14 +82,14 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
 
     public static DateTime Later(DateTime saved, DateTime? website) => website is { } other && other > saved ? other : saved;
 
-    /// <param name="website">What HabboRetros said about a vote on its website, when the plugin asked.</param>
     /// <param name="login">Decides the popup. The daily popup counts as shown when it is sent.</param>
-    public async ValueTask<StateMessage> BuildAsync(IPlayer player, CheckReply? website = null, bool login = false)
+    public async ValueTask<StateMessage> BuildAsync(IPlayer player, bool login = false)
     {
         var current = config.Current;
         var row = await RowAsync(player.Id);
         var now = Now;
-        var nextVoteAt = Later(row.NextVoteAt, website is { Voted: true } ? website.NextVoteAt : null);
+        var website = sessions.Current(player.Id)?.WebsiteVote(current.Connection, now);
+        var nextVoteAt = Later(row.NextVoteAt, website?.NextVoteAt);
         var configured = current.Connection.IsComplete;
         var canVote = configured && now >= nextVoteAt;
         var streak = Streak.IsAlive(row.Streak, row.LastVoteAt, now, current.GraceHours) ? row.Streak : 0;
@@ -115,11 +130,11 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
 
     /// <summary>
     /// A vote of the player that HabboRetros counts, and that never paid here, such as after a lost vote token.
-    /// A vote whose token was used already cannot pay any more.
+    /// A vote whose token was used already, or that a vote token showed as rejected, cannot pay any more.
     /// </summary>
     private async ValueTask<bool> IsUncollectedAsync(CheckReply? website) =>
-        website is { Voted: true, VoteId.Length: > 0 } && website.Status != "rejected"
-        && await storage.Table<VoteRow>().GetAsync(website.VoteId) is not { Status: "counted" or VoteRow.Used };
+        website is { VoteId.Length: > 0 } && website.Status != "rejected"
+        && await storage.Table<VoteRow>().GetAsync(website.VoteId) is not { Status: "counted" or "rejected" or VoteRow.Used };
 
     public async ValueTask SendAsync(IPlayer player)
     {
@@ -160,25 +175,27 @@ public sealed class PlayerHandlers(
     {
         var player = e.Player;
         var row = await state.RowAsync(player.Id);
-        var known = checks.Known(player.Id);
-        var session = sessions.Start(player.Id, state.Now, PlayerState.Later(row.NextVoteAt, known?.NextVoteAt));
-        await client.SendAsync(player, await state.BuildAsync(player, known, login: true));
-        await votes.PayOwedAsync(player);
         var connection = config.Current.Connection;
+        var known = checks.Known(player.Id, connection);
+        var session = sessions.Start(player.Id, state.Now, PlayerState.Later(row.NextVoteAt, known?.Reply.NextVoteAt));
+        session.Website = known;
+        await client.SendAsync(player, await state.BuildAsync(player, login: true));
+        await votes.PayOwedAsync(player);
 
         if (known != null || !connection.IsComplete || state.Now < row.NextVoteAt) {
             return;
         }
 
         var user = SignedUser.Create(player.Name, connection.Slug, connection.Secret, clock.GetUtcNow());
-        checks.Start(player.Id, connection, user, async reply =>
+        checks.Start(player.Id, connection, user, async answer =>
         {
-            if (sessions.Current(player.Id) != session || players.Find(player.Id) is not { } online || !client.IsReady(online)) {
+            if (sessions.Current(player.Id) != session || config.Current.Connection != connection || players.Find(player.Id) is not { } online || !client.IsReady(online)) {
                 return;
             }
 
-            sessions.Voted(player.Id, PlayerState.Later(row.NextVoteAt, reply.NextVoteAt));
-            await client.SendAsync(online, await state.BuildAsync(online, reply));
+            session.Website = answer;
+            sessions.Voted(player.Id, PlayerState.Later(row.NextVoteAt, answer.Reply.NextVoteAt));
+            await client.SendAsync(online, await state.BuildAsync(online));
         });
     }
 

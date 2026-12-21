@@ -4,7 +4,7 @@ import type { RewardLine, StateMessage, VerifyAnswer, VoteOutcome } from './mess
 /** What the vote window shows. Every view but `checking` accepts a vote token from the vote page that this client opened. */
 export type View =
     | { kind: 'main' }
-    | { kind: 'frame'; url: string; at: number }
+    | { kind: 'frame'; url: string; at: number; player: number | undefined }
     | { kind: 'waiting' }
     | { kind: 'checking' }
     | { kind: 'result'; answer: VerifyAnswer }
@@ -24,72 +24,45 @@ export const isVoteMessage = (data: unknown): data is { type: string; token: str
     TOKEN_SHAPE.test((data as { token: string }).token);
 
 /*
- * A vote in a new tab. Before the tab opens, the client writes an attempt with the player's name. The new tab gets a copy of the
- * session storage, so its return page knows the attempt. When the return page cannot reach the hotel tab that opened it, it keeps
- * the token under that attempt, and only a client of the same player takes it, within 10 minutes. return.html uses the same keys.
+ * A vote in a new tab. Each vote tab gets an attempt id, and the client listens on a channel with that id in its name. The new tab
+ * gets a copy of the session storage, so its return page knows the id and reaches only the client that opened it, also when it lost
+ * its opener. The token itself never goes into the storage of the browser. return.html uses the same names.
  */
-const ATTEMPT = 'habboretros.attempt.';
-const KEPT_TOKEN = 'habboretros.token.';
 const SESSION_ATTEMPT = 'habboretros.attempt';
-const ATTEMPT_LIFE_MS = 10 * 60_000;
+const VOTE_CHANNEL = 'habboretros.vote.';
 
-interface Attempt {
-    player: string;
-    at: number;
-}
+/** Version 1.0.1 and older kept attempts and tokens under these keys. */
+const OLD_KEYS = ['habboretros.attempt.', 'habboretros.token.'];
 
-const readJson = <T>(key: string): T | null => {
-    try {
-        return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
-    } catch {
-        return null;
-    }
-};
-
-const forget = (id: string) => {
-    try {
-        localStorage.removeItem(ATTEMPT + id);
-        localStorage.removeItem(KEPT_TOKEN + id);
-    } catch {}
-};
-
-export const startAttempt = (player: string) => {
-    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+export const startAttempt = () => {
+    const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
 
     try {
-        localStorage.setItem(ATTEMPT + id, JSON.stringify({ player: player.toLowerCase(), at: Date.now() } satisfies Attempt));
         sessionStorage.setItem(SESSION_ATTEMPT, id);
     } catch {}
 
     return id;
 };
 
-export const endAttempt = forget;
-
-export const isKeptToken = (key: string | null) => key?.startsWith(KEPT_TOKEN) ?? false;
-
-/** Takes the tokens that return pages kept for votes of this player. Attempts older than 10 minutes go away with their token. */
-export const takeKeptTokens = (player: string) => {
-    const tokens: string[] = [];
-    let keys: string[] = [];
-
+/** Null in a browser without channels. The return page then uses its opener only. */
+export const attemptChannel = (id: string) => {
     try {
-        keys = Object.keys(localStorage).filter((key) => key.startsWith(ATTEMPT));
-    } catch {}
-
-    for (const key of keys) {
-        const id = key.slice(ATTEMPT.length);
-        const attempt = readJson<Attempt>(key);
-        const kept = readJson<{ token: string }>(KEPT_TOKEN + id);
-
-        if (!attempt || Date.now() - attempt.at > ATTEMPT_LIFE_MS) forget(id);
-        else if (kept && attempt.player === player.toLowerCase()) {
-            forget(id);
-            if (TOKEN_SHAPE.test(kept.token)) tokens.push(kept.token);
-        }
+        return new BroadcastChannel(VOTE_CHANNEL + id);
+    } catch {
+        return null;
     }
+};
 
-    return tokens;
+export const forgetAttempt = () => {
+    try {
+        sessionStorage.removeItem(SESSION_ATTEMPT);
+    } catch {}
+};
+
+export const removeOldTokens = () => {
+    try {
+        for (const key of Object.keys(localStorage)) if (OLD_KEYS.some((old) => key.startsWith(old))) localStorage.removeItem(key);
+    } catch {}
 };
 
 /** One day on the streak track. `bonus` holds the rewards of a milestone on that day. */

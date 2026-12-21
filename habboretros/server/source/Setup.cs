@@ -69,7 +69,7 @@ public sealed partial class SetupHandlers(ConfigStore config, HabboRetrosApi api
         row.PopupDelaySeconds = Math.Clamp(request.PopupDelaySeconds, 0, 60);
         row.OpenIn = ConfigStore.NameOf(request.OpenIn);
         row.Toolbar = request.Toolbar;
-        row.GraceHours = Math.Clamp(request.GraceHours, 24, 72);
+        row.GraceHours = Math.Clamp(request.GraceHours, ConfigStore.ShortestGrace, ConfigStore.LongestGrace);
         row.BubbleAlert = request.BubbleAlert;
         await config.SaveAsync(row, rewards);
         await KeepHotelNameAsync();

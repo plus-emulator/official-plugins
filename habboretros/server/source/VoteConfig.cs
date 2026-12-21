@@ -39,6 +39,10 @@ public sealed class ConfigStore(IStorage storage, IFurniDirectory furni, IPlugin
 {
     public const int MostRewards = 30;
 
+    /// <summary>HabboRetros allows the next vote after 24 hours, so a shorter streak time could never keep a streak.</summary>
+    public const int ShortestGrace = 30;
+    public const int LongestGrace = 72;
+
     private static readonly Dictionary<string, PopupMode> PopupNames = new()
     {
         ["every_login"] = PopupMode.EveryLogin, ["daily"] = PopupMode.Daily, ["never"] = PopupMode.Never,
@@ -94,7 +98,7 @@ public sealed class ConfigStore(IStorage storage, IFurniDirectory furni, IPlugin
             Math.Clamp(row.PopupDelaySeconds, 0, 60),
             OpenNames.GetValueOrDefault(row.OpenIn.Trim().ToLowerInvariant(), OpenIn.Window),
             row.Toolbar,
-            Math.Clamp(row.GraceHours, 24, 72),
+            Math.Clamp(row.GraceHours, ShortestGrace, LongestGrace),
             row.BubbleAlert,
             row.HotelName,
             rewards);

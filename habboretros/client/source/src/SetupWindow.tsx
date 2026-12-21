@@ -105,6 +105,24 @@ const number = (text: string, fallback: number) => {
     return Number.isFinite(value) ? value : fallback;
 };
 
+/**
+ * A number that the owner types freely. The form always gets a value within the limits, and the field shows that value when the owner
+ * leaves it. An empty field gives `empty`.
+ */
+const NumberInput = ({ value, min, max, empty, onChange }: { value: number; min: number; max: number; empty: number; onChange(value: number): void }) => {
+    const [typed, setTyped] = useState<string | null>(null);
+    const type = (text: string) => {
+        setTyped(text);
+        onChange(Math.min(max, Math.max(min, number(text, empty))));
+    };
+
+    return (
+        <div className="habboretros-number" onBlur={() => setTyped(null)}>
+            <Input type="number" value={typed ?? (value === 0 && empty === 0 ? '' : String(value))} onChange={type} />
+        </div>
+    );
+};
+
 /** The form that adds one reward. A bonus also has its day and whether it repeats. */
 const RewardForm = ({ volt, bonus, onAdd }: { volt: VoltPluginApi; bonus: boolean; onAdd(reward: RewardLine): void }) => {
     const [reward, setReward] = useState<RewardLine>({ ...EMPTY_REWARD, day: bonus ? 7 : 0 });
@@ -123,7 +141,7 @@ const RewardForm = ({ volt, bonus, onAdd }: { volt: VoltPluginApi; bonus: boolea
                 {bonus && (
                     <label className="habboretros-field habboretros-field--small">
                         <span>{volt.text('habboretros.setup.day')}</span>
-                        <Input type="number" value={String(reward.day)} onChange={(text) => change({ day: Math.min(365, Math.max(2, number(text, 7))) })} />
+                        <NumberInput value={reward.day} min={2} max={365} empty={7} onChange={(day) => change({ day })} />
                     </label>
                 )}
                 <label className="habboretros-field">
@@ -139,11 +157,11 @@ const RewardForm = ({ volt, bonus, onAdd }: { volt: VoltPluginApi; bonus: boolea
                     </label>
                     <label className="habboretros-field habboretros-field--small">
                         <span>{volt.text('habboretros.setup.type')}</span>
-                        <Input type="number" value={String(reward.currency)} onChange={(text) => change({ currency: Math.max(-1, number(text, -1)) })} />
+                        <NumberInput value={reward.currency} min={-1} max={2 ** 31 - 1} empty={-1} onChange={(currency) => change({ currency })} />
                     </label>
                     <label className="habboretros-field habboretros-field--small">
                         <span>{volt.text('habboretros.setup.amount')}</span>
-                        <Input type="number" value={String(reward.amount)} onChange={(text) => change({ amount: Math.max(1, number(text, 1)) })} />
+                        <NumberInput value={reward.amount} min={1} max={1_000_000} empty={1} onChange={(amount) => change({ amount })} />
                     </label>
                 </div>
             )}
@@ -161,7 +179,7 @@ const RewardForm = ({ volt, bonus, onAdd }: { volt: VoltPluginApi; bonus: boolea
                         <FurniSearch volt={volt} onPick={(item) => change({ furniName: item.className, furniClientId: item.id, wallFurni: item.wall, furniId: 0 })} />
                         <label className="habboretros-field habboretros-field--small">
                             <span>{volt.text('habboretros.setup.amount')}</span>
-                            <Input type="number" value={String(reward.amount)} onChange={(text) => change({ amount: Math.min(100, Math.max(1, number(text, 1))) })} />
+                            <NumberInput value={reward.amount} min={1} max={100} empty={1} onChange={(amount) => change({ amount })} />
                         </label>
                     </div>
                 </>
@@ -175,11 +193,11 @@ const RewardForm = ({ volt, bonus, onAdd }: { volt: VoltPluginApi; bonus: boolea
                 <div className="habboretros-form__row">
                     <label className="habboretros-field">
                         <span>{volt.text('habboretros.setup.effect')}</span>
-                        <Input type="number" value={String(reward.effectId || '')} onChange={(text) => change({ effectId: Math.max(0, number(text, 0)) })} />
+                        <NumberInput value={reward.effectId} min={0} max={99_999} empty={0} onChange={(effectId) => change({ effectId })} />
                     </label>
                     <label className="habboretros-field">
                         <span>{volt.text('habboretros.setup.minutes')}</span>
-                        <Input type="number" value={String(Math.round(reward.effectSeconds / 60))} onChange={(text) => change({ effectSeconds: Math.max(1, number(text, 60)) * 60 })} />
+                        <NumberInput value={Math.round(reward.effectSeconds / 60)} min={1} max={365 * 24 * 60} empty={60} onChange={(minutes) => change({ effectSeconds: minutes * 60 })} />
                     </label>
                 </div>
             )}
@@ -360,7 +378,7 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
                                 <Dropdown options={openModes} value={form.openIn} onChange={(openIn) => change({ openIn })} />
                             </Field>
                             <Field label={volt.text('habboretros.setup.grace', { hours: form.graceHours })} hint={volt.text('habboretros.setup.grace_hint')}>
-                                <Slider value={form.graceHours} min={24} max={72} onChange={(graceHours) => change({ graceHours })} />
+                                <Slider value={form.graceHours} min={30} max={72} onChange={(graceHours) => change({ graceHours })} />
                             </Field>
                             <Checkbox checked={form.toolbar} onChange={(toolbar) => change({ toolbar })} label={volt.text('habboretros.setup.toolbar')} />
                             <Checkbox checked={form.bubbleAlert} onChange={(bubbleAlert) => change({ bubbleAlert })} label={volt.text('habboretros.setup.bubble')} />

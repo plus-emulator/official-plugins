@@ -1,7 +1,7 @@
 import { definePlugin, type PluginTimer, type ToolbarItemHandle } from 'volt-plugin-sdk';
 import { messages, type StateMessage, type VoteOutcome } from './messages.gen';
 import { SetupWindow } from './SetupWindow';
-import { endAttempt, isKeptToken, isVoteMessage, RECEIVED_MESSAGE, startAttempt, takeKeptTokens, type View } from './vote';
+import { attemptChannel, forgetAttempt, isVoteMessage, RECEIVED_MESSAGE, removeOldTokens, startAttempt, type View } from './vote';
 import { VoteWindow } from './VoteWindow';
 import './style.css';
 
@@ -33,9 +33,22 @@ export default definePlugin({
 
         /** The frame of the vote window and the tab of a vote in a new tab. A token counts only from one of these two. */
         const voteFrame: { current: HTMLIFrameElement | null } = { current: null };
-        let voteTab: { window: Window; attempt: string } | null = null;
+        let voteTab: { window: Window; channel: BroadcastChannel | null; player: number | undefined } | null = null;
+        let linkAge: PluginTimer | null = null;
         /** The last token, so "Try again" can check it again when HabboRetros did not answer. */
-        let lastToken: string | null = null;
+        let lastVote: { token: string; player: number | undefined } | null = null;
+
+        /** Volt can log in as another player before the state of that login comes, so each vote keeps the player who started it. */
+        const playerId = () => volt.state.player.get()?.userId;
+        const isPlayer = (id: number | undefined) => id !== undefined && id === playerId();
+
+        removeOldTokens();
+
+        const endVoteTab = () => {
+            voteTab?.channel?.close();
+            voteTab = null;
+            forgetAttempt();
+        };
 
         const syncToolbar = () => {
             const current = state.get();
@@ -82,12 +95,12 @@ export default definePlugin({
         let checking: { token: string; timer: PluginTimer } | null = null;
 
         const verify = (token: string) => {
-            lastToken = token;
+            lastVote = { token, player: playerId() };
             checking?.timer.cancel();
             view.set({ kind: 'checking' });
             volt.windows.open(MAIN);
 
-            // The token stays in lastToken, so "Try again" can send it again.
+            // The token stays in lastVote, so "Try again" can send it again.
             const timer = volt.timers.after(CHECK_WAIT_MS, () => {
                 checking = null;
                 view.set({ kind: 'problem', code: 'no_answer' });
@@ -106,45 +119,40 @@ export default definePlugin({
 
         volt.messages.on(messages.verified, (answer) => {
             // An answer that comes after the wait ended still counts, as long as no other token was sent since.
-            if (answer.token !== (checking?.token ?? lastToken)) return;
+            if (answer.token !== (checking?.token ?? lastVote?.token)) return;
 
             checking?.timer.cancel();
             checking = null;
-            if (!RETRY_OUTCOMES.includes(answer.outcome)) lastToken = null;
+            if (!RETRY_OUTCOMES.includes(answer.outcome)) lastVote = null;
             view.set({ kind: 'result', answer });
             if (answer.outcome === 'Granted') volt.sounds.play('credits');
         });
 
-        const playerName = () => volt.state.player.get()?.name ?? '';
-
-        /** Tokens that a return page kept for this player, for example after the player opened the hotel again from the vote tab. */
-        const collectKeptTokens = () => {
-            const name = playerName();
-
-            if (!name || view.get().kind === 'checking') return;
-
-            const [token] = takeKeptTokens(name);
-
-            if (token) verify(token);
-        };
-
-        /** Volt can log in again, also as another player, without a new start of this part. A new login starts fresh. */
+        /** Volt can log in again, also as another player, without a new start of this part. Nothing of the session before stays. */
         const startSession = (id: string) => {
+            if (session !== null) {
+                volt.windows.close(MAIN);
+                volt.windows.close(SETUP);
+            }
+
             session = id;
             snoozed = false;
-            lastToken = null;
-            if (view.get().kind !== 'checking') view.set({ kind: 'main' });
+            lastVote = null;
+            checking?.timer.cancel();
+            checking = null;
+            popup?.cancel();
+            linkAge?.cancel();
+            endVoteTab();
+            voteFrame.current = null;
+            preview.set(false);
+            view.set({ kind: 'main' });
         };
 
         volt.messages.on(messages.state, (next) => {
-            const newSession = next.session !== session;
-
-            if (newSession) startSession(next.session);
+            if (next.session !== session) startSession(next.session);
             state.set(next);
             syncToolbar();
             planComeBack();
-
-            if (newSession) collectKeptTokens();
 
             if (next.popup && !snoozed) {
                 popup?.cancel();
@@ -158,45 +166,59 @@ export default definePlugin({
 
         volt.messages.on(messages.open, ({ view: which }) => (which === 'Setup' ? volt.windows.open(SETUP) : openVote()));
 
-        // The return page of the vote sends the token to the window that holds it: the frame of the vote window, or the hotel tab that opened the vote tab.
+        /** Takes the token of a vote of this player and tells the return page that it came. False when this client does not take it now. */
+        const takeToken = (data: unknown, player: number | undefined, reply: (message: { type: string }) => void) => {
+            if (!isPlayer(player) || !isVoteMessage(data) || view.get().kind === 'checking') return false;
+
+            reply({ type: RECEIVED_MESSAGE });
+            verify(data.token);
+
+            return true;
+        };
+
+        // The return page sends the token to the window that holds it: the frame of the vote window, or the hotel tab that opened the vote tab.
         const onMessage = (event: MessageEvent) => {
-            if (event.origin !== window.location.origin || !isVoteMessage(event.data) || view.get().kind === 'checking') return;
+            if (event.origin !== window.location.origin) return;
 
             const fromFrame = !!voteFrame.current && event.source === voteFrame.current.contentWindow;
             const fromTab = !!voteTab && event.source === voteTab.window;
 
             if (!fromFrame && !fromTab) return;
 
-            if (fromTab && voteTab) {
-                endAttempt(voteTab.attempt);
-                voteTab = null;
-            }
+            const source = event.source as Window;
+            const shown = view.get();
+            const player = fromTab ? voteTab?.player : shown.kind === 'frame' ? shown.player : undefined;
 
-            (event.source as Window).postMessage({ type: RECEIVED_MESSAGE }, window.location.origin);
-            verify(event.data.token);
-        };
-
-        // A return page that lost the hotel tab that opened it keeps the token in the storage of the browser.
-        const onStorage = (event: StorageEvent) => {
-            if (isKeptToken(event.key) && event.newValue) collectKeptTokens();
+            if (takeToken(event.data, player, (message) => source.postMessage(message, window.location.origin)) && fromTab) endVoteTab();
         };
 
         window.addEventListener('message', onMessage);
-        window.addEventListener('storage', onStorage);
         removeListeners = () => {
             window.removeEventListener('message', onMessage);
-            window.removeEventListener('storage', onStorage);
+            endVoteTab();
         };
 
+        /** The fresh vote link, or null after an error or when another session started since. */
         const askForLink = async () => {
+            const asked = session;
+            const player = playerId();
+            const isSame = () => session === asked && isPlayer(player);
+
+            if (player === undefined) {
+                view.set({ kind: 'problem', code: 'link_failed' });
+
+                return null;
+            }
+
             try {
                 const answer = await volt.messages.request(messages.link, {});
 
+                if (!isSame()) return null;
                 if (!answer.ok) view.set({ kind: 'problem', code: answer.error === 'not_configured' ? 'NotConfigured' : 'link_failed' });
 
-                return answer.ok ? answer.url : null;
+                return answer.ok ? { url: answer.url, player } : null;
             } catch {
-                view.set({ kind: 'problem', code: 'link_failed' });
+                if (isSame()) view.set({ kind: 'problem', code: 'link_failed' });
 
                 return null;
             }
@@ -204,43 +226,47 @@ export default definePlugin({
 
         /**
          * A tab must open in the click itself, or the browser blocks it. So the tab opens first and gets its address when the
-         * fresh link is there. The tab keeps its opener, so its return page can hand the token back to this client only.
+         * fresh link is there. Its return page hands the token back through its opener, or through the channel of the attempt.
          */
         const voteInTab = async () => {
-            const attempt = startAttempt(playerName());
+            const attempt = startAttempt();
             const tab = window.open('about:blank', '_blank');
 
             view.set({ kind: 'waiting' });
-            const url = await askForLink();
+            const link = await askForLink();
 
-            if (!url) {
+            if (!link) {
                 tab?.close();
-                endAttempt(attempt);
 
                 return;
             }
 
             if (!tab) {
-                endAttempt(attempt);
                 view.set({ kind: 'problem', code: 'popup_blocked' });
 
                 return;
             }
 
-            if (voteTab) endAttempt(voteTab.attempt);
-            voteTab = { window: tab, attempt };
-            tab.location.href = url;
-        };
+            const channel = attemptChannel(attempt);
 
-        let linkAge: PluginTimer | null = null;
+            if (channel) {
+                channel.onmessage = ({ data }) => {
+                    if (takeToken(data, link.player, (message) => channel.postMessage(message))) endVoteTab();
+                };
+            }
+
+            voteTab?.channel?.close();
+            voteTab = { window: tab, channel, player: link.player };
+            tab.location.href = link.url;
+        };
 
         /** Shows the vote page with a fresh link, and gets a new link before the old one stops working. */
         const voteInFrame = async () => {
-            const url = await askForLink();
+            const link = await askForLink();
 
-            if (!url) return;
+            if (!link) return;
 
-            const shown = { kind: 'frame', url, at: Date.now() } as const;
+            const shown = { kind: 'frame', ...link, at: Date.now() } as const;
 
             view.set(shown);
             linkAge?.cancel();
@@ -275,7 +301,7 @@ export default definePlugin({
                 syncToolbar();
             },
             back: () => view.set({ kind: 'main' }),
-            retry: () => (lastToken ? verify(lastToken) : view.set({ kind: 'main' })),
+            retry: () => (lastVote && isPlayer(lastVote.player) ? verify(lastVote.token) : view.set({ kind: 'main' })),
             openInBrowser: voteInTab,
             close: () => {
                 volt.windows.close(MAIN);

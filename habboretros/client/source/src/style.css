@@ -601,6 +601,10 @@
     flex: 0 0 76px;
 }
 
+.habboretros-number {
+    display: contents;
+}
+
 .habboretros-copy {
     display: flex;
     align-items: center;

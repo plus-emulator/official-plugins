@@ -144,6 +144,7 @@ const Main = ({ volt, state, actions, preview }: { volt: VoltPluginApi; state: S
                         </div>
                         <div className="habboretros-actions__row">
                             <Button variant="secondary" onClick={actions.close}>{volt.text('habboretros.close')}</Button>
+                            <Button variant="secondary" onClick={actions.snooze}>{volt.text('habboretros.main.snooze')}</Button>
                         </div>
                     </>
                 ) : (

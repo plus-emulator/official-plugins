@@ -94,41 +94,23 @@
         if (event.origin === location.origin && event.source === target && event.data && event.data.type === 'habboretros.received') received();
     });
 
-    // The token goes only to the hotel window that opened the vote: the vote window around this frame, or the tab that opened this tab.
-    try {
-        if (target) target.postMessage({ type: 'habboretros.vote', token }, location.origin);
-    } catch (failure) {}
+    // Same names as src/vote.ts. A vote tab got the id of its attempt from the hotel tab that opened it, so the channel reaches only
+    // that hotel tab, also when this page lost its opener.
+    let attempt = null;
+    try { attempt = inFrame ? null : sessionStorage.getItem('habboretros.attempt'); } catch (failure) {}
+    let channel = null;
+    try { channel = attempt ? new BroadcastChannel('habboretros.vote.' + attempt) : null; } catch (failure) {}
+    if (channel) channel.onmessage = (event) => event.data && event.data.type === 'habboretros.received' && received();
 
-    // Same keys as src/vote.ts. A tab that lost its opener keeps the token only for the attempt that this tab got from the hotel tab
-    // that opened it, at most 10 minutes. Any other attempt may belong to another player, so it never gets the token.
-    const ATTEMPT = 'habboretros.attempt.';
-    const KEPT = 'habboretros.token.';
-    const read = (key) => {
-        try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (failure) { return null; }
-    };
-    const attemptOfThisTab = () => {
-        let id = null;
-        try { id = sessionStorage.getItem('habboretros.attempt'); } catch (failure) {}
-        const attempt = id && read(ATTEMPT + id);
-        return attempt && Date.now() - attempt.at <= 10 * 60000 ? id : null;
-    };
+    // The token goes only to the hotel window that opened the vote: the vote window around this frame, or the tab that opened this tab.
+    const message = { type: 'habboretros.vote', token };
+    try { if (target) target.postMessage(message, location.origin); } catch (failure) {}
+    if (channel) channel.postMessage(message);
 
     setTimeout(() => {
-        if (answered) return;
-
-        const id = inFrame ? null : attemptOfThisTab();
-
-        if (!id) {
-            show(t.thanks, t.open, true);
-            return;
-        }
-
-        try { localStorage.setItem(KEPT + id, JSON.stringify({ token, at: Date.now() })); } catch (failure) {}
-        window.addEventListener('storage', (event) => {
-            if (event.key === KEPT + id && event.newValue === null) received();
-        });
-        setTimeout(() => answered || show(t.thanks, t.open, true), 2000);
-    }, 1500);
+        if (channel) channel.close();
+        if (!answered) show(t.thanks, t.open, true);
+    }, 2000);
 })();
 </script>
 </body>

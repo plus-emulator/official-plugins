@@ -2,6 +2,9 @@ using Plus.Plugin;
 
 namespace HabboRetros;
 
+/// <summary>What HabboRetros said about today's vote of a player. It holds for the connection that asked only.</summary>
+public sealed record WebsiteAnswer(CheckReply Reply, Connection Connection);
+
 /// <summary>
 /// Asks HabboRetros at login whether a player voted on its website. The call runs beside the plugin's queue, so a slow
 /// HabboRetros never holds up a verify. An answer is kept for a few minutes. After a failed call no call goes out for a minute.
@@ -15,13 +18,13 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
 
     // A call ends on another thread than the queue.
     private readonly Lock _lock = new();
-    private readonly Dictionary<PlayerId, (CheckReply Reply, DateTimeOffset At)> _answers = [];
+    private readonly Dictionary<PlayerId, (WebsiteAnswer Answer, DateTimeOffset At)> _answers = [];
     private readonly Queue<DateTimeOffset> _calls = new();
     private readonly List<Task> _running = [];
     private DateTimeOffset _pausedUntil;
 
-    /// <summary>The answer for the player from the last few minutes, or null.</summary>
-    public CheckReply? Known(PlayerId player)
+    /// <summary>The answer for the player from the last few minutes over this connection, or null.</summary>
+    public WebsiteAnswer? Known(PlayerId player, Connection connection)
     {
         var now = clock.GetUtcNow();
 
@@ -30,14 +33,17 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
                 _answers.Remove(old);
             }
 
-            return _answers.TryGetValue(player, out var known) ? known.Reply : null;
+            return _answers.TryGetValue(player, out var known) && known.Answer.Connection == connection ? known.Answer : null;
         }
     }
 
-    public void Forget(PlayerId player)
+    /// <summary>Forgets the answer about this vote, because a vote token said more about it.</summary>
+    public void Forget(PlayerId player, string voteId)
     {
         lock (_lock) {
-            _answers.Remove(player);
+            if (_answers.TryGetValue(player, out var known) && known.Answer.Reply.VoteId == voteId) {
+                _answers.Remove(player);
+            }
         }
     }
 
@@ -45,7 +51,7 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
     /// Starts a check, unless checks pause or the calls of this minute are used up. When the player voted, <paramref name="voted"/>
     /// runs on the plugin's queue with the answer. Nothing changes when the player did not vote.
     /// </summary>
-    public void Start(PlayerId player, Connection connection, string signedUser, Func<CheckReply, ValueTask> voted)
+    public void Start(PlayerId player, Connection connection, string signedUser, Func<WebsiteAnswer, ValueTask> voted)
     {
         var now = clock.GetUtcNow();
 
@@ -71,13 +77,13 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
         }
     }
 
-    private async Task RunAsync(PlayerId player, Connection connection, string signedUser, Func<CheckReply, ValueTask> voted)
+    private async Task RunAsync(PlayerId player, Connection connection, string signedUser, Func<WebsiteAnswer, ValueTask> voted)
     {
         var answer = await api.CheckAsync(connection, signedUser);
-        var reply = answer.Value;
+        var known = answer.Value is { } reply ? new WebsiteAnswer(reply, connection) : null;
 
         lock (_lock) {
-            if (reply == null) {
+            if (known == null) {
                 if (answer.Failure == ApiFailure.Unreachable) {
                     _pausedUntil = clock.GetUtcNow() + Pause;
                 }
@@ -85,11 +91,11 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
                 return;
             }
 
-            _answers[player] = (reply, clock.GetUtcNow());
+            _answers[player] = (known, clock.GetUtcNow());
         }
 
-        if (reply.Voted) {
-            queue.Post(_ => voted(reply));
+        if (known.Reply.Voted) {
+            queue.Post(_ => voted(known));
         }
     }
 }
