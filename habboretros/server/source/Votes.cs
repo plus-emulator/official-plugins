@@ -217,6 +217,10 @@ public sealed partial class Votes(
             outcome = VoteOutcome.StaffCheck;
         }
 
+        if (outcome == VoteOutcome.SharedConnection && VoteRules.Judge(verdict, vote!.User) == VoteOutcome.Granted) {
+            await PayOwnerAsync(voter, vote);
+        }
+
         if (outcome != VoteOutcome.Granted) {
             if (vote != null && outcome is VoteOutcome.Pending or VoteOutcome.Rejected or VoteOutcome.AlreadyUsed or VoteOutcome.StaffCheck
                     or VoteOutcome.SharedConnection or VoteOutcome.SetupNeedsCheck) {
@@ -226,25 +230,36 @@ public sealed partial class Votes(
             return VerifyAnswer.Refused(token, outcome);
         }
 
-        var current = config.Current;
-        var votedAt = vote!.VotedAt ?? state.Now;
+        return await ClaimAndPayAsync(voter, vote!) switch
+        {
+            null => VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded),
+            { Saved: false } => VerifyAnswer.Refused(token, VoteOutcome.StaffCheck),
+            var claimed => new VerifyAnswer(token, VoteOutcome.Granted, claimed.Rewards, claimed.Bonus, claimed.StreakDay, claimed.NextVoteAt),
+        };
+    }
+
+    private sealed record Claimed(bool Saved, int StreakDay, DateTime NextVoteAt, IReadOnlyList<RewardLine> Rewards, IReadOnlyList<RewardLine> Bonus);
+
+    /// <summary>Saves a counted vote of the player and pays it when the player is online. Null when the vote id paid before.</summary>
+    private async ValueTask<Claimed?> ClaimAndPayAsync(Voter voter, ApiVote vote)
+    {
+        var votedAt = vote.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
-        var (saved, claim) = await ClaimWithRetriesAsync(voter, vote, votedAt, nextVoteAt, current);
+        var (saved, claim) = await ClaimWithRetriesAsync(voter, vote, votedAt, nextVoteAt, config.Current);
 
         if (!saved) {
-            return VerifyAnswer.Refused(token, VoteOutcome.StaffCheck);
+            return new Claimed(false, 0, nextVoteAt, [], []);
         }
 
-        if (claim == null) {
-            return VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded);
+        if (claim is not var (streakDay, lines)) {
+            return null;
         }
 
-        var (streakDay, lines) = claim.Value;
         sessions.Voted(voter.Id, nextVoteAt);
         log.Info($"{voter.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
 
         if (players.Find(voter.Id) is not { IsOnline: true } player) {
-            return new VerifyAnswer(token, VoteOutcome.Granted, [], [], streakDay, nextVoteAt);
+            return new Claimed(true, streakDay, nextVoteAt, [], []);
         }
 
         var paid = await PayAsync(player, lines.Select(line => line.Row).ToList(), fresh: true);
@@ -252,7 +267,23 @@ public sealed partial class Votes(
         await state.SendAsync(player);
         RewardLine[] PaidNow(bool bonus) => lines.Where(line => line.Row.Bonus == bonus && paid.Contains(Key(line.Row))).Select(line => line.Reward).ToArray();
 
-        return new VerifyAnswer(token, VoteOutcome.Granted, PaidNow(false), PaidNow(true), streakDay, nextVoteAt);
+        return new Claimed(true, streakDay, nextVoteAt, PaidNow(false), PaidNow(true));
+    }
+
+    /// <summary>
+    /// Another account on the same connection brought in a counted vote, and HabboRetros used it now. Its owner could never bring it
+    /// in any more, so the vote is saved for the owner and paid now or at the next login. The account that brought it gets nothing.
+    /// </summary>
+    private async ValueTask PayOwnerAsync(Voter bringer, ApiVote vote)
+    {
+        if (await players.ProfileAsync(vote.User) is not { } owner) {
+            log.Warning($"HabboRetros counted vote {vote.Id} for {vote.User}, but this hotel has no player with that name. {bringer.Name} brought it in, and nobody gets its reward.");
+
+            return;
+        }
+
+        log.Info($"{bringer.Name} brought in vote {vote.Id} of {owner.Name} from the same connection. The reward goes to {owner.Name}.");
+        await ClaimAndPayAsync(new Voter(owner.Id, owner.Name), vote);
     }
 
     /// <summary>
