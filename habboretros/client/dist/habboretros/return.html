@@ -98,7 +98,8 @@
     // that hotel tab, also when this page lost its opener.
     let attempt = null;
     try { attempt = inFrame ? null : sessionStorage.getItem('habboretros.attempt'); } catch (failure) {}
-    const channel = attempt ? new BroadcastChannel('habboretros.vote.' + attempt) : null;
+    let channel = null;
+    try { channel = attempt ? new BroadcastChannel('habboretros.vote.' + attempt) : null; } catch (failure) {}
     if (channel) channel.onmessage = (event) => event.data && event.data.type === 'habboretros.received' && received();
 
     // The token goes only to the hotel window that opened the vote: the vote window around this frame, or the tab that opened this tab.

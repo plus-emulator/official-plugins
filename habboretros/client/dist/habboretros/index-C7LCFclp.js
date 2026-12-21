@@ -1,4 +1,4 @@
-// node_modules/volt-plugin-sdk/index.js
+// ../../../../habboretros-icons/habboretros/client/source/node_modules/volt-plugin-sdk/index.js
 var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e], n = /* @__PURE__ */ t("Window"), r = /* @__PURE__ */ t("Button"), i = /* @__PURE__ */ t("Tabs"), a = /* @__PURE__ */ t("Input"), o = /* @__PURE__ */ t("Checkbox"), s = /* @__PURE__ */ t("LoadingSpinner"), c = /* @__PURE__ */ t("Dropdown"), l = /* @__PURE__ */ t("Slider"), u = /* @__PURE__ */ t("BadgeImage"), d = (e) => Object.freeze({
 	kind: "toClient",
 	name: e
@@ -24,7 +24,13 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		sessionStorage.setItem(T, e);
 	} catch {}
 	return e;
-}, k = (e) => new BroadcastChannel(E + e), A = () => {
+}, k = (e) => {
+	try {
+		return new BroadcastChannel(E + e);
+	} catch {
+		return null;
+	}
+}, A = () => {
 	try {
 		sessionStorage.removeItem(T);
 	} catch {}
@@ -1133,20 +1139,20 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	"SlowDown"
 ], $ = null, un = e({
 	activate(e) {
-		let t = e.store(null), n = e.store({ kind: "main" }), r = e.store(!1), i = !1, a = null, o = null, s = null, c = null, l = { current: null }, u = null, d = null, f = null;
+		let t = e.store(null), n = e.store({ kind: "main" }), r = e.store(!1), i = !1, a = null, o = null, s = null, c = null, l = { current: null }, u = null, d = null, f = null, p = () => e.state.player.get()?.userId, h = (e) => e !== void 0 && e === p();
 		j();
-		let p = () => {
-			u?.channel.close(), u = null, A();
-		}, h = () => {
+		let g = () => {
+			u?.channel?.close(), u = null, A();
+		}, _ = () => {
 			let n = t.get(), r = !!n && n.configured && n.toolbar && (n.canVote || n.collect) && !i;
 			r && !o ? (o = e.toolbar.add({
 				id: "habboretros.button",
 				icon: e.asset("img/icon.png"),
 				label: "habboretros.toolbar",
 				order: 30,
-				onClick: () => _()
+				onClick: () => y()
 			}), o.setBadge(1)) : !r && o && (o.remove(), o = null);
-		}, g = () => {
+		}, v = () => {
 			s?.cancel(), s = null;
 			let n = t.get();
 			if (!n || n.canVote || !n.configured) return;
@@ -1158,75 +1164,81 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					canVote: !0,
 					collect: !1,
 					popup: !1
-				}), h();
+				}), _();
 			});
-		}, _ = (t = !1) => {
+		}, y = (t = !1) => {
 			r.set(t);
 			let i = n.get();
 			i.kind === "checking" || i.kind === "frame" && e.windows.isOpen(Z) && Date.now() - i.at < cn || n.set({ kind: "main" }), e.windows.open(Z);
-		}, v = null, y = (t) => {
-			f = t, v?.timer.cancel(), n.set({ kind: "checking" }), e.windows.open(Z);
+		}, b = null, x = (t) => {
+			f = {
+				token: t,
+				player: p()
+			}, b?.timer.cancel(), n.set({ kind: "checking" }), e.windows.open(Z);
 			let r = e.timers.after(sn, () => {
-				v = null, n.set({
+				b = null, n.set({
 					kind: "problem",
 					code: "no_answer"
 				});
 			});
-			v = {
+			b = {
 				token: t,
 				timer: r
 			};
 			try {
 				e.messages.send(m.verify, { token: t });
 			} catch {
-				r.cancel(), v = null, n.set({
+				r.cancel(), b = null, n.set({
 					kind: "problem",
 					code: "no_answer"
 				});
 			}
 		};
 		e.messages.on(m.verified, (t) => {
-			t.token === (v?.token ?? f) && (v?.timer.cancel(), v = null, ln.includes(t.outcome) || (f = null), n.set({
+			t.token === (b?.token ?? f?.token) && (b?.timer.cancel(), b = null, ln.includes(t.outcome) || (f = null), n.set({
 				kind: "result",
 				answer: t
 			}), t.outcome === "Granted" && e.sounds.play("credits"));
 		});
-		let b = (t) => {
-			a !== null && (e.windows.close(Z), e.windows.close(Q)), a = t, i = !1, f = null, v?.timer.cancel(), v = null, c?.cancel(), d?.cancel(), p(), r.set(!1), n.set({ kind: "main" });
+		let C = (t) => {
+			a !== null && (e.windows.close(Z), e.windows.close(Q)), a = t, i = !1, f = null, b?.timer.cancel(), b = null, c?.cancel(), d?.cancel(), g(), l.current = null, r.set(!1), n.set({ kind: "main" });
 		};
 		e.messages.on(m.state, (n) => {
-			n.session !== a && b(n.session), t.set(n), h(), g(), n.popup && !i && (c?.cancel(), c = e.timers.after(n.popupDelaySeconds * 1e3, () => {
-				t.get()?.canVote && !i && !e.windows.isOpen(Z) && _();
+			n.session !== a && C(n.session), t.set(n), _(), v(), n.popup && !i && (c?.cancel(), c = e.timers.after(n.popupDelaySeconds * 1e3, () => {
+				t.get()?.canVote && !i && !e.windows.isOpen(Z) && y();
 			}));
-		}), e.messages.on(m.open, ({ view: t }) => t === "Setup" ? e.windows.open(Q) : _());
-		let x = (e, t) => !w(e) || n.get().kind === "checking" ? !1 : (t({ type: S }), y(e.token), !0), C = (e) => {
+		}), e.messages.on(m.open, ({ view: t }) => t === "Setup" ? e.windows.open(Q) : y());
+		let T = (e, t, r) => !h(t) || !w(e) || n.get().kind === "checking" ? !1 : (r({ type: S }), x(e.token), !0), E = (e) => {
 			if (e.origin !== window.location.origin) return;
-			let t = !!l.current && e.source === l.current.contentWindow, n = !!u && e.source === u.window;
-			if (!t && !n) return;
-			let r = e.source;
-			x(e.data, (e) => r.postMessage(e, window.location.origin)) && n && p();
+			let t = !!l.current && e.source === l.current.contentWindow, r = !!u && e.source === u.window;
+			if (!t && !r) return;
+			let i = e.source, a = n.get(), o = r ? u?.player : a.kind === "frame" ? a.player : void 0;
+			T(e.data, o, (e) => i.postMessage(e, window.location.origin)) && r && g();
 		};
-		window.addEventListener("message", C), $ = () => {
-			window.removeEventListener("message", C), p();
+		window.addEventListener("message", E), $ = () => {
+			window.removeEventListener("message", E), g();
 		};
-		let T = async () => {
-			let t = a;
+		let D = async () => {
+			let t = a, r = p(), i = () => a === t && h(r);
 			try {
-				let r = await e.messages.request(m.link, {});
-				return a === t ? (r.ok || n.set({
+				let t = await e.messages.request(m.link, {});
+				return i() ? (t.ok || n.set({
 					kind: "problem",
-					code: r.error === "not_configured" ? "NotConfigured" : "link_failed"
-				}), r.ok ? r.url : null) : null;
+					code: t.error === "not_configured" ? "NotConfigured" : "link_failed"
+				}), t.ok ? {
+					url: t.url,
+					player: r
+				} : null) : null;
 			} catch {
-				return a === t && n.set({
+				return i() && n.set({
 					kind: "problem",
 					code: "link_failed"
 				}), null;
 			}
-		}, E = async () => {
+		}, M = async () => {
 			let e = O(), t = window.open("about:blank", "_blank");
 			n.set({ kind: "waiting" });
-			let r = await T();
+			let r = await D();
 			if (!r) {
 				t?.close();
 				return;
@@ -1239,26 +1251,27 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 				return;
 			}
 			let i = k(e);
-			i.onmessage = ({ data: e }) => {
-				x(e, (e) => i.postMessage(e)) && p();
-			}, u?.channel.close(), u = {
+			i && (i.onmessage = ({ data: e }) => {
+				T(e, r.player, (e) => i.postMessage(e)) && g();
+			}), u?.channel?.close(), u = {
 				window: t,
-				channel: i
-			}, t.location.href = r;
-		}, D = async () => {
-			let t = await T();
+				channel: i,
+				player: r.player
+			}, t.location.href = r.url;
+		}, N = async () => {
+			let t = await D();
 			if (!t) return;
 			let r = {
 				kind: "frame",
-				url: t,
+				...t,
 				at: Date.now()
 			};
 			n.set(r), d?.cancel(), d = e.timers.after(cn, () => {
-				n.get() === r && (e.windows.isOpen(Z) ? D() : n.set({ kind: "main" }));
+				n.get() === r && (e.windows.isOpen(Z) ? N() : n.set({ kind: "main" }));
 			});
-		}, M = {
+		}, P = {
 			voteNow: async () => {
-				t.get()?.openIn === "Tab" ? await E() : await D();
+				t.get()?.openIn === "Tab" ? await M() : await N();
 			},
 			closed: () => {
 				let e = n.get().kind;
@@ -1266,11 +1279,11 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			},
 			later: () => e.windows.close(Z),
 			snooze: () => {
-				i = !0, c?.cancel(), e.messages.send(m.snooze, {}), e.windows.close(Z), h();
+				i = !0, c?.cancel(), e.messages.send(m.snooze, {}), e.windows.close(Z), _();
 			},
 			back: () => n.set({ kind: "main" }),
-			retry: () => f ? y(f) : n.set({ kind: "main" }),
-			openInBrowser: E,
+			retry: () => f && h(f.player) ? x(f.token) : n.set({ kind: "main" }),
+			openInBrowser: M,
 			close: () => {
 				e.windows.close(Z), n.set({ kind: "main" });
 			}
@@ -1280,11 +1293,11 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			state: t,
 			view: n,
 			preview: r,
-			actions: M,
+			actions: P,
 			frame: l
 		})), e.windows.register(Q, () => /* @__PURE__ */ B(ct, {
 			volt: e,
-			onPreview: () => _(!0)
+			onPreview: () => y(!0)
 		}));
 	},
 	deactivate() {
