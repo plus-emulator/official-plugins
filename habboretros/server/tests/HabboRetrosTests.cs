@@ -218,7 +218,7 @@ public sealed class HabboRetrosTests
     }
 
     [Fact]
-    public async Task ANewTokenForARewardedVotePaysNothing()
+    public async Task ASecondTokenOfAPaidVotePaysNothing()
     {
         await using var api = new FakeHabboRetros();
         await using var hotel = await StartAsync(api);
@@ -229,12 +229,28 @@ public sealed class HabboRetrosTests
         await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
         var again = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
 
-        Assert.Equal(VoteOutcome.AlreadyRewarded, again.Outcome);
+        Assert.Equal(VoteOutcome.AlreadyUsed, again.Outcome);
         Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Equal(1, (await hotel.Storage.Table<PlayerRow>().GetAsync(frank.Id))!.TotalVotes);
     }
 
     [Fact]
-    public async Task APendingVoteThatIsCountedLaterPaysWithANewToken()
+    public async Task AVoteIdThatPaidBeforePaysNothing()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        await hotel.Storage.Table<VoteRow>().UpsertAsync(new VoteRow { VoteId = "501", PlayerId = frank.Id, Username = "Frank", VotedAt = Start.UtcDateTime, Status = "counted", StreakDay = 1, Rewarded = true });
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start));
+
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+
+        Assert.Equal(VoteOutcome.AlreadyRewarded, answer.Outcome);
+        Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
+    }
+
+    [Fact]
+    public async Task ATokenOfAVoteThatWasNotCountedCannotPayLater()
     {
         await using var api = new FakeHabboRetros();
         await using var hotel = await StartAsync(api);
@@ -242,31 +258,53 @@ public sealed class HabboRetrosTests
         api.AddVote("token-1", new FakeVote("501", "Frank", Start, "pending"));
         api.AddVote("token-2", new FakeVote("501", "Frank", Start));
 
-        await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
-        var counted = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
+        var first = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        var later = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-2"));
 
-        Assert.Equal(VoteOutcome.Granted, counted.Outcome);
-        Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Equal((VoteOutcome.Pending, VoteOutcome.AlreadyUsed), (first.Outcome, later.Outcome));
+        Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
     }
 
     [Fact]
-    public async Task TwoVerifiesOfOneVoteAtTheSameTimePayOnce()
+    public async Task AnUnusedTokenOfAnotherPlayerShowsTheSharedReason()
     {
         await using var api = new FakeHabboRetros();
         await using var hotel = await StartAsync(api);
+        var ann = await ReadyAsync(hotel, "Ann");
+        api.AddVote("token-ann", new FakeVote("501", "Frank", Start), consumedNow: false);
+
+        var answer = await hotel.RequestFromClientAsync(ann, new VerifyRequest("token-ann"));
+
+        Assert.Equal(VoteOutcome.SharedConnection, answer.Outcome);
+        Assert.Equal(0, Wallet(ann, Plus.Plugin.Currency.Credits));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("already_used")]
+    public async Task AVoteWithoutAPlayerNameAsksForASetupCheck(string? reason)
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var boss = (await ReadyAsync(hotel, "Boss")).Grant(Permissions.Setup);
+        await hotel.EnterRoomAsync(boss, Lobby);
         var frank = await ReadyAsync(hotel, "Frank");
-        api.AddVote("token-1", new FakeVote("777", "Frank", Start));
-        api.AddVote("token-2", new FakeVote("777", "Frank", Start));
-        api.HoldVerifies(2);
-        var votes = hotel.Services.GetRequiredService<Votes>();
+        var vote = new FakeVote("501", "", Start);
 
-        var answers = await Task.WhenAll(
-            Task.Run(async () => await votes.VerifyAsync(frank, "token-1")),
-            Task.Run(async () => await votes.VerifyAsync(frank, "token-2")));
+        if (reason == null) {
+            api.AddVote("token-1", vote);
+        }
+        else {
+            api.AddRefused("token-1", reason, vote);
+        }
 
-        Assert.Equal([VoteOutcome.Granted, VoteOutcome.AlreadyRewarded], answers.Select(answer => answer.Outcome).Order());
-        Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
-        Assert.Equal(1, (await hotel.Storage.Table<PlayerRow>().GetAsync(frank.Id))!.TotalVotes);
+        var answer = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await hotel.SayAsync(boss, ":habboretros status");
+
+        Assert.Equal(VoteOutcome.SetupNeedsCheck, answer.Outcome);
+        Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Contains(hotel.Log, line => line.Level == PluginLogLevel.Warning && line.Message.Contains("without a player name"));
+        Assert.Contains(boss.Whispers, whisper => whisper.Contains("1 votes came back without a player name"));
     }
 
     [Fact]

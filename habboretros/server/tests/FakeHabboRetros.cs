@@ -7,7 +7,8 @@ using System.Text.Json.Nodes;
 
 namespace HabboRetros.Tests;
 
-public sealed record FakeVote(string Id, string User, DateTimeOffset VotedAt, string Status = "counted", bool Counted = true);
+/// <param name="ExpiresAt">When the player can vote again. Without it, a day after the vote.</param>
+public sealed record FakeVote(string Id, string User, DateTimeOffset VotedAt, string Status = "counted", bool Counted = true, DateTimeOffset? ExpiresAt = null);
 
 public sealed record SeenRequest(string Method, string Path, string Query, string Body, string Authorization);
 
@@ -20,6 +21,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
     private readonly HttpListener _listener = new();
     private readonly ConcurrentDictionary<string, Token> _tokens = new();
+    private readonly HashSet<string> _usedVotes = [];
     private readonly ConcurrentQueue<SeenRequest> _seen = new();
     private readonly Task _loop;
     private TaskCompletionSource? _held;
@@ -64,7 +66,10 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
     public int VerifyCalls => _seen.Count(request => request.Path == "/api/v2/vote-tokens/verify");
 
-    /// <summary>A token of a vote. The first verify consumes it, every later one answers <c>already_used</c>.</summary>
+    /// <summary>
+    /// A token of a vote. The first verify of any token of the vote consumes the vote: every later verify of a token of the same
+    /// vote answers <c>already_used</c>, as on HabboRetros.
+    /// </summary>
     public void AddVote(string token, FakeVote vote, bool consumedNow = true) => _tokens[token] = new Token(vote, null, consumedNow);
 
     /// <summary>A token that HabboRetros refuses with a reason, such as <c>expired</c>.</summary>
@@ -177,12 +182,10 @@ public sealed class FakeHabboRetros : IAsyncDisposable
             return Verdict(false, false, known.Reason, known.Vote);
         }
 
-        lock (known) {
-            if (known.Used) {
+        lock (_usedVotes) {
+            if (known.Vote != null && !_usedVotes.Add(known.Vote.Id)) {
                 return Verdict(false, false, "already_used", known.Vote);
             }
-
-            known.Used = true;
         }
 
         return Verdict(true, known.ConsumedNow, null, known.Vote);
@@ -220,7 +223,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
             ["status"] = vote.Status,
             ["counted"] = vote.Counted,
             ["voted_at"] = vote.VotedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-            ["expires_at"] = vote.VotedAt.AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["expires_at"] = (vote.ExpiresAt ?? vote.VotedAt.AddHours(24)).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["user"] = vote.User,
         },
     };
@@ -240,6 +243,5 @@ public sealed class FakeHabboRetros : IAsyncDisposable
         public FakeVote? Vote { get; } = vote;
         public string? Reason { get; } = reason;
         public bool ConsumedNow { get; } = consumedNow;
-        public bool Used { get; set; }
     }
 }
