@@ -7,7 +7,7 @@ Players vote for the hotel on [HabboRetros](https://habboretros.com) from inside
 - A vote icon in the toolbar shows while the player can vote. It goes away after the vote and comes back when the player can vote again. A bubble tells the player too.
 - "Maybe later" closes the window. "Don't remind me this session" also hides the icon and the reminders until the player opens the hotel again.
 - Rewards for every vote: credits, duckets, diamonds or any other currency, furni, a badge or an effect.
-- Streak bonuses: extra rewards on a day of the streak, such as day 7, once or again every 7 days. A vote within 48 hours of the last vote keeps the streak. The owner sets this time from 24 to 72 hours.
+- Streak bonuses: extra rewards on a day of the streak, such as day 7, once or again every 7 days. A vote within 48 hours of the last vote keeps the streak. The owner sets this time from 30 to 72 hours.
 - The owner sets it all up in the hotel, in a setup window: the connection to HabboRetros, the popup, the rewards and a preview.
 - Each vote pays once. HabboRetros counts one vote per internet connection per day. When two accounts share a connection, only the account that voted gets the reward, and the other account sees why.
 
@@ -15,8 +15,8 @@ The plugin has two parts. You need both.
 
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
-| Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.0.1 | [client/README.md](client/README.md) |
+| Server part | the PlusEMU emulator | 1.0.1 | [server/README.md](server/README.md) |
+| Client part | the Volt client | 1.0.2 | [client/README.md](client/README.md) |
 
 What must match is the message version: both parts say `"messages": 1`.
 
@@ -48,9 +48,23 @@ The guides use four places. This is what each one means:
 3. Give your rank the setup key: see [Who may set it up](server/README.md#who-may-set-it-up).
 4. Connect the hotel to HabboRetros: see [Connect to HabboRetros](#connect-to-habboretros).
 
+## Do not use it with the HabboRetros check of Atom CMS
+
+Atom CMS can also ask players to vote before they enter the hotel. **Do not use that website check with HabboRetros together with this plugin**, because players then get no reward:
+
+- A vote on the website does not tell HabboRetros which player voted. It uses up the player's vote of the day, so the plugin cannot pay a reward for it.
+- HabboRetros has one Return URL for each server. The website check needs the address of your hotel there, and this plugin needs the address of `return.html`.
+
+Do one of these in Atom CMS:
+
+- **Turn the website check off:** set `VOTE_SITE_ENABLED=false` in the `.env` file.
+- **Keep the website check, but use FindRetros for it:** set the website setting `vote_site` to `findretros`, and set `VOTE_SITE_NAME` in the `.env` file to the name of your hotel on FindRetros.
+
+After a change in `.env`, run `php artisan config:cache` in the folder of Atom CMS. For the Rust version of Atom CMS, restart it instead.
+
 ## Connect to HabboRetros
 
-You need a HabboRetros account with your hotel listed on it.
+You need a HabboRetros account with your hotel listed on it. When you use Atom CMS, first read [Do not use it with the HabboRetros check of Atom CMS](#do-not-use-it-with-the-habboretros-check-of-atom-cms).
 
 1. On HabboRetros, open the API page of your server. Make an API key (it starts with `hrk_`) and copy the signing secret (it starts with `hrus_`).
 2. In the hotel, type `:habboretros setup`. The setup window opens.
@@ -72,7 +86,7 @@ The plugin starts with example rewards: 100 credits and 25 duckets for every vot
 3. HabboRetros sends the player back. The window shows "Checking your vote with HabboRetros...", and then the rewards and the streak day.
 4. The next vote is possible when HabboRetros allows it, mostly 24 hours later. The window shows the time until then.
 
-When HabboRetros has not counted a vote, or did not count it, the player sees "Vote not counted yet" or "Vote not counted" and gets nothing. When HabboRetros cannot be reached, "Try again" checks the same vote again. When the player voted but the reward did not arrive, for example because the vote page was closed too early, the window shows "Collect reward". A reward that the hotel could not give is paid at the next login.
+When HabboRetros has not counted a vote, or did not count it, the player sees "Vote not counted yet" or "Vote not counted" and gets nothing. When HabboRetros cannot be reached, "Try again" checks the same vote again. When the player voted but the reward did not arrive, for example because the vote page was closed too early, the window shows "Collect reward". This also works after the owner changes the settings or types `:habboretros reload`. A reward that the hotel could not give is paid at the next login.
 
 ## Themes
 
