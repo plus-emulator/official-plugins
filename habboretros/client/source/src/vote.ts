@@ -4,7 +4,7 @@ import type { RewardLine, StateMessage, VerifyAnswer, VoteOutcome } from './mess
 /** What the vote window shows. Every view but `checking` accepts a vote token from the vote page that this client opened. */
 export type View =
     | { kind: 'main' }
-    | { kind: 'frame'; url: string }
+    | { kind: 'frame'; url: string; at: number }
     | { kind: 'waiting' }
     | { kind: 'checking' }
     | { kind: 'result'; answer: VerifyAnswer }

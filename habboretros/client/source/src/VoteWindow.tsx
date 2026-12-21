@@ -6,6 +6,8 @@ import { formatClock, nextBonusDay, OUTCOME_KEYS, streakTrack, timeLeft, type Vi
 
 export interface VoteActions {
     voteNow(): void;
+    /** The window closed. A vote page in it must not stay for later, because its link stops working. */
+    closed(): void;
     later(): void;
     snooze(): void;
     back(): void;
@@ -250,6 +252,8 @@ export const VoteWindow = ({
 }) => {
     const current = state.use();
     const shown = view.use();
+
+    useEffect(() => actions.closed, [actions]);
     const isPreview = preview.use();
     const hotel = current?.hotelName || volt.state.config('hotel.name', '') || volt.text('habboretros.the_hotel');
     let body;

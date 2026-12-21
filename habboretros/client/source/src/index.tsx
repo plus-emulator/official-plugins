@@ -9,6 +9,8 @@ const MAIN = 'habboretros.main';
 const SETUP = 'habboretros.setup';
 /** HabboRetros gets 3 seconds, and the check may wait for other work of the server part first. */
 const CHECK_WAIT_MS = 15_000;
+/** A signed vote link works for 10 minutes. A frame never keeps one longer than this, so a vote always carries the player's name. */
+const LINK_LIFE_MS = 8 * 60_000;
 /** Outcomes after which the same token may still work, so "Try again" checks it again. */
 const RETRY_OUTCOMES: readonly VoteOutcome[] = ['Unreachable', 'RateLimited', 'SlowDown'];
 let removeListeners: (() => void) | null = null;
@@ -68,7 +70,10 @@ export default definePlugin({
         const openVote = (asPreview = false) => {
             preview.set(asPreview);
 
-            if (view.get().kind !== 'frame' && view.get().kind !== 'checking') view.set({ kind: 'main' });
+            const shown = view.get();
+            const keep = shown.kind === 'checking' || (shown.kind === 'frame' && volt.windows.isOpen(MAIN) && Date.now() - shown.at < LINK_LIFE_MS);
+
+            if (!keep) view.set({ kind: 'main' });
             volt.windows.open(MAIN);
         };
 
@@ -220,6 +225,25 @@ export default definePlugin({
             tab.location.href = url;
         };
 
+        let linkAge: PluginTimer | null = null;
+
+        /** Shows the vote page with a fresh link, and gets a new link before the old one stops working. */
+        const voteInFrame = async () => {
+            const url = await askForLink();
+
+            if (!url) return;
+
+            const shown = { kind: 'frame', url, at: Date.now() } as const;
+
+            view.set(shown);
+            linkAge?.cancel();
+            linkAge = volt.timers.after(LINK_LIFE_MS, () => {
+                if (view.get() !== shown) return;
+                if (volt.windows.isOpen(MAIN)) void voteInFrame();
+                else view.set({ kind: 'main' });
+            });
+        };
+
         const actions = {
             voteNow: async () => {
                 if (state.get()?.openIn === 'Tab') {
@@ -228,9 +252,12 @@ export default definePlugin({
                     return;
                 }
 
-                const url = await askForLink();
+                await voteInFrame();
+            },
+            closed: () => {
+                const shown = view.get().kind;
 
-                if (url) view.set({ kind: 'frame', url });
+                if (shown === 'frame' || shown === 'waiting') view.set({ kind: 'main' });
             },
             later: () => volt.windows.close(MAIN),
             snooze: () => {
