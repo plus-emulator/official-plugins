@@ -183,21 +183,29 @@ Before the token goes to HabboRetros, the plugin writes a row into `plg_habboret
 When HabboRetros does not answer in time, it may still have counted the vote and used the token. Then the row stays, the log names the player, and `:habboretros status` counts it. The player sees that staff checks the vote. The same happens:
 
 - when the emulator stops in the middle of a check,
-- when a counted vote cannot be saved in the database. When another account brought in the vote, the row names the owner of the vote.
+- when a counted vote cannot be saved in the database. When another account brought in the vote, the row names the owner of the vote,
+- when another account brought in the vote and the hotel has no player with the name of the vote, for example because the player has a new name. Then the row has that name and no player id.
 
-The player can try again. When HabboRetros now says that the token was used, the row stays and the player sees that staff will check the vote. An answer such as "wait", "wrong key" or "not valid" never removes the row either. The plugin never pays from `already_used` alone.
+The player can try again. When HabboRetros now says that the token was used, the row stays and the player sees that staff will check the vote. An answer such as "wait", "wrong key", "wrong server" or "not valid" never removes the row either. The plugin never pays from `already_used` alone.
 
 There is no command to remove a row. When you handled it, remove it in the database:
 
 1. Look up the player: `SELECT TokenHash, Username, At, State FROM plg_habboretros_attempts;`
-2. Check the votes of that player on HabboRetros, and give the reward by hand if needed.
-3. Delete the row: `DELETE FROM plg_habboretros_attempts WHERE TokenHash = '...';` with the `TokenHash` of step 1.
+2. Check the votes of that player on HabboRetros.
+3. Check whether the plugin paid that vote already, for example with a second token. `<id>` is the vote id of HabboRetros:
+   - `SELECT VoteId, Username, VotedAt, Status FROM plg_habboretros_votes WHERE Username = '...';`
+   - `SELECT VoteId, Line, Kind, Amount, State FROM plg_habboretros_grants WHERE VoteId = '<id>';`
+
+   A reward that is `done` was paid. The plugin pays a reward that is `due` at the next login. Give the reward by hand only when HabboRetros counted the vote and these tables do not have it as `counted`.
+4. Delete the row: `DELETE FROM plg_habboretros_attempts WHERE TokenHash = '...';` with the `TokenHash` of step 1.
 
 ### Rewards that did not arrive
 
 Before it pays, the plugin writes each reward of the vote into `plg_habboretros_grants`, with the once-only key of the emulator. A later change of the rewards does not change these rows. When a reward fails for a while, for example because the emulator stopped, the row stays `due`. The plugin pays it again at the next login of the player and after the next vote, with the same key, so it never pays twice.
 
 When the hotel refuses a reward, for example a badge that is not in `badge_definitions`, it would fail again at every login. So its row gets the state `failed`, and the log names the player and the reward. Fix the reward, give it by hand, then set the row to `done`.
+
+The emulator saves the once-only key before it pays credits, points or furni. When it stops between these two steps, the plugin cannot know whether the reward arrived. Then it does not pay the reward again. The row gets the state `unsure`, the log names the player and the reward, and `:habboretros status` counts it. Check it, give it by hand if it is missing, then set the row to `done`.
 
 Effects have no once-only key, so the plugin tries each effect once only. When the player was offline at the vote, the plugin did not try it yet, and gives it at the next login. When a try had no sure result, the plugin never gives the effect again by itself. Its row gets the state `failed`, and the log names the player, the effect and its time. Give it by hand, then set the row to `done`.
 
@@ -212,7 +220,7 @@ When HabboRetros counted a vote of the player that never paid here, for example 
 | Table | What it has |
 |---|---|
 | `plg_habboretros_votes` | One row per vote: the HabboRetros vote id, the player, the time, the status (`counted`, `pending`, `rejected` or `used`), the streak day and whether all its rewards are settled. `used` is a vote whose token was used before it reached this hotel. |
-| `plg_habboretros_grants` | One row per reward of a counted vote: the reward as it was at the vote, its once-only key, and its state (`due`, `done` or `failed`). `DuePlayer` holds the player while the row is `due`. `Untried` is 1 for an effect that the plugin did not try to give yet. |
+| `plg_habboretros_grants` | One row per reward of a counted vote: the reward as it was at the vote, its once-only key, and its state (`due`, `done`, `failed` or `unsure`). `DuePlayer` holds the player while the row is `due`. `Untried` is 1 for an effect that the plugin did not try to give yet. |
 | `plg_habboretros_attempts` | One row per vote check without a sure answer, for staff. It holds a hash of the token, never the token. |
 | `plg_habboretros_players` | One row per player: the streak, the best streak, the number of votes, the last and the next vote time, and the last day of the popup. |
 

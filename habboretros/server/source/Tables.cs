@@ -137,6 +137,9 @@ public sealed class GrantRow
     /// <summary>A reward that the hotel refused, or an effect whose call had no sure result. The plugin never gives it again by itself.</summary>
     public const string Failed = "failed";
 
+    /// <summary>A reward whose once-only key was used, without proof that the player got it. The plugin never gives it again by itself.</summary>
+    public const string Unsure = "unsure";
+
     [Key(0)]
     [MaxLength(64)]
     public string VoteId { get; set; } = "";
@@ -180,7 +183,7 @@ public sealed class GrantRow
     /// </summary>
     public bool Untried { get; set; }
 
-    /// <summary><see cref="Due"/>, <see cref="Done"/> or <see cref="Failed"/>.</summary>
+    /// <summary><see cref="Due"/>, <see cref="Done"/>, <see cref="Failed"/> or <see cref="Unsure"/>.</summary>
     [Index]
     [MaxLength(16)]
     public string State { get; set; } = Due;

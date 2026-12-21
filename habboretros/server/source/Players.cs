@@ -130,11 +130,11 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
 
     /// <summary>
     /// A vote of the player that HabboRetros counts, and that never paid here, such as after a lost vote token.
-    /// A vote whose token was used already cannot pay any more.
+    /// A vote whose token was used already, or that a vote token showed as rejected, cannot pay any more.
     /// </summary>
     private async ValueTask<bool> IsUncollectedAsync(CheckReply? website) =>
         website is { VoteId.Length: > 0 } && website.Status != "rejected"
-        && await storage.Table<VoteRow>().GetAsync(website.VoteId) is not { Status: "counted" or VoteRow.Used };
+        && await storage.Table<VoteRow>().GetAsync(website.VoteId) is not { Status: "counted" or "rejected" or VoteRow.Used };
 
     public async ValueTask SendAsync(IPlayer player)
     {

@@ -216,7 +216,7 @@ public sealed class HabboRetrosTests
         await hotel.ClientReadyAsync(frank);
 
         Assert.Equal(40, Wallet(frank, Plus.Plugin.Currency.Credits));
-        Assert.Equal(["900:0:done"], await GrantStatesAsync(hotel, frank));
+        Assert.Equal(["900:0:unsure"], await GrantStatesAsync(hotel, frank));
     }
 
     [Fact]
@@ -1363,7 +1363,7 @@ public sealed class HabboRetrosTests
     }
 
     [Fact]
-    public async Task AUsedVoteOfANameThatTheHotelDoesNotKnowPaysNobody()
+    public async Task AUsedVoteOfANameThatTheHotelDoesNotKnowIsKeptForStaff()
     {
         await using var api = new FakeHabboRetros();
         await using var hotel = await StartAsync(api);
@@ -1375,6 +1375,7 @@ public sealed class HabboRetrosTests
         Assert.Equal(VoteOutcome.SharedConnection, shared.Outcome);
         Assert.Null(await hotel.Storage.Table<VoteRow>().GetAsync("501"));
         Assert.Contains(hotel.Log, line => line.Level == PluginLogLevel.Warning && line.Message.Contains("Ghost"));
+        Assert.Equal(["Ghost:review"], await AttemptsAsync(hotel));
     }
 
     [Fact]
@@ -1398,7 +1399,7 @@ public sealed class HabboRetrosTests
         Assert.Equal(VoteOutcome.StaffCheck, again.Outcome);
         Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
         Assert.Contains(boss.Whispers, whisper => whisper.Contains("1 vote checks did not get a sure answer"));
-        Assert.Contains(hotel.Log, line => line.Level == PluginLogLevel.Warning && line.Message.Contains("Frank") && line.Message.Contains("sure answer"));
+        Assert.Contains(hotel.Log, line => line.Level == PluginLogLevel.Warning && line.Message.Contains("Frank") && line.Message.Contains("may have counted"));
     }
 
     [Fact]
@@ -1590,6 +1591,7 @@ public sealed class HabboRetrosTests
     [Theory]
     [InlineData("invalid", VoteOutcome.Invalid)]
     [InlineData("expired", VoteOutcome.Expired)]
+    [InlineData("wrong_server", VoteOutcome.WrongServer)]
     public async Task ATokenThatHabboRetrosForgotKeepsTheVoteForStaff(string reason, VoteOutcome outcome)
     {
         await using var api = new FakeHabboRetros();
@@ -1609,7 +1611,6 @@ public sealed class HabboRetrosTests
     [InlineData("counted", null, VoteOutcome.Granted)]
     [InlineData("pending", null, VoteOutcome.Pending)]
     [InlineData("rejected", "vote_rejected", VoteOutcome.Rejected)]
-    [InlineData("counted", "wrong_server", VoteOutcome.WrongServer)]
     public async Task ASureAnswerEndsTheStaffCheck(string status, string? reason, VoteOutcome outcome)
     {
         await using var api = new FakeHabboRetros();
@@ -1741,7 +1742,7 @@ public sealed class HabboRetrosTests
 
         Assert.Equal(VoteOutcome.Invalid, answer.Outcome);
         Assert.Empty(await AttemptsAsync(hotel));
-        Assert.DoesNotContain(hotel.Log, line => line.Message.Contains("sure answer"));
+        Assert.DoesNotContain(hotel.Log, line => line.Message.Contains("may have counted"));
     }
 
     [Fact]
@@ -1864,6 +1865,118 @@ public sealed class HabboRetrosTests
 
         Assert.Equal(12, Assert.Single(frank.Effects).EffectId);
         Assert.Equal(["501:0:done", "501:1:done"], await GrantStatesAsync(hotel, frank));
+    }
+
+    [Fact]
+    public async Task AnEffectWhoseMarkCouldNotBeSavedIsGivenAtTheNextLogin()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api, rewards: WithEffect);
+        var frank = await OweOfflineOwnerAsync(hotel, api);
+        await hotel.LoginAsync(frank);
+        var real = hotel.Services.GetRequiredService<IStorage>();
+        var writes = 0;
+        var grants = Intercept<ITable<GrantRow>>.Of(real.Table<GrantRow>(), method =>
+            method.Name == nameof(ITable<GrantRow>.UpsertAsync) && ++writes == 2 ? throw new PluginCallException(CallError.Unavailable, "The database is away.") : null);
+        var storage = Intercept<IStorage>.Of(real, method => method.Name == nameof(IStorage.Table) && method.GetGenericArguments()[0] == typeof(GrantRow) ? grants : null);
+
+        await ActivatorUtilities.CreateInstance<Votes>(hotel.Services, storage).PayOwedAsync(frank);
+        var before = await GrantStatesAsync(hotel, frank);
+        await hotel.ClientReadyAsync(frank);
+
+        Assert.Equal(["501:0:done", "501:1:due"], before);
+        Assert.Equal(12, Assert.Single(frank.Effects).EffectId);
+        Assert.Equal(["501:0:done", "501:1:done"], await GrantStatesAsync(hotel, frank));
+    }
+
+    [Fact]
+    public async Task ARewardWhoseKeyWasUsedWithoutProofGoesToStaff()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var boss = (await ReadyAsync(hotel, "Boss")).Grant(Permissions.Setup);
+        await hotel.EnterRoomAsync(boss, Lobby);
+        var frank = await hotel.LoginAsync("Frank");
+        var players = hotel.Services.GetRequiredService<IPlayers>();
+        await players.Actions.GiveCurrencyAsync(frank.Id, Plus.Plugin.Currency.Credits, 40, OnceKey.Forever("vote:900:1"));
+        await players.Actions.GiveBadgeAsync(frank.Id, "ACH_Test1", OnceKey.Forever("badge:vote"));
+        await OweAsync(hotel, frank, "900", Owed("900", 0, frank, "currency", "vote:900:1", currency: -1, amount: 40), Owed("900", 1, frank, "badge", "badge:vote", badge: "ACH_Test1"));
+
+        await hotel.ClientReadyAsync(frank);
+        await ReloginAsync(hotel, frank);
+        await hotel.SayAsync(boss, ":habboretros status");
+
+        Assert.Equal(["900:0:unsure", "900:1:done"], await GrantStatesAsync(hotel, frank));
+        Assert.Equal(40, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Single(hotel.Log, line => line.Level == PluginLogLevel.Warning && line.Message.Contains("reward 0 of vote 900"));
+        Assert.Contains(boss.Whispers, whisper => whisper.Contains("1 rewards of votes may be missing"));
+    }
+
+    [Fact]
+    public async Task ASavedVoteEndsItsCheckInTheSameSave()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        await CutOffCheckAsync(hotel, frank, "token-1");
+        api.AddVote("token-1", new FakeVote("501", "Frank", Start));
+        var real = hotel.Services.GetRequiredService<IPlayers>();
+        IReadOnlyList<string>? atPayment = null;
+        var actions = Intercept<IPlayerActions>.Of(real.Actions, method =>
+        {
+            atPayment ??= AttemptsAsync(hotel).GetAwaiter().GetResult();
+
+            return null;
+        });
+        var players = Intercept<IPlayers>.Of(real, method => method.Name == "get_Actions" ? actions : null);
+        var votes = ActivatorUtilities.CreateInstance<Votes>(hotel.Services, players);
+
+        await votes.StartAsync(frank, "token-1");
+        await votes.IdleAsync();
+        await hotel.RequestFromClientAsync(frank, new LinkRequest());
+
+        Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Empty(atPayment!);
+    }
+
+    [Fact]
+    public async Task ALateWebsiteAnswerDoesNotBringBackARejectedVote()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var boss = (await ReadyAsync(hotel, "Boss")).Grant(Permissions.Setup);
+        await hotel.EnterRoomAsync(boss, Lobby);
+        await SettleAsync(hotel, boss);
+        api.CheckReplies["Frank"] = WebsiteVote();
+        api.HoldChecks();
+        var frank = await ReadyAsync(hotel, "Frank");
+        var vote = new FakeVote("900", "Frank", new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero), "rejected", false);
+        api.AddRefused("token-1", "vote_rejected", vote);
+
+        await VerifyAsync(hotel, frank, "token-1");
+        api.ReleaseChecks();
+        await SettleAsync(hotel, frank);
+        var late = LastState(frank).Collect;
+        await hotel.SayAsync(boss, ":habboretros reload");
+
+        Assert.False(late);
+        Assert.False(LastState(frank).Collect);
+    }
+
+    [Fact]
+    public async Task APendingVoteThatIsRejectedLaterHasNothingToCollect()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var (boss, frank) = await WaitingRewardAsync(hotel, api);
+        var at = new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+        api.AddVote("token-1", new FakeVote("900", "Frank", at, "pending", false));
+        api.AddRefused("token-2", "vote_rejected", new FakeVote("900", "Frank", at, "rejected", false));
+
+        await VerifyAsync(hotel, frank, "token-1");
+        await VerifyAsync(hotel, frank, "token-2");
+
+        Assert.Equal("rejected", (await hotel.Storage.Table<VoteRow>().GetAsync("900"))!.Status);
     }
 
     private static async Task<(FakePlayer Boss, FakePlayer Frank)> WaitingRewardAsync(FakeHotel hotel, FakeHabboRetros api)

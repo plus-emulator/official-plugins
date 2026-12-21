@@ -238,7 +238,7 @@ public sealed partial class Votes(
     /// <param name="earlier">The player of an earlier check of this token that never got a sure answer.</param>
     private async ValueTask<VerifyAnswer> FinishAsync(Voter voter, Check check, Voter? earlier, ApiResult<VerifyReply> reply)
     {
-        var (answer, unpaid) = await JudgeAsync(voter, check.Token, reply, earlier);
+        var (answer, unpaid) = await JudgeAsync(voter, check, reply, earlier);
         var attempts = storage.Table<AttemptRow>();
 
         if (unpaid is not { } owner) {
@@ -251,7 +251,7 @@ public sealed partial class Votes(
 
         if (row is not { State: AttemptRow.Review } || row.PlayerId != owner.Id || row.Username != owner.Name) {
             await attempts.UpsertAsync(new AttemptRow { TokenHash = check.Hash, PlayerId = owner.Id, Username = owner.Name, At = row?.At ?? state.Now, State = AttemptRow.Review });
-            log.Warning($"The check of a vote of {owner.Name} got no sure answer from HabboRetros, so HabboRetros may have counted it. Check the votes of {owner.Name} on HabboRetros and give the reward by hand if needed.");
+            log.Warning($"HabboRetros may have counted a vote of {owner.Name}, but this check did not pay it. Look at the votes of {owner.Name} on HabboRetros and in the tables plg_habboretros_votes and plg_habboretros_grants, and give the reward by hand only if the plugin did not pay it.");
         }
 
         return answer;
@@ -261,8 +261,10 @@ public sealed partial class Votes(
     /// Applies the reward rules to the answer of HabboRetros and pays the rewards when every rule holds. <c>Unpaid</c> is the player
     /// who may miss the reward of a counted vote.
     /// </summary>
-    private async ValueTask<(VerifyAnswer Answer, Voter? Unpaid)> JudgeAsync(Voter voter, string token, ApiResult<VerifyReply> reply, Voter? earlier)
+    private async ValueTask<(VerifyAnswer Answer, Voter? Unpaid)> JudgeAsync(Voter voter, Check check, ApiResult<VerifyReply> reply, Voter? earlier)
     {
+        var token = check.Token;
+
         if (reply.Value is not { } verdict) {
             var failure = reply.Failure switch
             {
@@ -285,7 +287,7 @@ public sealed partial class Votes(
         }
 
         if (outcome == VoteOutcome.SharedConnection) {
-            unpaid = await SettleForOwnerAsync(voter, vote!, VoteRules.Judge(verdict, vote!.User), earlier);
+            unpaid = await SettleForOwnerAsync(voter, vote!, check.Hash, VoteRules.Judge(verdict, vote!.User), earlier);
         }
         else if (earlier != null && await MayBeOwedAsync(outcome, vote)) {
             unpaid = vote == null ? earlier : voter;
@@ -301,7 +303,7 @@ public sealed partial class Votes(
             return (VerifyAnswer.Refused(token, outcome), unpaid);
         }
 
-        return await ClaimAndPayAsync(voter, vote!) switch
+        return await ClaimAndPayAsync(voter, vote!, check.Hash) switch
         {
             null => (VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded), null),
             { Saved: false } => (VerifyAnswer.Refused(token, VoteOutcome.StaffCheck), voter),
@@ -311,11 +313,11 @@ public sealed partial class Votes(
 
     /// <summary>
     /// After an earlier check without a sure answer, these outcomes do not prove that nothing is owed: that check may have used the
-    /// token, and a used token grows old too. A vote that the plugin saved is paid.
+    /// token, a used token grows old too, and the owner may have changed the hotel since. A vote that the plugin saved is paid.
     /// </summary>
     private async ValueTask<bool> MayBeOwedAsync(VoteOutcome outcome, ApiVote? vote)
     {
-        if (outcome is not (VoteOutcome.AlreadyUsed or VoteOutcome.Expired or VoteOutcome.Invalid)) {
+        if (outcome is not (VoteOutcome.AlreadyUsed or VoteOutcome.Expired or VoteOutcome.Invalid or VoteOutcome.WrongServer)) {
             return false;
         }
 
@@ -330,11 +332,11 @@ public sealed partial class Votes(
     private sealed record Claimed(bool Saved, int StreakDay, DateTime NextVoteAt, IReadOnlyList<RewardLine> Rewards, IReadOnlyList<RewardLine> Bonus);
 
     /// <summary>Saves a counted vote of the player and pays it when the player is online. Null when the vote id paid before.</summary>
-    private async ValueTask<Claimed?> ClaimAndPayAsync(Voter voter, ApiVote vote)
+    private async ValueTask<Claimed?> ClaimAndPayAsync(Voter voter, ApiVote vote, string tokenHash)
     {
         var votedAt = vote.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
-        var (saved, claim) = await ClaimWithRetriesAsync(voter, vote, votedAt, nextVoteAt, config.Current);
+        var (saved, claim) = await ClaimWithRetriesAsync(voter, vote, tokenHash, votedAt, nextVoteAt, config.Current);
 
         if (!saved) {
             return new Claimed(false, 0, nextVoteAt, [], []);
@@ -365,7 +367,7 @@ public sealed partial class Votes(
     /// Returns the owner when the owner may miss the reward.
     /// </summary>
     /// <param name="outcome">What the answer of HabboRetros means for the owner of the vote.</param>
-    private async ValueTask<Voter?> SettleForOwnerAsync(Voter bringer, ApiVote vote, VoteOutcome outcome, Voter? earlier)
+    private async ValueTask<Voter?> SettleForOwnerAsync(Voter bringer, ApiVote vote, string tokenHash, VoteOutcome outcome, Voter? earlier)
     {
         var counted = outcome == VoteOutcome.Granted;
 
@@ -384,10 +386,10 @@ public sealed partial class Votes(
             return new Voter(default, vote.User);
         }
 
-        if (profile == null) {
-            log.Warning($"HabboRetros counted vote {vote.Id} for {vote.User}, but this hotel has no player with that name. {bringer.Name} brought it in, and nobody gets its reward.");
+        if (profile == null || !string.Equals(profile.Name, vote.User, StringComparison.OrdinalIgnoreCase)) {
+            log.Warning($"{bringer.Name} brought in vote {vote.Id} of {vote.User}, but this hotel has no player with that name. The player may have a new name.");
 
-            return null;
+            return new Voter(default, vote.User);
         }
 
         var owner = new Voter(profile.Id, profile.Name);
@@ -398,7 +400,7 @@ public sealed partial class Votes(
 
         log.Info($"{bringer.Name} brought in vote {vote.Id} of {owner.Name} from the same connection. The reward goes to {owner.Name}.");
 
-        return await ClaimAndPayAsync(owner, vote) is { Saved: false } ? owner : null;
+        return await ClaimAndPayAsync(owner, vote, tokenHash) is { Saved: false } ? owner : null;
     }
 
     /// <summary>
@@ -452,13 +454,20 @@ public sealed partial class Votes(
 
     private static (string VoteId, int Line) Key(GrantRow row) => (row.VoteId, row.Line);
 
-    /// <summary>The rewards that the votes of all players still owe, the effects that wait for a person, and the rewards that the hotel refused.</summary>
-    public async ValueTask<(int Due, int FailedEffects, int Refused)> OwedAsync()
+    /// <summary>
+    /// The rewards that the votes of all players still owe, the effects that wait for a person, the rewards that the hotel refused,
+    /// and the rewards that the player may have or not.
+    /// </summary>
+    public async ValueTask<(int Due, int FailedEffects, int Refused, int Unsure)> OwedAsync()
     {
         var grants = storage.Table<GrantRow>();
         var failed = await grants.WhereAsync(row => row.State, GrantRow.Failed, 1000);
 
-        return ((await grants.WhereAsync(row => row.State, GrantRow.Due, 1000)).Count, failed.Count(row => row.Kind == "effect"), failed.Count(row => row.Kind != "effect"));
+        return (
+            (await grants.WhereAsync(row => row.State, GrantRow.Due, 1000)).Count,
+            failed.Count(row => row.Kind == "effect"),
+            failed.Count(row => row.Kind != "effect"),
+            (await grants.WhereAsync(row => row.State, GrantRow.Unsure, 1000)).Count);
     }
 
     /// <summary>
@@ -467,6 +476,10 @@ public sealed partial class Votes(
     /// </summary>
     private async ValueTask<(string State, bool Paid)?> GrantAsync(IPlayer player, GrantRow row)
     {
+        if (row.Kind == "effect") {
+            return await GrantEffectAsync(player, row);
+        }
+
         var once = OnceKey.Forever(row.OnceKey);
 
         try {
@@ -475,39 +488,20 @@ public sealed partial class Votes(
                 "currency" => await players.Actions.GiveCurrencyAsync(player.Id, new Currency(row.Currency), row.Amount, once),
                 "furni" => await players.Actions.GiveFurniAsync(player.Id, row.FurniId, row.Amount, once),
                 "badge" => await players.Actions.GiveBadgeAsync(player.Id, row.Badge, once),
-                _ => (GrantResult?)null,
+                _ => throw new InvalidOperationException($"There is no reward of the kind {row.Kind}."),
             };
 
-            if (result != null) {
-                return (GrantRow.Done, result == GrantResult.Done);
+            // The emulator saves the key before it pays. So a used key does not prove that the player got a reward of this vote.
+            // The key of a badge is the same for every vote, so there a used key is normal.
+            if (result != GrantResult.Done && row.Kind != "badge") {
+                log.Warning($"The hotel started to pay reward {row.Line} of vote {row.VoteId} for {player.Name} before, but the plugin does not know whether it arrived. Check it, and give it by hand if it is missing.");
+
+                return (GrantRow.Unsure, false);
             }
 
-            if (!row.Untried) {
-                log.Warning($"The effect {row.EffectId} of vote {row.VoteId} for {player.Name} may be missing. Give it by hand if needed: {row.EffectSeconds} seconds.");
-
-                return (GrantRow.Failed, false);
-            }
-
-            row.Untried = false;
-            await storage.Table<GrantRow>().UpsertAsync(row);
-            await players.Actions.GiveEffectAsync(player.Id, row.EffectId, TimeSpan.FromSeconds(row.EffectSeconds));
-
-            return (GrantRow.Done, true);
-        }
-        catch (PluginCallException e) when (row.Kind == "effect" && e.Error == CallError.NotFound) {
-            // The player just left, so the effect was not given.
-            row.Untried = true;
-            await storage.Table<GrantRow>().UpsertAsync(row);
-
-            return null;
+            return (GrantRow.Done, result == GrantResult.Done);
         }
         catch (PluginCallException e) {
-            if (row.Kind == "effect") {
-                log.Warning($"The effect {row.EffectId} of vote {row.VoteId} for {player.Name} failed: {e.Message} Give it by hand: {row.EffectSeconds} seconds.");
-
-                return (GrantRow.Failed, false);
-            }
-
             if (e.Error == CallError.Invalid) {
                 log.Warning($"The hotel refused the reward {row.Line} of vote {row.VoteId} for {player.Name}: {e.Message} The plugin does not try it again. Fix the reward and give it by hand.");
 
@@ -520,11 +514,59 @@ public sealed partial class Votes(
         }
     }
 
+    /// <summary>Tries an effect once only. The row says that the try started before the call goes out.</summary>
+    private async ValueTask<(string State, bool Paid)?> GrantEffectAsync(IPlayer player, GrantRow row)
+    {
+        if (!row.Untried) {
+            log.Warning($"The effect {row.EffectId} of vote {row.VoteId} for {player.Name} may be missing. Give it by hand if needed: {row.EffectSeconds} seconds.");
+
+            return (GrantRow.Failed, false);
+        }
+
+        if (!await MarkUntriedAsync(row, false)) {
+            return null;
+        }
+
+        try {
+            await players.Actions.GiveEffectAsync(player.Id, row.EffectId, TimeSpan.FromSeconds(row.EffectSeconds));
+
+            return (GrantRow.Done, true);
+        }
+        catch (PluginCallException e) when (e.Error == CallError.NotFound) {
+            // The player just left, so the effect was not given.
+            await MarkUntriedAsync(row, true);
+
+            return null;
+        }
+        catch (PluginCallException e) {
+            log.Warning($"The effect {row.EffectId} of vote {row.VoteId} for {player.Name} failed: {e.Message} Give it by hand: {row.EffectSeconds} seconds.");
+
+            return (GrantRow.Failed, false);
+        }
+    }
+
+    /// <summary>False when the save failed. The row stays due then, and the next payment reads from the database what was saved.</summary>
+    private async ValueTask<bool> MarkUntriedAsync(GrantRow row, bool untried)
+    {
+        row.Untried = untried;
+
+        try {
+            await storage.Table<GrantRow>().UpsertAsync(row);
+
+            return true;
+        }
+        catch (PluginCallException e) {
+            log.Warning($"The effect {row.EffectId} of vote {row.VoteId} waits for the next login, because its row could not be saved: {e.Message}");
+
+            return false;
+        }
+    }
+
     /// <summary>
     /// Writes the vote row and the rewards it owes before any reward is paid, so a second verify of the same vote id finds it
-    /// and pays nothing. Returns the streak day and the owed rewards, or null when the vote id has paid already.
+    /// and pays nothing. The check of the token ends in the same save, so a paid vote never waits for staff. Returns the streak day and the owed rewards, or null when the vote id has paid already.
     /// </summary>
-    private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(Voter player, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
+    private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(Voter player, ApiVote vote, string tokenHash, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
     {
         (int, IReadOnlyList<(GrantRow, RewardLine)>)? claim = null;
         await storage.TransactionAsync(async tables =>
@@ -556,6 +598,8 @@ public sealed partial class Votes(
                 await tables.Table<GrantRow>().UpsertAsync(grant);
             }
 
+            await tables.Table<AttemptRow>().DeleteAsync(tokenHash);
+
             claim = (streakDay, owed);
         });
 
@@ -564,13 +608,13 @@ public sealed partial class Votes(
 
     /// <summary>HabboRetros counted the vote and used its token, so the claim must be saved. A failed save is tried again.</summary>
     private async ValueTask<(bool Saved, (int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)? Claim)> ClaimWithRetriesAsync(
-        Voter voter, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
+        Voter voter, ApiVote vote, string tokenHash, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
     {
         const int Tries = 3;
 
         for (var round = 1; ; round++) {
             try {
-                return (true, await ClaimAsync(voter, vote, votedAt, nextVoteAt, current));
+                return (true, await ClaimAsync(voter, vote, tokenHash, votedAt, nextVoteAt, current));
             }
             catch (PluginCallException e) when (round < Tries) {
                 log.Debug($"Saving vote {vote.Id} of {voter.Name} failed, trying again: {e.Message}");
@@ -625,7 +669,15 @@ public sealed partial class Votes(
         var nextVoteAt = NextVoteAt(vote, votedAt);
         var votes = storage.Table<VoteRow>();
 
-        if (vote.Id != "" && string.Equals(vote.User, player.Name, StringComparison.OrdinalIgnoreCase) && await votes.GetAsync(vote.Id) is null) {
+        var mine = vote.Id != "" && string.Equals(vote.User, player.Name, StringComparison.OrdinalIgnoreCase);
+        var known = mine ? await votes.GetAsync(vote.Id) : null;
+
+        if (known is { Status: "pending" } && outcome == VoteOutcome.Rejected) {
+            known.Status = "rejected";
+            await votes.UpsertAsync(known);
+        }
+
+        if (mine && known == null) {
             await votes.UpsertAsync(new VoteRow
             {
                 VoteId = vote.Id,
