@@ -4,7 +4,7 @@ import type { RewardLine, StateMessage, VerifyAnswer, VoteOutcome } from './mess
 /** What the vote window shows. Every view but `checking` accepts a vote token from the vote page that this client opened. */
 export type View =
     | { kind: 'main' }
-    | { kind: 'frame'; url: string; at: number }
+    | { kind: 'frame'; url: string; at: number; player: number | undefined }
     | { kind: 'waiting' }
     | { kind: 'checking' }
     | { kind: 'result'; answer: VerifyAnswer }
@@ -44,7 +44,14 @@ export const startAttempt = () => {
     return id;
 };
 
-export const attemptChannel = (id: string) => new BroadcastChannel(VOTE_CHANNEL + id);
+/** Null in a browser without channels. The return page then uses its opener only. */
+export const attemptChannel = (id: string) => {
+    try {
+        return new BroadcastChannel(VOTE_CHANNEL + id);
+    } catch {
+        return null;
+    }
+};
 
 export const forgetAttempt = () => {
     try {
