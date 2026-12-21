@@ -1,0 +1,232 @@
+# HabboRetros votes: server part
+
+The part of the HabboRetros votes that runs in the PlusEMU emulator. It keeps the API key and the signing secret, makes the vote link of each player, checks each vote with HabboRetros, pays the rewards, and keeps the streak of each player.
+
+Version 1.0.0.
+
+## What you need
+
+- PlusEMU v1.10.0 or later (plugin SDK 1.5). An emulator with an older SDK does not load the plugin, and its log says which SDK it needs.
+- The emulator server must reach `https://habboretros.com` (outgoing HTTPS, port 443).
+- The client part of the HabboRetros votes in Volt.
+- Access to the server: SSH on Linux, Remote Desktop on Windows.
+
+Not sure where to type a command? See [Where you type things](../README.md#where-you-type-things).
+
+## Install
+
+The steps use the folders that the PlusEMU installer makes. A hotel without the installer: the `plugins` folder is next to `Plus Emulator.dll`. Make the folder when it is not there.
+
+### Linux
+
+Type these commands in a terminal on the server.
+
+1. Download the server part and unpack it:
+
+   ```bash
+   cd /tmp
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-server-1.0.0.zip
+   unzip -o habboretros-server-1.0.0.zip
+   ```
+
+   When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
+
+2. Copy the plugin into the `plugins` folder of the emulator:
+
+   ```bash
+   sudo cp habboretros.dll /var/www/hotel/emulator/plugins/
+   ```
+
+3. Restart the emulator, so it loads the plugin. Players are disconnected for a few seconds:
+
+   ```bash
+   sudo systemctl restart plusemu
+   ```
+
+4. Check that the plugin runs. Watch the log of the emulator:
+
+   ```bash
+   sudo journalctl -u plusemu -f
+   ```
+
+   Wait for the line `Plugins: 1 of 1 are running` (the numbers count all your plugins). Press `Ctrl+C` to stop watching.
+
+### Windows
+
+Type these commands in PowerShell as Administrator on the server.
+
+1. Download the server part and unpack it:
+
+   ```powershell
+   cd $env:TEMP
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-server-1.0.0.zip -OutFile habboretros-server.zip
+   Expand-Archive habboretros-server.zip -DestinationPath habboretros-server -Force
+   ```
+
+2. Copy the plugin into the `plugins` folder of the emulator:
+
+   ```powershell
+   Copy-Item habboretros-server\habboretros.dll C:\Hotel\emulator\plugins\
+   ```
+
+3. Restart the emulator, so it loads the plugin. Players are disconnected for a few seconds:
+
+   ```powershell
+   Restart-Service PlusEMU
+   ```
+
+4. Check that the plugin runs. Watch the log of the emulator:
+
+   ```powershell
+   Get-Content C:\Hotel\emulator\service\shawl_for_PlusEMU_rCURRENT.log -Tail 50 -Wait
+   ```
+
+   Wait for the line `Plugins: 1 of 1 are running`. Press `Ctrl+C` to stop watching.
+
+### Check in the hotel
+
+Log in to the hotel with the owner account, enter a room, and type in the chat:
+
+```text
+:plugins list
+```
+
+The line `habboretros` must show version 1.0.0 and the state `Active`.
+
+### Next
+
+1. Install the [client part](../client/README.md#install).
+2. Give your rank the setup key, as in [Who may set it up](#who-may-set-it-up).
+3. Type `:habboretros setup` and [connect to HabboRetros](../README.md#connect-to-habboretros).
+
+The plugin makes its own tables at the first start. They start with `plg_habboretros_`.
+
+## Who may set it up
+
+The setup window, `:habboretros status` and `:habboretros reload` need the permission key `habboretros.setup`. The emulator adds the key at the start. Give it to a rank with a row in `role_permissions`, then type `:update permissions` in the hotel chat:
+
+```sql
+INSERT INTO role_permissions (role_id, permission_key) VALUES (9, 'habboretros.setup');
+```
+
+Use the id of your rank from the table `roles`: for example 9 is "Owner" in a new hotel. To take the key away, delete the row and type `:update permissions` again:
+
+```sql
+DELETE FROM role_permissions WHERE role_id = 9 AND permission_key = 'habboretros.setup';
+```
+
+The server checks the key for each request of the setup window: also a changed client cannot read or save the setup without it.
+
+## Commands
+
+| Command | Who | What it does |
+|---|---|---|
+| `:habboretros` | every player | Opens the vote window. |
+| `:habboretros setup` | ranks with `habboretros.setup` | Opens the setup window. |
+| `:habboretros status` | ranks with `habboretros.setup` | Asks HabboRetros for the state of the hotel and whispers it: the name, the status, the rank, the votes of today, the number of rewards and the last error. |
+| `:habboretros reload` | ranks with `habboretros.setup` | Reads the settings and the rewards from the database again, after you changed them there. |
+
+A player without the key who types `:habboretros setup`, `status` or `reload` gets the vote window, the same as `:habboretros`.
+
+## Settings
+
+The setup window changes all settings. They are in the table `plg_habboretros_config`, in one row. After a change in the database, type `:habboretros reload`.
+
+| Column | Default | What it does |
+|---|---|---|
+| `Slug` | empty | The name of the hotel in its HabboRetros address. |
+| `ApiKey`, `Secret` | empty | The API key (`hrk_...`) and the signing secret (`hrus_...`). Only the server uses them. Keep the database safe: they are in plain text there. |
+| `ApiBase` | `https://habboretros.com` | The address of HabboRetros. Keep the default. The setup window does not show it. |
+| `Popup` | `daily` | When the vote window opens by itself: `daily` (at the first login of the day), `every_login`, or `never`. It opens only when the player can vote. |
+| `PopupDelaySeconds` | 3 | Seconds after login before the window opens, 0 to 60. |
+| `OpenIn` | `window` | Where the vote page opens: `window` (in the vote window) or `tab` (a new browser tab). Use `tab` when the vote page does not load in the window. |
+| `Toolbar` | 1 | 1 shows the vote icon in the toolbar while the player can vote. |
+| `GraceHours` | 48 | A vote within this many hours after the last vote keeps the streak, 24 to 72. |
+| `BubbleAlert` | 1 | 1 tells players with a bubble when they can vote again. |
+| `HotelName` | empty | The name of the hotel on HabboRetros. "Test connection" fills it in. |
+
+## Rewards
+
+The rewards are in the table `plg_habboretros_rewards`. The tab "Rewards" of the setup window changes them. At most 30 rewards.
+
+| Column | What it means |
+|---|---|
+| `Day` | 0: a reward for every vote. 2 to 365: a streak bonus on this day of the streak. |
+| `Repeat` | For a streak bonus: 1 gives it again on every multiple of `Day`, such as day 7, 14 and 21. 0 gives it on that day only. |
+| `Kind` | `currency`, `furni`, `badge` or `effect`. |
+| `Currency`, `Amount` | For `currency`: the type (-1 credits, 0 duckets, 5 diamonds, or any other type of the hotel) and the amount, 1 to 1,000,000. For `furni`: the amount, 1 to 100. |
+| `FurniId` | For `furni`: the id of the furni in the table `furniture`. |
+| `Badge` | For `badge`: the badge code. A player gets each badge once only. |
+| `EffectId`, `EffectSeconds` | For `effect`: the avatar effect and how long the player has it. |
+
+## How a vote is checked
+
+The client part never says how a vote went. It only passes on the one-time token that HabboRetros gives the player after the vote. The server asks HabboRetros about that token and pays only when all of these hold:
+
+- HabboRetros used up the token with this check (`consumed_now`).
+- HabboRetros counted the vote.
+- The vote is from this player. Names are compared without case.
+- This vote never paid before. Each vote has one row in `plg_habboretros_votes`, and each reward of a vote is paid at most once, also when two checks of the same vote come in at the same time.
+
+The vote link of each player is signed with the signing secret and is valid for 10 minutes. The server makes a new one at each click on "Vote now". Each player can check at most 5 votes a minute, so one player cannot use up the requests of the hotel's key. When HabboRetros asks the hotel to wait (HTTP 429), the plugin waits as long as HabboRetros asks.
+
+When the emulator stops between two rewards of one vote, the rewards that are paid stay paid, and the vote is not paid again. Look for `Rewarded = 0` in `plg_habboretros_votes` to find such a vote.
+
+## Where the votes are kept
+
+| Table | What it has |
+|---|---|
+| `plg_habboretros_votes` | One row per vote: the HabboRetros vote id, the player, the time, the status (`counted`, `pending` or `rejected`), the streak day and whether it paid. |
+| `plg_habboretros_players` | One row per player: the streak, the best streak, the number of votes, the last and the next vote time, and the last day of the popup. |
+
+"Don't remind me this session" is kept in memory only. A new login starts without it.
+
+## Texts
+
+The texts that the server part sends, such as the bubble "You can vote for {hotel} on HabboRetros again", are in the table `server_locale` with keys that start with `plugin.habboretros.`. Change a row and type `:update locale` in the hotel chat. Keep the names in `{}` as they are.
+
+## Update
+
+1. Download the new `habboretros-server-<version>.zip` from the [releases](https://github.com/plus-emulator/official-plugins/releases) and unpack it, as in [Install](#install) step 1.
+2. Copy the new `habboretros.dll` over the old one:
+   - Linux: `sudo cp habboretros.dll /var/www/hotel/emulator/plugins/`
+   - Windows: `Copy-Item habboretros-server\habboretros.dll C:\Hotel\emulator\plugins\ -Force`
+3. Restart the emulator: `sudo systemctl restart plusemu` on Linux, `Restart-Service PlusEMU` on Windows.
+4. Check with `:plugins list` in the hotel chat that the new version is `Active`.
+
+## Remove
+
+1. Delete the plugin:
+   - Linux: `sudo rm /var/www/hotel/emulator/plugins/habboretros.dll`
+   - Windows: `Remove-Item C:\Hotel\emulator\plugins\habboretros.dll`
+2. Restart the emulator, as in Update step 3.
+3. Remove the client part too: see the [client README](../client/README.md#remove).
+
+The tables `plg_habboretros_*` stay in the database, with the API key and the signing secret. Delete the row of `plg_habboretros_config` when you do not use the plugin any more.
+
+## Messages between the parts
+
+| Name | Direction | Content |
+|---|---|---|
+| `habboretros.state` | server to client | What the vote window shows: whether the hotel is set up, whether the player can vote and when next, the streak, the rewards of today and the bonuses, and whether to open the popup. |
+| `habboretros.open` | server to client | Opens the vote window or the setup window, after `:habboretros`. |
+| `habboretros.snooze` | client to server | "Don't remind me this session": no more vote again bubble until the next login. |
+| `habboretros.link` | request | The signed vote link of the player. |
+| `habboretros.verify` | request | Checks the token from the vote page. The answer has the outcome, the rewards and the bonus that were paid, the streak day and the next vote time. |
+| `habboretros.setup` | request | The settings and rewards for the setup window, with the key and the secret masked. Needs `habboretros.setup`. |
+| `habboretros.save` | request | Saves the settings and rewards. An empty key or secret keeps the saved one. Needs `habboretros.setup`. |
+| `habboretros.test` | request | Asks HabboRetros for the hotel with the given key, or the saved one. Needs `habboretros.setup`. |
+
+No message to a client has the API key or the signing secret.
+
+## Build and test from source
+
+You need the .NET SDK 11.0.100 or a later patch. From the root of this repository:
+
+```bash
+dotnet test habboretros/server/tests
+dotnet build habboretros/server/source -c Release
+cp habboretros/server/source/bin/Release/net11.0/habboretros.dll habboretros/server/dist/
+```
+
+The build uses the plugin SDK and test packages in `packages/` of this repository (see `nuget.config`). The tests run the plugin in the fake hotel of `Plus.Plugin.Testing`, with a fake HabboRetros on a local port. The DLL has `plugin.json` inside it, so you copy only the one file. The build also writes `source/messages.json`: copy it to `client/source/server-part/messages.json` when you change a message, and build the client part again.
