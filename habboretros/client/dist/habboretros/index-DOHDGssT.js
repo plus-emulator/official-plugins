@@ -1220,6 +1220,10 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		};
 		let D = async () => {
 			let t = a, r = p(), i = () => a === t && h(r);
+			if (r === void 0) return n.set({
+				kind: "problem",
+				code: "link_failed"
+			}), null;
 			try {
 				let t = await e.messages.request(m.link, {});
 				return i() ? (t.ok || n.set({
