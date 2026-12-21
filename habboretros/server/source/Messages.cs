@@ -161,9 +161,12 @@ public sealed record SaveRequest(
     bool BubbleAlert,
     IReadOnlyList<RewardLine> Rewards) : IRequest<SetupAnswer>;
 
-/// <summary>Asks HabboRetros for the server of the API key. An empty <c>ApiKey</c> tests the saved key.</summary>
+/// <summary>
+/// Asks HabboRetros for the server of the API key and compares its slug. An empty <c>ApiKey</c> tests the saved key, an empty
+/// <c>Slug</c> the saved slug. It saves nothing.
+/// </summary>
 [Message("habboretros.test")]
-public sealed record TestRequest(string ApiKey) : IRequest<TestAnswer>;
+public sealed record TestRequest(string ApiKey, string Slug = "") : IRequest<TestAnswer>;
 
 public sealed record ServerInfo(string Name, string Slug, string Status, int Rank, int VotesToday, int VotesThisMonth);
 

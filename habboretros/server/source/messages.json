@@ -395,6 +395,11 @@
         {
           "name": "apiKey",
           "type": "string"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "optional": true
         }
       ]
     },
