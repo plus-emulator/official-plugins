@@ -119,7 +119,7 @@ const Main = ({ volt, state, actions, preview }: { volt: VoltPluginApi; state: S
                     </>
                 )}
             </section>
-            <StreakTrack volt={volt} state={state} canVote={canVote} />
+            <StreakTrack volt={volt} state={state} canVote={canVote || state.collect} />
             <div className="habboretros-actions">
                 {canVote ? (
                     <>
