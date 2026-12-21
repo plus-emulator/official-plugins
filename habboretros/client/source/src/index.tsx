@@ -24,8 +24,9 @@ export default definePlugin({
         const state = volt.store<StateMessage | null>(null);
         const view = volt.store<View>({ kind: 'main' });
         const preview = volt.store(false);
-        /** "Don't remind me this session". It lives in memory only, so a reload ends it. */
+        /** "Don't remind me this session". It lives in memory only, so a reload or a new login ends it. */
         let snoozed = false;
+        let session: string | null = null;
         let button: ToolbarItemHandle | null = null;
         let comeBack: PluginTimer | null = null;
         let popup: PluginTimer | null = null;
@@ -127,17 +128,23 @@ export default definePlugin({
             if (token) verify(token);
         };
 
-        let firstState = true;
+        /** Volt can log in again, also as another player, without a new start of this part. A new login starts fresh. */
+        const startSession = (id: string) => {
+            session = id;
+            snoozed = false;
+            lastToken = null;
+            if (view.get().kind !== 'checking') view.set({ kind: 'main' });
+        };
 
         volt.messages.on(messages.state, (next) => {
+            const newSession = next.session !== session;
+
+            if (newSession) startSession(next.session);
             state.set(next);
             syncToolbar();
             planComeBack();
 
-            if (firstState) {
-                firstState = false;
-                collectKeptTokens();
-            }
+            if (newSession) collectKeptTokens();
 
             if (next.popup && !snoozed) {
                 popup?.cancel();
