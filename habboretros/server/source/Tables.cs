@@ -134,7 +134,7 @@ public sealed class GrantRow
     public const string Due = "due";
     public const string Done = "done";
 
-    /// <summary>An effect that failed. Effects have no once-only key, so the plugin never gives them again by itself.</summary>
+    /// <summary>A reward that the hotel refused, or an effect whose call had no sure result. The plugin never gives it again by itself.</summary>
     public const string Failed = "failed";
 
     [Key(0)]
@@ -174,6 +174,12 @@ public sealed class GrantRow
     [MaxLength(120)]
     public string OnceKey { get; set; } = "";
 
+    /// <summary>
+    /// An effect that the plugin did not try to give yet. It becomes false before the call, because an effect has no once-only key.
+    /// A row from before this column says false, so its effect goes to staff.
+    /// </summary>
+    public bool Untried { get; set; }
+
     /// <summary><see cref="Due"/>, <see cref="Done"/> or <see cref="Failed"/>.</summary>
     [Index]
     [MaxLength(16)]
@@ -181,8 +187,8 @@ public sealed class GrantRow
 }
 
 /// <summary>
-/// A vote token whose check with HabboRetros started. A sure answer removes it. A check without a sure answer stays for staff,
-/// because HabboRetros may have used the token.
+/// A vote token whose check with HabboRetros started. A check without a sure answer stays for staff, because HabboRetros may have
+/// used the token. Then only a saved vote, or an answer that proves that nothing is owed, removes it.
 /// </summary>
 [Table("attempts")]
 public sealed class AttemptRow
@@ -195,6 +201,7 @@ public sealed class AttemptRow
     [MaxLength(64)]
     public string TokenHash { get; set; } = "";
 
+    /// <summary>The player who cast the vote, when HabboRetros named that player. Else the player who brought the token.</summary>
     public PlayerId PlayerId { get; set; }
 
     [MaxLength(64)]

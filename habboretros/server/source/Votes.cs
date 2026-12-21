@@ -141,19 +141,80 @@ public sealed partial class Votes(
 
         var voter = new Voter(player.Id, player.Name);
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-        var attempts = storage.Table<AttemptRow>();
 
-        if (await attempts.GetAsync(hash) is null) {
-            await attempts.UpsertAsync(new AttemptRow { TokenHash = hash, PlayerId = voter.Id, Username = voter.Name, At = state.Now });
+        if (_checks.TryGetValue(hash, out var running)) {
+            // The answer names the token, so one check answers the same player twice.
+            if (!running.Voters.Contains(voter)) {
+                running.Voters.Add(voter);
+            }
+
+            return;
+        }
+
+        var check = _checks[hash] = new Check(token, hash, connection, [voter]);
+        await BeginAsync(check);
+    }
+
+    /// <summary>A check of a token. The first voter is the one whose check runs now. The others brought the same token and wait.</summary>
+    private sealed record Check(string Token, string Hash, Connection Connection, List<Voter> Voters);
+
+    // Two checks of one token never overlap, so an open attempt from before a check is always one that never ended.
+    private readonly Dictionary<string, Check> _checks = [];
+
+    private async ValueTask BeginAsync(Check check)
+    {
+        var voter = check.Voters[0];
+        Voter? earlier = null;
+
+        try {
+            var attempts = storage.Table<AttemptRow>();
+
+            if (await attempts.GetAsync(check.Hash) is { } row) {
+                earlier = new Voter(row.PlayerId, row.Username);
+            }
+            else {
+                await attempts.UpsertAsync(new AttemptRow { TokenHash = check.Hash, PlayerId = voter.Id, Username = voter.Name, At = state.Now });
+            }
+        }
+        catch {
+            _checks.Remove(check.Hash);
+
+            throw;
         }
 
         lock (_lock) {
             _running.RemoveAll(task => task.IsCompleted);
             _running.Add(Task.Run(async () =>
             {
-                var reply = await api.VerifyAsync(connection, token);
-                queue.Post(async _ => await SendAsync(voter.Id, await FinishAsync(voter, token, hash, reply)));
+                ApiResult<VerifyReply> reply;
+
+                try {
+                    reply = await api.VerifyAsync(check.Connection, check.Token);
+                }
+                catch (Exception e) {
+                    // Any failure must end the check, or its token stays busy.
+                    reply = ApiResult<VerifyReply>.Failed(ApiFailure.Unreachable, e.Message);
+                }
+
+                queue.Post(_ => EndAsync(check, voter, earlier, reply));
             }));
+        }
+    }
+
+    private async ValueTask EndAsync(Check check, Voter voter, Voter? earlier, ApiResult<VerifyReply> reply)
+    {
+        try {
+            await SendAsync(voter.Id, await FinishAsync(voter, check, earlier, reply));
+        }
+        finally {
+            check.Voters.RemoveAt(0);
+
+            if (check.Voters.Count == 0) {
+                _checks.Remove(check.Hash);
+            }
+            else {
+                await BeginAsync(check);
+            }
         }
     }
 
@@ -173,53 +234,62 @@ public sealed partial class Votes(
         }
     }
 
-    /// <summary>Ends the attempt of the token: a sure answer removes it, else it stays for staff.</summary>
-    private async ValueTask<VerifyAnswer> FinishAsync(Voter voter, string token, string hash, ApiResult<VerifyReply> reply)
+    /// <summary>Ends the attempt of the token: it stays for staff while a player may miss the reward of a counted vote.</summary>
+    /// <param name="earlier">The player of an earlier check of this token that never got a sure answer.</param>
+    private async ValueTask<VerifyAnswer> FinishAsync(Voter voter, Check check, Voter? earlier, ApiResult<VerifyReply> reply)
     {
+        var (answer, unpaid) = await JudgeAsync(voter, check.Token, reply, earlier);
         var attempts = storage.Table<AttemptRow>();
-        var attempt = await attempts.GetAsync(hash);
-        var answer = await JudgeAsync(voter, token, reply, unsure: attempt is { State: AttemptRow.Review });
 
-        if (answer.Outcome is not (VoteOutcome.Unreachable or VoteOutcome.StaffCheck)) {
-            await attempts.DeleteAsync(hash);
+        if (unpaid is not { } owner) {
+            await attempts.DeleteAsync(check.Hash);
+
+            return answer;
         }
-        else if (attempt is not { State: AttemptRow.Review }) {
-            await attempts.UpsertAsync(new AttemptRow { TokenHash = hash, PlayerId = voter.Id, Username = voter.Name, At = attempt?.At ?? state.Now, State = AttemptRow.Review });
-            log.Warning($"The check of a vote of {voter.Name} got no sure answer from HabboRetros, so HabboRetros may have counted it. Check the votes of {voter.Name} on HabboRetros and give the reward by hand if needed.");
+
+        var row = await attempts.GetAsync(check.Hash);
+
+        if (row is not { State: AttemptRow.Review } || row.PlayerId != owner.Id || row.Username != owner.Name) {
+            await attempts.UpsertAsync(new AttemptRow { TokenHash = check.Hash, PlayerId = owner.Id, Username = owner.Name, At = row?.At ?? state.Now, State = AttemptRow.Review });
+            log.Warning($"The check of a vote of {owner.Name} got no sure answer from HabboRetros, so HabboRetros may have counted it. Check the votes of {owner.Name} on HabboRetros and give the reward by hand if needed.");
         }
 
         return answer;
     }
 
     /// <summary>
-    /// Applies the reward rules to the answer of HabboRetros and pays the rewards when every rule holds.
-    /// <paramref name="unsure"/> means that an earlier check of the same token got no sure answer.
+    /// Applies the reward rules to the answer of HabboRetros and pays the rewards when every rule holds. <c>Unpaid</c> is the player
+    /// who may miss the reward of a counted vote.
     /// </summary>
-    private async ValueTask<VerifyAnswer> JudgeAsync(Voter voter, string token, ApiResult<VerifyReply> reply, bool unsure)
+    private async ValueTask<(VerifyAnswer Answer, Voter? Unpaid)> JudgeAsync(Voter voter, string token, ApiResult<VerifyReply> reply, Voter? earlier)
     {
         if (reply.Value is not { } verdict) {
-            return VerifyAnswer.Refused(token, reply.Failure switch
+            var failure = reply.Failure switch
             {
                 ApiFailure.BadKey or ApiFailure.Hidden or ApiFailure.NotFound => VoteOutcome.NotConfigured,
                 ApiFailure.RateLimited => VoteOutcome.RateLimited,
+                ApiFailure.Invalid => VoteOutcome.Invalid,
                 _ => VoteOutcome.Unreachable,
-            });
+            };
+
+            return (VerifyAnswer.Refused(token, failure), earlier ?? (failure == VoteOutcome.Unreachable ? voter : null));
         }
 
         var outcome = VoteRules.Judge(verdict, voter.Name);
         var vote = verdict.Vote;
+        Voter? unpaid = null;
 
         if (outcome == VoteOutcome.SetupNeedsCheck) {
             UnsignedVotes++;
             log.Warning($"HabboRetros sent vote {vote!.Id} back without a player name. Check the signing secret, the server slug and the clock of the server.");
         }
 
-        if (outcome == VoteOutcome.AlreadyUsed && unsure) {
-            outcome = VoteOutcome.StaffCheck;
+        if (outcome == VoteOutcome.SharedConnection) {
+            unpaid = await SettleForOwnerAsync(voter, vote!, VoteRules.Judge(verdict, vote!.User), earlier);
         }
-
-        if (outcome == VoteOutcome.SharedConnection && VoteRules.Judge(verdict, vote!.User) == VoteOutcome.Granted) {
-            await PayOwnerAsync(voter, vote);
+        else if (earlier != null && await MayBeOwedAsync(outcome, vote)) {
+            unpaid = vote == null ? earlier : voter;
+            outcome = outcome == VoteOutcome.AlreadyUsed ? VoteOutcome.StaffCheck : outcome;
         }
 
         if (outcome != VoteOutcome.Granted) {
@@ -228,15 +298,33 @@ public sealed partial class Votes(
                 await RememberAsync(voter, vote, outcome);
             }
 
-            return VerifyAnswer.Refused(token, outcome);
+            return (VerifyAnswer.Refused(token, outcome), unpaid);
         }
 
         return await ClaimAndPayAsync(voter, vote!) switch
         {
-            null => VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded),
-            { Saved: false } => VerifyAnswer.Refused(token, VoteOutcome.StaffCheck),
-            var claimed => new VerifyAnswer(token, VoteOutcome.Granted, claimed.Rewards, claimed.Bonus, claimed.StreakDay, claimed.NextVoteAt),
+            null => (VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded), null),
+            { Saved: false } => (VerifyAnswer.Refused(token, VoteOutcome.StaffCheck), voter),
+            var claimed => (new VerifyAnswer(token, VoteOutcome.Granted, claimed.Rewards, claimed.Bonus, claimed.StreakDay, claimed.NextVoteAt), null),
         };
+    }
+
+    /// <summary>
+    /// After an earlier check without a sure answer, these outcomes do not prove that nothing is owed: that check may have used the
+    /// token, and a used token grows old too. A vote that the plugin saved is paid.
+    /// </summary>
+    private async ValueTask<bool> MayBeOwedAsync(VoteOutcome outcome, ApiVote? vote)
+    {
+        if (outcome is not (VoteOutcome.AlreadyUsed or VoteOutcome.Expired or VoteOutcome.Invalid)) {
+            return false;
+        }
+
+        try {
+            return vote == null || await storage.Table<VoteRow>().GetAsync(vote.Id) is not { Status: "counted" };
+        }
+        catch (PluginCallException) {
+            return true;
+        }
     }
 
     private sealed record Claimed(bool Saved, int StreakDay, DateTime NextVoteAt, IReadOnlyList<RewardLine> Rewards, IReadOnlyList<RewardLine> Bonus);
@@ -263,7 +351,7 @@ public sealed partial class Votes(
             return new Claimed(true, streakDay, nextVoteAt, [], []);
         }
 
-        var paid = await PayAsync(player, lines.Select(line => line.Row).ToList(), fresh: true);
+        var paid = await PayAsync(player, lines.Select(line => line.Row).ToList());
         await PayOwedAsync(player);
         await state.SendAsync(player);
         RewardLine[] PaidNow(bool bonus) => lines.Where(line => line.Row.Bonus == bonus && paid.Contains(Key(line.Row))).Select(line => line.Reward).ToArray();
@@ -272,38 +360,64 @@ public sealed partial class Votes(
     }
 
     /// <summary>
-    /// Another account on the same connection brought in a counted vote, and HabboRetros used it now. Its owner could never bring it
-    /// in any more, so the vote is saved for the owner and paid now or at the next login. The account that brought it gets nothing.
+    /// Another account on the same connection brought in a vote. When HabboRetros used a counted vote now, its owner could never bring
+    /// it in any more, so the vote is saved for the owner and paid now or at the next login. The account that brought it gets nothing.
+    /// Returns the owner when the owner may miss the reward.
     /// </summary>
-    private async ValueTask PayOwnerAsync(Voter bringer, ApiVote vote)
+    /// <param name="outcome">What the answer of HabboRetros means for the owner of the vote.</param>
+    private async ValueTask<Voter?> SettleForOwnerAsync(Voter bringer, ApiVote vote, VoteOutcome outcome, Voter? earlier)
     {
-        if (await players.ProfileAsync(vote.User) is not { } owner) {
+        var counted = outcome == VoteOutcome.Granted;
+
+        if (!counted && (earlier == null || !await MayBeOwedAsync(outcome, vote))) {
+            return null;
+        }
+
+        PlayerProfile? profile;
+
+        try {
+            profile = await players.ProfileAsync(vote.User);
+        }
+        catch (PluginCallException e) {
+            log.Warning($"{bringer.Name} brought in vote {vote.Id} of {vote.User}, but the plugin could not find {vote.User}: {e.Message}");
+
+            return new Voter(default, vote.User);
+        }
+
+        if (profile == null) {
             log.Warning($"HabboRetros counted vote {vote.Id} for {vote.User}, but this hotel has no player with that name. {bringer.Name} brought it in, and nobody gets its reward.");
 
-            return;
+            return null;
+        }
+
+        var owner = new Voter(profile.Id, profile.Name);
+
+        if (!counted) {
+            return owner;
         }
 
         log.Info($"{bringer.Name} brought in vote {vote.Id} of {owner.Name} from the same connection. The reward goes to {owner.Name}.");
-        await ClaimAndPayAsync(new Voter(owner.Id, owner.Name), vote);
+
+        return await ClaimAndPayAsync(owner, vote) is { Saved: false } ? owner : null;
     }
 
     /// <summary>
     /// Pays every reward that the votes of the player still owe, with the key that each reward got at its vote.
-    /// An effect has no such key, so an older effect is not given again; it waits for a person.
+    /// An effect has no such key, so an effect that the plugin tried before is not given again; it waits for a person.
     /// </summary>
     public async ValueTask PayOwedAsync(IPlayer player) =>
-        await PayAsync(player, await storage.Table<GrantRow>().WhereAsync(row => row.DuePlayer, player.Id, MostOwed), fresh: false);
+        await PayAsync(player, await storage.Table<GrantRow>().WhereAsync(row => row.DuePlayer, player.Id, MostOwed));
 
     private const int MostOwed = 500;
 
-    /// <summary>Pays these owed rewards. <paramref name="fresh"/> rewards belong to the vote that the player brings in now. Returns the rewards that were paid now.</summary>
-    private async ValueTask<IReadOnlySet<(string VoteId, int Line)>> PayAsync(IPlayer player, IReadOnlyList<GrantRow> owed, bool fresh)
+    /// <summary>Pays these owed rewards. Returns the rewards that were paid now.</summary>
+    private async ValueTask<IReadOnlySet<(string VoteId, int Line)>> PayAsync(IPlayer player, IReadOnlyList<GrantRow> owed)
     {
         var grants = storage.Table<GrantRow>();
         var paid = new HashSet<(string VoteId, int Line)>();
 
         foreach (var row in owed) {
-            var result = await GrantAsync(player, row, fresh);
+            var result = await GrantAsync(player, row);
 
             if (result == null) {
                 continue;
@@ -351,7 +465,7 @@ public sealed partial class Votes(
     /// The new state of the row, and whether the player got the reward now. Null when the call failed for a while, so the row stays due.
     /// A reward that the hotel refuses, such as a badge code that it does not have, fails for good, or it would be tried at every login.
     /// </summary>
-    private async ValueTask<(string State, bool Paid)?> GrantAsync(IPlayer player, GrantRow row, bool fresh)
+    private async ValueTask<(string State, bool Paid)?> GrantAsync(IPlayer player, GrantRow row)
     {
         var once = OnceKey.Forever(row.OnceKey);
 
@@ -368,15 +482,24 @@ public sealed partial class Votes(
                 return (GrantRow.Done, result == GrantResult.Done);
             }
 
-            if (!fresh) {
+            if (!row.Untried) {
                 log.Warning($"The effect {row.EffectId} of vote {row.VoteId} for {player.Name} may be missing. Give it by hand if needed: {row.EffectSeconds} seconds.");
 
                 return (GrantRow.Failed, false);
             }
 
+            row.Untried = false;
+            await storage.Table<GrantRow>().UpsertAsync(row);
             await players.Actions.GiveEffectAsync(player.Id, row.EffectId, TimeSpan.FromSeconds(row.EffectSeconds));
 
             return (GrantRow.Done, true);
+        }
+        catch (PluginCallException e) when (row.Kind == "effect" && e.Error == CallError.NotFound) {
+            // The player just left, so the effect was not given.
+            row.Untried = true;
+            await storage.Table<GrantRow>().UpsertAsync(row);
+
+            return null;
         }
         catch (PluginCallException e) {
             if (row.Kind == "effect") {
@@ -485,6 +608,7 @@ public sealed partial class Votes(
                 RewardKind.Effect => "",
                 _ => $"vote:{voteId}:{reward.Id}",
             },
+            Untried = line.Kind == RewardKind.Effect,
         };
     }
 
