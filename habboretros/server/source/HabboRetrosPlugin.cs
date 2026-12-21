@@ -5,7 +5,16 @@ namespace HabboRetros;
 
 public sealed class HabboRetrosPlugin : PluginBase
 {
-    public override void Configure(IPluginBuilder builder) => builder.Services.AddSingleton<Votes>();
+    public override void Configure(IPluginBuilder builder) => builder.Services
+        .AddSingleton<ConfigStore>()
+        .AddSingleton<HabboRetrosApi>()
+        .AddSingleton<Sessions>()
+        .AddSingleton<Throttle>()
+        .AddSingleton<PlayerState>()
+        .AddSingleton<Votes>();
+
+    public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation) =>
+        await context.Services.GetRequiredService<ConfigStore>().LoadAsync();
 }
 
 public static class Permissions
@@ -14,43 +23,80 @@ public static class Permissions
     public const string Setup = "habboretros.setup";
 }
 
-public sealed class Votes
+[Texts]
+public sealed class HabboRetrosTexts
 {
-    /// <summary>Checks a vote token with HabboRetros and pays the rewards when every reward rule holds.</summary>
-    public ValueTask<VerifyAnswer> VerifyAsync(IPlayer player, string token) => throw new NotImplementedException();
+    public string VoteAgain { get; set; } = "You can vote for {hotel} on HabboRetros again. Type :habboretros to vote.";
+    public string TheHotel { get; set; } = "the hotel";
+    public string NoClient { get; set; } = "The vote window needs the Volt client. Open the hotel again and type :habboretros.";
+    public string NotSetUp { get; set; } = "The HabboRetros votes are not set up yet. Type :habboretros setup.";
+    public string Status { get; set; } = "HabboRetros: {name} ({slug}) is {status}. Rank: {rank}. Votes today: {votes}. Rewards: {rewards}. Last error: {error}.";
+    public string StatusFailed { get; set; } = "HabboRetros did not answer: {error}";
+    public string NoError { get; set; } = "none";
+    public string Reloaded { get; set; } = "The HabboRetros settings and {rewards} rewards are loaded again.";
 }
 
-public sealed class VoteHandlers : IRequestHandler<LinkRequest, LinkAnswer>, IRequestHandler<VerifyRequest, VerifyAnswer>
-{
-    public ValueTask<LinkAnswer> HandleAsync(LinkRequest request, MessageContext context) => throw new NotImplementedException();
-
-    public ValueTask<VerifyAnswer> HandleAsync(VerifyRequest request, MessageContext context) => throw new NotImplementedException();
-}
-
-public sealed class PlayerHandlers : IEventHandler<ClientPartReady>, IMessageHandler<SnoozeMessage>
-{
-    public ValueTask HandleAsync(ClientPartReady e, EventContext context) => throw new NotImplementedException();
-
-    public ValueTask HandleAsync(SnoozeMessage message, MessageContext context) => throw new NotImplementedException();
-}
-
+/// <summary>
+/// <c>:habboretros</c> opens the vote window for every player. The owner words <c>setup</c>, <c>status</c> and <c>reload</c>
+/// need the key <see cref="Permissions.Setup"/>; without it they open the vote window too.
+/// </summary>
 [Command("habboretros", Description = "Opens the window to vote for the hotel on HabboRetros")]
-public sealed class VoteCommand : ICommand
+public sealed class VoteCommand(IClientMessages client, ConfigStore config, HabboRetrosApi api, PlayerState state, ITexts<HabboRetrosTexts> texts) : ICommand
 {
-    public ValueTask ExecuteAsync(CommandContext context) => throw new NotImplementedException();
-}
+    public async ValueTask ExecuteAsync(CommandContext context)
+    {
+        var player = context.Player;
+        var word = context.Arguments.Count > 0 ? context.Arguments[0].ToLowerInvariant() : "";
 
-public sealed class SetupHandlers : IRequestHandler<SetupRequest, SetupAnswer>, IRequestHandler<SaveRequest, SetupAnswer>, IRequestHandler<TestRequest, TestAnswer>
-{
-    public ValueTask<SetupAnswer> HandleAsync(SetupRequest request, MessageContext context) => throw new NotImplementedException();
+        if (!player.Has(Permissions.Setup)) {
+            word = "";
+        }
 
-    public ValueTask<SetupAnswer> HandleAsync(SaveRequest request, MessageContext context) => throw new NotImplementedException();
+        switch (word) {
+            case "status":
+                context.Reply(await StatusAsync());
+                break;
+            case "reload":
+                await config.LoadAsync();
+                await state.SendAllAsync();
+                context.Reply(texts.Value.Reloaded.Format(new { rewards = config.Current.Rewards.Count }));
+                break;
+            default:
+                if (!client.IsReady(player)) {
+                    context.Reply(texts.Value.NoClient);
 
-    public ValueTask<TestAnswer> HandleAsync(TestRequest request, MessageContext context) => throw new NotImplementedException();
-}
+                    return;
+                }
 
-[Schedule("00:01:00")]
-public sealed class VoteAgainAlerts : IScheduledJob
-{
-    public ValueTask RunAsync(CancellationToken cancellation) => throw new NotImplementedException();
+                await client.SendAsync(player, new OpenMessage(word == "setup" ? WindowView.Setup : WindowView.Vote));
+                break;
+        }
+    }
+
+    private async ValueTask<string> StatusAsync()
+    {
+        var current = config.Current;
+
+        if (!current.Connection.IsComplete) {
+            return texts.Value.NotSetUp;
+        }
+
+        var lastError = api.LastError;
+        var answer = await api.ServerAsync(current.Connection, current.Connection.ApiKey);
+
+        if (answer.Value is not { } server) {
+            return texts.Value.StatusFailed.Format(new { error = answer.Message });
+        }
+
+        return texts.Value.Status.Format(new
+        {
+            name = server.Name,
+            slug = server.Slug,
+            status = server.Status,
+            rank = server.Rank,
+            votes = server.VotesToday,
+            rewards = current.Rewards.Count,
+            error = lastError == "" ? texts.Value.NoError : lastError,
+        });
+    }
 }
