@@ -1,0 +1,122 @@
+using Plus.Plugin;
+
+namespace HabboRetros;
+
+/// <summary>The settings of the owner, in one row with the id 1. Texts instead of numbers, so an owner can edit the row in a database tool.</summary>
+[Table("config")]
+public sealed class ConfigRow
+{
+    public const int OnlyId = 1;
+
+    [Key]
+    public int Id { get; set; } = OnlyId;
+
+    [MaxLength(64)]
+    public string Slug { get; set; } = "";
+
+    [MaxLength(200)]
+    public string ApiKey { get; set; } = "";
+
+    [MaxLength(200)]
+    public string Secret { get; set; } = "";
+
+    /// <summary>The address of HabboRetros. Not in the setup window.</summary>
+    [MaxLength(200)]
+    public string ApiBase { get; set; } = "https://habboretros.com";
+
+    /// <summary><c>every_login</c>, <c>daily</c> or <c>never</c>.</summary>
+    [MaxLength(16)]
+    public string Popup { get; set; } = "daily";
+
+    public int PopupDelaySeconds { get; set; } = 3;
+
+    /// <summary><c>window</c> or <c>tab</c>.</summary>
+    [MaxLength(16)]
+    public string OpenIn { get; set; } = "window";
+
+    public bool Toolbar { get; set; } = true;
+
+    public int GraceHours { get; set; } = 48;
+
+    public bool BubbleAlert { get; set; } = true;
+
+    /// <summary>The name of the hotel on HabboRetros. The plugin fills it when the owner tests the connection.</summary>
+    [MaxLength(100)]
+    public string HotelName { get; set; } = "";
+}
+
+/// <summary>One reward. <c>Day</c> 0 is a reward of every vote, 2 to 365 a streak bonus.</summary>
+[Table("rewards")]
+public sealed class RewardRow
+{
+    [Key]
+    public int Id { get; set; }
+
+    public int Day { get; set; }
+
+    public bool Repeat { get; set; }
+
+    /// <summary><c>currency</c>, <c>furni</c>, <c>badge</c> or <c>effect</c>.</summary>
+    [MaxLength(16)]
+    public string Kind { get; set; } = "";
+
+    public int Currency { get; set; }
+
+    public int Amount { get; set; }
+
+    public int FurniId { get; set; }
+
+    [MaxLength(35)]
+    public string Badge { get; set; } = "";
+
+    public int EffectId { get; set; }
+
+    public int EffectSeconds { get; set; }
+}
+
+/// <summary>One vote of HabboRetros that a player brought in. The key keeps a vote from paying twice.</summary>
+[Table("votes")]
+public sealed class VoteRow
+{
+    [Key]
+    [MaxLength(64)]
+    public string VoteId { get; set; } = "";
+
+    [Index]
+    public PlayerId PlayerId { get; set; }
+
+    [MaxLength(64)]
+    public string Username { get; set; } = "";
+
+    public DateTime VotedAt { get; set; }
+
+    /// <summary><c>counted</c>, <c>pending</c> or <c>rejected</c>.</summary>
+    [MaxLength(16)]
+    public string Status { get; set; } = "";
+
+    public int StreakDay { get; set; }
+
+    public bool Rewarded { get; set; }
+}
+
+[Table("players")]
+public sealed class PlayerRow
+{
+    [Key]
+    public PlayerId PlayerId { get; set; }
+
+    public int Streak { get; set; }
+
+    public int BestStreak { get; set; }
+
+    public int TotalVotes { get; set; }
+
+    /// <summary>The last counted vote.</summary>
+    public DateTime LastVoteAt { get; set; }
+
+    public DateTime NextVoteAt { get; set; }
+
+    /// <summary>The day of the last popup, as <c>yyyy-MM-dd</c> in UTC.</summary>
+    [MaxLength(10)]
+    public string LastPopupDay { get; set; } = "";
+}
