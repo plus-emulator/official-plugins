@@ -204,6 +204,12 @@ export default definePlugin({
             const player = playerId();
             const isSame = () => session === asked && isPlayer(player);
 
+            if (player === undefined) {
+                view.set({ kind: 'problem', code: 'link_failed' });
+
+                return null;
+            }
+
             try {
                 const answer = await volt.messages.request(messages.link, {});
 
