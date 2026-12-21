@@ -11,6 +11,7 @@ public sealed class HabboRetrosPlugin : PluginBase
         .AddSingleton<Sessions>()
         .AddSingleton<Throttle>()
         .AddSingleton<PlayerState>()
+        .AddSingleton<WebsiteChecks>()
         .AddSingleton<Votes>();
 
     public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation) =>
