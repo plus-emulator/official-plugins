@@ -5,6 +5,8 @@ namespace HabboRetros;
 /// <summary>What the plugin knows of one client session of a player. It lives in memory only and ends at logout.</summary>
 public sealed class Session(DateTime started)
 {
+    public string Id { get; } = Guid.NewGuid().ToString("N");
+
     public DateTime Started { get; } = started;
 
     public DateTime NextVoteAt { get; set; }
@@ -57,7 +59,7 @@ public sealed class Sessions
 }
 
 /// <summary>Builds and sends the state message of the vote window, the toolbar icon and the popup.</summary>
-public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMessages client, IPlayers players, TimeProvider clock, IPluginLog log)
+public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMessages client, IPlayers players, Sessions sessions, TimeProvider clock, IPluginLog log)
 {
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -108,7 +110,7 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
             current.Toolbar,
             current.HotelName,
             configured && await IsUncollectedAsync(website),
-            "");
+            sessions.Current(player.Id)?.Id ?? "");
     }
 
     /// <summary>
