@@ -149,6 +149,7 @@ public sealed class PlayerHandlers(
     ConfigStore config,
     HabboRetrosApi api,
     IClientMessages client,
+    Votes votes,
     TimeProvider clock) : IEventHandler<ClientPartReady>, IEventHandler<PlayerLoggedOut>, IMessageHandler<SnoozeMessage>
 {
     public async ValueTask HandleAsync(ClientPartReady e, EventContext context)
@@ -157,6 +158,7 @@ public sealed class PlayerHandlers(
         var website = await WebsiteNextVoteAtAsync(e.Player, row);
         sessions.Start(e.Player.Id, state.Now, website is { } next && next > row.NextVoteAt ? next : row.NextVoteAt);
         await client.SendAsync(e.Player, await state.BuildAsync(e.Player, website, login: true));
+        await votes.PayOwedAsync(e.Player);
     }
 
     public ValueTask HandleAsync(PlayerLoggedOut e, EventContext context)
