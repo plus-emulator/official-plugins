@@ -1,0 +1,79 @@
+# HabboRetros votes
+
+Players vote for the hotel on [HabboRetros](https://habboretros.com) from inside the hotel, and get a reward for each vote. The hotel checks every vote with HabboRetros before it pays.
+
+- A vote window opens at login, or once a day. It shows the rewards of today in large pictures and the streak of the player.
+- "Vote now" opens the HabboRetros vote page in the window, or in a new browser tab. After the vote, HabboRetros sends the player back, and the reward shows in the hotel at once.
+- A vote icon in the toolbar shows while the player can vote. It goes away after the vote and comes back when the player can vote again. A bubble tells the player too.
+- "Maybe later" closes the window. "Don't remind me this session" also hides the icon and the reminders until the player opens the hotel again.
+- Rewards for every vote: credits, duckets, diamonds or any other currency, furni, a badge or an effect.
+- Streak bonuses: extra rewards on a day of the streak, such as day 7, once or again every 7 days. A vote within 48 hours of the last vote keeps the streak. The owner sets this time from 24 to 72 hours.
+- The owner sets it all up in the hotel, in a setup window: the connection to HabboRetros, the popup, the rewards and a preview.
+- Each vote pays once. HabboRetros counts one vote per internet connection per day. When two accounts share a connection, only the account that voted gets the reward, and the other account sees why.
+
+The plugin has two parts. You need both.
+
+| Part | Runs in | Version | Install guide |
+|---|---|---|---|
+| Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
+| Client part | the Volt client | 1.0.0 | [client/README.md](client/README.md) |
+
+What must match is the message version: both parts say `"messages": 1`.
+
+## Screenshots
+
+The vote window, the reward after a vote and the setup window, in the standard look of Volt and in the themes.
+
+| Standard | Liquid glass light |
+|---|---|
+| ![Standard](screenshots/air.png) | ![Liquid glass light](screenshots/glass-light.png) |
+| **Liquid glass dark** | **Cyberpunk** |
+| ![Liquid glass dark](screenshots/glass-dark.png) | ![Cyberpunk](screenshots/cyberpunk.png) |
+
+## Where you type things
+
+The guides use four places. This is what each one means:
+
+| What you see in the guide | Where you type it |
+|---|---|
+| A command that starts with `sudo` | **Linux server:** a terminal on the server. From your own PC, log in with SSH, for example `ssh root@203.0.113.7` (use your server's address). |
+| A PowerShell command | **Windows server:** PowerShell as Administrator. Open the Start menu, type `PowerShell`, right-click "Windows PowerShell" and choose "Run as administrator". |
+| A command that starts with `:`, such as `:habboretros setup` | **In the hotel:** log in to your hotel as a staff member, enter any room and type it in the chat bar. Other players do not see it. |
+| SQL, such as `INSERT ...` | **A database tool:** HeidiSQL on your PC, or `mariadb` on the server. The [installer README](https://github.com/plus-emulator/plusemu-installer#retrieve-passwords-and-connect-to-mariadb) shows how to connect. |
+
+## Install
+
+1. Install the [server part](server/README.md#install) in the emulator.
+2. Install the [client part](client/README.md#install) in the client.
+3. Give your rank the setup key: see [Who may set it up](server/README.md#who-may-set-it-up).
+4. Connect the hotel to HabboRetros: see [Connect to HabboRetros](#connect-to-habboretros).
+
+## Connect to HabboRetros
+
+You need a HabboRetros account with your hotel listed on it.
+
+1. On HabboRetros, open the API page of your server. Make an API key (it starts with `hrk_`) and copy the signing secret (it starts with `hrus_`).
+2. In the hotel, type `:habboretros setup`. The setup window opens.
+3. On the tab "Connection", fill in:
+   - **Server slug:** the name of your hotel in its HabboRetros address. For `habboretros.com/servers/my-hotel` it is `my-hotel`.
+   - **API key** and **Signing secret:** the two values from step 1.
+4. Press "Test connection". It shows the name of your hotel, its rank and the votes of today. When the key belongs to another server slug, it says so. It saves nothing.
+5. Copy the **Return URL** with "Copy", and paste it as Return URL on the HabboRetros API page. It looks like `https://your-hotel.com/client/plugins/habboretros/return.html`. HabboRetros sends players back to this page after they vote.
+6. Set the rewards on the tab "Rewards", and press "Save".
+
+After saving, the window shows the key and the secret only as `hrk_••••` and the last 4 characters. Nobody can read them back in the hotel, also not the owner. Leave the field empty to keep the saved value.
+
+The plugin starts with example rewards: 100 credits and 25 duckets for every vote, and 5 diamonds every 7 days of the streak.
+
+## How players vote
+
+1. The vote window opens a few seconds after login, or the player clicks the vote icon in the toolbar, or types `:habboretros`.
+2. "Vote now" opens the vote page of HabboRetros. The player votes there.
+3. HabboRetros sends the player back. The window shows "Checking your vote with HabboRetros...", and then the rewards and the streak day.
+4. The next vote is possible when HabboRetros allows it, mostly 24 hours later. The window shows the time until then.
+
+When HabboRetros has not counted a vote, or did not count it, the player sees "Vote not counted yet" or "Vote not counted" and gets nothing. When HabboRetros cannot be reached, "Try again" checks the same vote again. When the player voted but the reward did not arrive, for example because the vote page was closed too early, the window shows "Collect reward". A reward that the hotel could not give is paid at the next login.
+
+## Themes
+
+The window takes the look of the theme: the standard look of Volt, Liquid glass (light and dark) and Cyberpunk each have their own style. A theme of your own can change it with the `--habboretros-*` values that [client/README.md](client/README.md#themes) lists.
