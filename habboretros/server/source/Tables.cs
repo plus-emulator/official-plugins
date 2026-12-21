@@ -78,6 +78,9 @@ public sealed class RewardRow
 [Table("votes")]
 public sealed class VoteRow
 {
+    /// <summary>A vote whose token was used before it reached this plugin. It pays nothing, and it ends "Collect reward".</summary>
+    public const string Used = "used";
+
     [Key]
     [MaxLength(64)]
     public string VoteId { get; set; } = "";
@@ -90,7 +93,7 @@ public sealed class VoteRow
 
     public DateTime VotedAt { get; set; }
 
-    /// <summary><c>counted</c>, <c>pending</c> or <c>rejected</c>.</summary>
+    /// <summary><c>counted</c>, <c>pending</c>, <c>rejected</c> or <see cref="Used"/>.</summary>
     [MaxLength(16)]
     public string Status { get; set; } = "";
 

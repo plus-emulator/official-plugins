@@ -213,15 +213,16 @@ public sealed partial class Votes(
             log.Warning($"HabboRetros sent vote {vote!.Id} back without a player name. Check the signing secret, the server slug and the clock of the server.");
         }
 
-        if (outcome is VoteOutcome.Pending or VoteOutcome.Rejected && vote is { User.Length: > 0 } && string.Equals(vote.User, voter.Name, StringComparison.OrdinalIgnoreCase)) {
-            await RememberUnpaidAsync(voter, vote, outcome);
-        }
-
         if (outcome == VoteOutcome.AlreadyUsed && unsure) {
-            return VerifyAnswer.Refused(token, VoteOutcome.StaffCheck);
+            outcome = VoteOutcome.StaffCheck;
         }
 
         if (outcome != VoteOutcome.Granted) {
+            if (vote != null && outcome is VoteOutcome.Pending or VoteOutcome.Rejected or VoteOutcome.AlreadyUsed or VoteOutcome.StaffCheck
+                    or VoteOutcome.SharedConnection or VoteOutcome.SetupNeedsCheck) {
+                await RememberAsync(voter, vote, outcome);
+            }
+
             return VerifyAnswer.Refused(token, outcome);
         }
 
@@ -458,17 +459,29 @@ public sealed partial class Votes(
     /// <summary>HabboRetros says when the player can vote again. Without that, a day after the vote.</summary>
     private static DateTime NextVoteAt(ApiVote vote, DateTime votedAt) => vote.ExpiresAt ?? votedAt + VoteEvery;
 
-    /// <summary>A pending or rejected vote pays nothing, but the player cannot vote again for a day.</summary>
-    private async ValueTask RememberUnpaidAsync(Voter player, ApiVote vote, VoteOutcome outcome)
+    /// <summary>
+    /// A vote that pays nothing here still uses today's vote of the connection, so the player cannot vote again until HabboRetros
+    /// allows it. A vote of the player itself is kept, so "Collect reward" ends for it.
+    /// </summary>
+    private async ValueTask RememberAsync(Voter player, ApiVote vote, VoteOutcome outcome)
     {
         var votedAt = vote.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
         var votes = storage.Table<VoteRow>();
 
-        if (await votes.GetAsync(vote.Id) is null) {
+        if (vote.Id != "" && string.Equals(vote.User, player.Name, StringComparison.OrdinalIgnoreCase) && await votes.GetAsync(vote.Id) is null) {
             await votes.UpsertAsync(new VoteRow
             {
-                VoteId = vote.Id, PlayerId = player.Id, Username = player.Name, VotedAt = votedAt, Status = outcome == VoteOutcome.Rejected ? "rejected" : "pending",
+                VoteId = vote.Id,
+                PlayerId = player.Id,
+                Username = player.Name,
+                VotedAt = votedAt,
+                Status = outcome switch
+                {
+                    VoteOutcome.Rejected => "rejected",
+                    VoteOutcome.Pending => "pending",
+                    _ => VoteRow.Used,
+                },
             });
         }
 
@@ -478,6 +491,10 @@ public sealed partial class Votes(
             row.NextVoteAt = nextVoteAt;
             await storage.Table<PlayerRow>().UpsertAsync(row);
             sessions.Voted(player.Id, row.NextVoteAt);
+        }
+
+        if (players.Find(player.Id) is { IsOnline: true } online) {
+            await state.SendAsync(online);
         }
     }
 }
