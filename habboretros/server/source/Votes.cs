@@ -97,6 +97,7 @@ public sealed partial class Votes(
     IPluginQueue queue,
     PlayerState state,
     Sessions sessions,
+    WebsiteChecks checks,
     Throttle throttle,
     IPluginLog log)
 {
@@ -516,6 +517,8 @@ public sealed partial class Votes(
             });
         }
 
+        sessions.Settle(player.Id, vote.Id);
+        checks.Forget(player.Id, vote.Id);
         var row = await state.RowAsync(player.Id);
 
         if (row.NextVoteAt < nextVoteAt) {
