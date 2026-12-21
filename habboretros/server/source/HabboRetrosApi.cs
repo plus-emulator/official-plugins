@@ -42,7 +42,7 @@ public sealed record CheckReply(bool Voted, DateTime? NextVoteAt);
 /// </summary>
 public sealed class HabboRetrosApi(TimeProvider clock)
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan DefaultRetry = TimeSpan.FromSeconds(60);
 
