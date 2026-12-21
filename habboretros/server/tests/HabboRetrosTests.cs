@@ -890,11 +890,53 @@ public sealed class HabboRetrosTests
 
         var good = await hotel.RequestFromClientAsync(boss, new TestRequest(""));
         var bad = await hotel.RequestFromClientAsync(boss, new TestRequest("hrk_typed_wrong"));
-        await ReloginAsync(hotel, boss);
 
         Assert.Equal(new ServerInfo("Plus Hotel", "plushotel", "listed", 4, 12, 120), good.Server);
         Assert.Equal((false, "bad_key", "Invalid API key."), (bad.Ok, bad.Error, bad.Message));
-        Assert.Equal("Plus Hotel", LastState(boss).HotelName);
+    }
+
+    [Fact]
+    public async Task TestConnectionComparesTheTypedSlug()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var boss = (await ReadyAsync(hotel, "Boss")).Grant(Permissions.Setup);
+
+        var typed = await hotel.RequestFromClientAsync(boss, new TestRequest("", "plushotel"));
+        var other = await hotel.RequestFromClientAsync(boss, new TestRequest("", "otherhotel"));
+
+        Assert.True(typed.Ok);
+        Assert.Equal((false, "wrong_slug", "plushotel"), (other.Ok, other.Error, other.Message));
+    }
+
+    [Fact]
+    public async Task OnlySaveKeepsTheHotelName()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var boss = (await ReadyAsync(hotel, "Boss")).Grant(Permissions.Setup);
+
+        await hotel.RequestFromClientAsync(boss, new TestRequest("", "plushotel"));
+        await ReloginAsync(hotel, boss);
+        var afterTest = ((await hotel.Storage.Table<ConfigRow>().GetAsync(ConfigRow.OnlyId))!.HotelName, LastState(boss).HotelName);
+        await hotel.RequestFromClientAsync(boss, SaveOf("plushotel", "", ""));
+        var afterSave = ((await hotel.Storage.Table<ConfigRow>().GetAsync(ConfigRow.OnlyId))!.HotelName, LastState(boss).HotelName);
+
+        Assert.Equal(("", ""), afterTest);
+        Assert.Equal(("Plus Hotel", "Plus Hotel"), afterSave);
+    }
+
+    [Fact]
+    public async Task SaveKeepsNoHotelNameOfAnotherSlug()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var boss = (await ReadyAsync(hotel, "Boss")).Grant(Permissions.Setup);
+
+        var saved = await hotel.RequestFromClientAsync(boss, SaveOf("otherhotel", "", ""));
+
+        Assert.True(saved.Ok);
+        Assert.Equal("", (await hotel.Storage.Table<ConfigRow>().GetAsync(ConfigRow.OnlyId))!.HotelName);
     }
 
     [Fact]
