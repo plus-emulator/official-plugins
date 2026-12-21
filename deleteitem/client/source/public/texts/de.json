@@ -1,0 +1,18 @@
+{
+    "deleteitem.action": "Löschen",
+    "deleteitem.title": "Möbel löschen",
+    "deleteitem.owned": "Du hast %count% davon.",
+    "deleteitem.amount": "Wie viele",
+    "deleteitem.less": "Eins weniger",
+    "deleteitem.more": "Eins mehr",
+    "deleteitem.max": "Maximum",
+    "deleteitem.limit": "Du kannst höchstens %count% auf einmal löschen.",
+    "deleteitem.warning": "Gelöschte Möbel sind für immer weg. Niemand kann sie zurückholen.",
+    "deleteitem.delete": "Löschen",
+    "deleteitem.cancel": "Abbrechen",
+    "deleteitem.confirm": "%count% × %name% löschen? Das kannst du nicht rückgängig machen.",
+    "deleteitem.done": "%count% × %name% gelöscht.",
+    "deleteitem.error.refused": "Nichts wurde gelöscht. Eines der Möbel ist nicht mehr in deinem Inventar, oder du handelst gerade.",
+    "deleteitem.error.invalid": "Nichts wurde gelöscht. Wähle eine Anzahl und versuche es noch einmal.",
+    "deleteitem.error.no_answer": "Das Hotel hat nicht geantwortet. Schau in deinem Inventar nach, was noch da ist."
+}

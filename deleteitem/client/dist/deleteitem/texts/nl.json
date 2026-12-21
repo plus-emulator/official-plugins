@@ -1,0 +1,18 @@
+{
+    "deleteitem.action": "Verwijderen",
+    "deleteitem.title": "Meubels verwijderen",
+    "deleteitem.owned": "Je hebt er %count% van.",
+    "deleteitem.amount": "Hoeveel",
+    "deleteitem.less": "Eén minder",
+    "deleteitem.more": "Eén meer",
+    "deleteitem.max": "Maximum",
+    "deleteitem.limit": "Je kunt er maximaal %count% tegelijk verwijderen.",
+    "deleteitem.warning": "Verwijderde meubels zijn voor altijd weg. Niemand kan ze terughalen.",
+    "deleteitem.delete": "Verwijderen",
+    "deleteitem.cancel": "Annuleren",
+    "deleteitem.confirm": "%count% × %name% verwijderen? Je kunt dit niet ongedaan maken.",
+    "deleteitem.done": "%count% × %name% verwijderd.",
+    "deleteitem.error.refused": "Er is niets verwijderd. Een van de meubels zit niet meer in je inventaris, of je bent aan het handelen.",
+    "deleteitem.error.invalid": "Er is niets verwijderd. Kies een aantal en probeer het opnieuw.",
+    "deleteitem.error.no_answer": "Het hotel gaf geen antwoord. Kijk in je inventaris wat er nog is."
+}
