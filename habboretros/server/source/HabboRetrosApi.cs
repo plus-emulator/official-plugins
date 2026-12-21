@@ -46,11 +46,12 @@ public sealed class HabboRetrosApi(TimeProvider clock)
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan DefaultRetry = TimeSpan.FromSeconds(60);
+    private static readonly string[] TrustedHosts = ["habboretros.com", "www.habboretros.com"];
+    private const int MostRedirects = 3;
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler
     {
-        AllowAutoRedirect = true,
-        MaxAutomaticRedirections = 3,
+        AllowAutoRedirect = false,
         ConnectTimeout = Timeout,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
     })
@@ -67,8 +68,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
 
     public async Task<ApiResult<VerifyReply>> VerifyAsync(Connection connection, string token)
     {
-        var body = new StringContent(JsonSerializer.Serialize(new { token }), Encoding.UTF8, "application/json");
-        var answer = await SendAsync(connection, connection.ApiKey, HttpMethod.Post, "/api/v2/vote-tokens/verify", body, Timeout);
+        var answer = await SendAsync(connection, connection.ApiKey, HttpMethod.Post, "/api/v2/vote-tokens/verify", JsonSerializer.Serialize(new { token }), Timeout);
 
         return answer.Json is not { } json ? ApiResult<VerifyReply>.Failed(answer.Failure, answer.Message) : Parse(json, ReadVerify);
     }
@@ -133,7 +133,11 @@ public sealed class HabboRetrosApi(TimeProvider clock)
 
     private sealed record Raw(JsonElement? Json, ApiFailure Failure, string Message);
 
-    private async Task<Raw> SendAsync(Connection connection, string apiKey, HttpMethod method, string path, HttpContent? body, TimeSpan timeout)
+    /// <summary>
+    /// Sends one call. .NET drops the API key on a redirect, so the plugin follows a redirect itself, and only to HabboRetros
+    /// or to the host of <c>api_base</c>. The time limit covers the redirects too.
+    /// </summary>
+    private async Task<Raw> SendAsync(Connection connection, string apiKey, HttpMethod method, string path, string? json, TimeSpan timeout)
     {
         lock (_lock) {
             if (clock.GetUtcNow() < _blockedUntil) {
@@ -141,44 +145,74 @@ public sealed class HabboRetrosApi(TimeProvider clock)
             }
         }
 
-        using var request = new HttpRequestMessage(method, connection.Base + path) { Content = body };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var cancel = new CancellationTokenSource(timeout);
+        var url = new Uri(connection.Base + path);
 
         try {
-            using var response = await Http.SendAsync(request, cancel.Token);
-            var text = await response.Content.ReadAsStringAsync(cancel.Token);
-            JsonElement? json = null;
+            for (var hop = 0; ; hop++) {
+                using var request = new HttpRequestMessage(method, url) { Content = json == null ? null : new StringContent(json, Encoding.UTF8, "application/json") };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                using var response = await Http.SendAsync(request, cancel.Token);
 
-            try {
-                json = JsonDocument.Parse(text).RootElement.Clone();
-            }
-            catch (JsonException) {
-                // A proxy error page is HTML. The status code still says what happened.
-            }
+                if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location) {
+                    var next = location.IsAbsoluteUri ? location : new Uri(url, location);
 
-            if (response.IsSuccessStatusCode) {
-                LastError = "";
+                    if (hop >= MostRedirects || !MayFollow(next, connection)) {
+                        return Failed(ApiFailure.Unreachable, $"HabboRetros sent the call on to {next.GetLeftPart(UriPartial.Authority)}. The plugin sends the API key only to HabboRetros.");
+                    }
 
-                return json == null ? Failed(ApiFailure.Unreachable, "HabboRetros sent an answer that is not JSON.") : new Raw(json, ApiFailure.None, "");
-            }
-
-            var message = json is { ValueKind: JsonValueKind.Object } error && error.TryGetProperty("error", out var detail) && detail.ValueKind == JsonValueKind.Object
-                ? Text(detail, "message")
-                : "";
-
-            if (response.StatusCode == HttpStatusCode.TooManyRequests) {
-                lock (_lock) {
-                    _blockedUntil = clock.GetUtcNow() + RetryAfter(response);
+                    url = next;
+                    continue;
                 }
-            }
 
-            return Failed(Failure(response.StatusCode), message == "" ? $"HabboRetros answered {(int)response.StatusCode}." : message);
+                return await ReadAsync(response, cancel.Token);
+            }
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException) {
             return Failed(ApiFailure.Unreachable, e is OperationCanceledException ? "HabboRetros did not answer in time." : "HabboRetros cannot be reached.");
         }
+    }
+
+    private async Task<Raw> ReadAsync(HttpResponseMessage response, CancellationToken cancel)
+    {
+        var text = await response.Content.ReadAsStringAsync(cancel);
+        JsonElement? json = null;
+
+        try {
+            json = JsonDocument.Parse(text).RootElement.Clone();
+        }
+        catch (JsonException) {
+            // A proxy error page is HTML. The status code still says what happened.
+        }
+
+        if (response.IsSuccessStatusCode) {
+            LastError = "";
+
+            return json == null ? Failed(ApiFailure.Unreachable, "HabboRetros sent an answer that is not JSON.") : new Raw(json, ApiFailure.None, "");
+        }
+
+        var message = json is { ValueKind: JsonValueKind.Object } error && error.TryGetProperty("error", out var detail) && detail.ValueKind == JsonValueKind.Object
+            ? Text(detail, "message")
+            : "";
+
+        if (response.StatusCode == HttpStatusCode.TooManyRequests) {
+            lock (_lock) {
+                _blockedUntil = clock.GetUtcNow() + RetryAfter(response);
+            }
+        }
+
+        return Failed(Failure(response.StatusCode), message == "" ? $"HabboRetros answered {(int)response.StatusCode}." : message);
+    }
+
+    private static bool IsRedirect(HttpStatusCode status) => (int)status is 301 or 302 or 303 or 307 or 308;
+
+    private static bool MayFollow(Uri next, Connection connection)
+    {
+        var home = new Uri(connection.Base);
+
+        return (next.Scheme == Uri.UriSchemeHttps && next.IsDefaultPort && TrustedHosts.Contains(next.Host))
+            || (next.Scheme == home.Scheme && next.Host == home.Host && next.Port == home.Port);
     }
 
     private Raw Failed(ApiFailure failure, string message)
