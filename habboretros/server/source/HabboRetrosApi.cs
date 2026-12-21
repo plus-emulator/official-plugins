@@ -62,6 +62,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
         DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("PlusEMU-HabboRetros-Plugin", "1.0") } },
     };
 
+    // The website checks call from another thread than the plugin's queue.
     private readonly Lock _lock = new();
     private DateTimeOffset _blockedUntil;
 

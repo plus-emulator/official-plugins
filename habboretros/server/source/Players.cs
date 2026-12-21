@@ -14,67 +14,45 @@ public sealed class Session(DateTime started)
     public bool Alerted { get; set; }
 }
 
-/// <summary>The client sessions of the players who are online. Several threads may use it, so it locks.</summary>
+/// <summary>The client sessions of the players who are online.</summary>
 public sealed class Sessions
 {
     private readonly Dictionary<PlayerId, Session> _sessions = [];
-    private readonly Lock _lock = new();
 
-    public Session Start(PlayerId player, DateTime now, DateTime nextVoteAt)
-    {
-        lock (_lock) {
-            return _sessions[player] = new Session(now) { NextVoteAt = nextVoteAt };
-        }
-    }
+    public Session Start(PlayerId player, DateTime now, DateTime nextVoteAt) => _sessions[player] = new Session(now) { NextVoteAt = nextVoteAt };
 
-    public Session? Current(PlayerId player)
-    {
-        lock (_lock) {
-            return _sessions.GetValueOrDefault(player);
-        }
-    }
+    public Session? Current(PlayerId player) => _sessions.GetValueOrDefault(player);
 
-    public void End(PlayerId player)
-    {
-        lock (_lock) {
-            _sessions.Remove(player);
-        }
-    }
+    public void End(PlayerId player) => _sessions.Remove(player);
 
     public void Snooze(PlayerId player)
     {
-        lock (_lock) {
-            if (_sessions.TryGetValue(player, out var session)) {
-                session.Snoozed = true;
-            }
+        if (_sessions.TryGetValue(player, out var session)) {
+            session.Snoozed = true;
         }
     }
 
     public void Voted(PlayerId player, DateTime nextVoteAt)
     {
-        lock (_lock) {
-            if (_sessions.TryGetValue(player, out var session)) {
-                session.NextVoteAt = nextVoteAt;
-                session.Alerted = false;
-            }
+        if (_sessions.TryGetValue(player, out var session)) {
+            session.NextVoteAt = nextVoteAt;
+            session.Alerted = false;
         }
     }
 
     /// <summary>The players whose next vote time passed during this session, and who were not told yet. They are marked as told.</summary>
     public IReadOnlyList<PlayerId> TakeDue(DateTime now)
     {
-        lock (_lock) {
-            var due = _sessions
-                .Where(pair => !pair.Value.Snoozed && !pair.Value.Alerted && pair.Value.NextVoteAt > pair.Value.Started && pair.Value.NextVoteAt <= now)
-                .Select(pair => pair.Key)
-                .ToList();
+        var due = _sessions
+            .Where(pair => !pair.Value.Snoozed && !pair.Value.Alerted && pair.Value.NextVoteAt > pair.Value.Started && pair.Value.NextVoteAt <= now)
+            .Select(pair => pair.Key)
+            .ToList();
 
-            foreach (var player in due) {
-                _sessions[player].Alerted = true;
-            }
-
-            return due;
+        foreach (var player in due) {
+            _sessions[player].Alerted = true;
         }
+
+        return due;
     }
 }
 

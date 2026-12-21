@@ -54,27 +54,30 @@ public sealed class Throttle(TimeProvider clock)
     private const int PerMinute = 5;
 
     private readonly Dictionary<PlayerId, Queue<DateTimeOffset>> _calls = [];
-    private readonly Lock _lock = new();
 
     public bool Take(PlayerId player)
     {
         var now = clock.GetUtcNow();
 
-        lock (_lock) {
-            var calls = _calls.TryGetValue(player, out var known) ? known : _calls[player] = new Queue<DateTimeOffset>();
-
+        foreach (var (who, calls) in _calls) {
             while (calls.TryPeek(out var first) && now - first >= TimeSpan.FromMinutes(1)) {
                 calls.Dequeue();
             }
 
-            if (calls.Count >= PerMinute) {
-                return false;
+            if (calls.Count == 0) {
+                _calls.Remove(who);
             }
-
-            calls.Enqueue(now);
-
-            return true;
         }
+
+        var mine = _calls.TryGetValue(player, out var known) ? known : _calls[player] = new Queue<DateTimeOffset>();
+
+        if (mine.Count >= PerMinute) {
+            return false;
+        }
+
+        mine.Enqueue(now);
+
+        return true;
     }
 }
 
@@ -89,8 +92,6 @@ public sealed partial class Votes(
     IPluginLog log)
 {
     private static readonly TimeSpan VoteEvery = TimeSpan.FromHours(24);
-
-    private readonly SemaphoreSlim _claims = new(1, 1);
 
     /// <summary>The votes since the start that came back without a player name, for <c>:habboretros status</c>.</summary>
     public int UnsignedVotes { get; private set; }
@@ -254,47 +255,40 @@ public sealed partial class Votes(
     /// </summary>
     private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(IPlayer player, ApiVote vote, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
     {
-        await _claims.WaitAsync();
+        (int, IReadOnlyList<(GrantRow, RewardLine)>)? claim = null;
+        await storage.TransactionAsync(async tables =>
+        {
+            var votes = tables.Table<VoteRow>();
 
-        try {
-            (int, IReadOnlyList<(GrantRow, RewardLine)>)? claim = null;
-            await storage.TransactionAsync(async tables =>
+            if (await votes.GetAsync(vote.Id) is { } known && (known.Rewarded || known.Status == "counted")) {
+                return;
+            }
+
+            var row = await tables.Table<PlayerRow>().GetAsync(player.Id) ?? new PlayerRow { PlayerId = player.Id };
+            var streakDay = Streak.Next(row.Streak, row.LastVoteAt, votedAt, current.GraceHours);
+            row.Streak = streakDay;
+            row.BestStreak = Math.Max(row.BestStreak, streakDay);
+            row.TotalVotes++;
+            row.LastVoteAt = votedAt;
+            row.NextVoteAt = nextVoteAt;
+            await tables.Table<PlayerRow>().UpsertAsync(row);
+            await votes.UpsertAsync(new VoteRow
             {
-                var votes = tables.Table<VoteRow>();
-
-                if (await votes.GetAsync(vote.Id) is { } known && (known.Rewarded || known.Status == "counted")) {
-                    return;
-                }
-
-                var row = await tables.Table<PlayerRow>().GetAsync(player.Id) ?? new PlayerRow { PlayerId = player.Id };
-                var streakDay = Streak.Next(row.Streak, row.LastVoteAt, votedAt, current.GraceHours);
-                row.Streak = streakDay;
-                row.BestStreak = Math.Max(row.BestStreak, streakDay);
-                row.TotalVotes++;
-                row.LastVoteAt = votedAt;
-                row.NextVoteAt = nextVoteAt;
-                await tables.Table<PlayerRow>().UpsertAsync(row);
-                await votes.UpsertAsync(new VoteRow
-                {
-                    VoteId = vote.Id, PlayerId = player.Id, Username = player.Name, VotedAt = votedAt, Status = "counted", StreakDay = streakDay,
-                });
-
-                var owed = current.EveryVote.Select(reward => (reward, false)).Concat(current.BonusFor(streakDay).Select(reward => (reward, true)))
-                    .Select((pair, index) => (Owed(player.Id, vote.Id, index, pair.reward, pair.Item2), pair.reward.Line))
-                    .ToList();
-
-                foreach (var (grant, _) in owed) {
-                    await tables.Table<GrantRow>().UpsertAsync(grant);
-                }
-
-                claim = (streakDay, owed);
+                VoteId = vote.Id, PlayerId = player.Id, Username = player.Name, VotedAt = votedAt, Status = "counted", StreakDay = streakDay,
             });
 
-            return claim;
-        }
-        finally {
-            _claims.Release();
-        }
+            var owed = current.EveryVote.Select(reward => (reward, false)).Concat(current.BonusFor(streakDay).Select(reward => (reward, true)))
+                .Select((pair, index) => (Owed(player.Id, vote.Id, index, pair.reward, pair.Item2), pair.reward.Line))
+                .ToList();
+
+            foreach (var (grant, _) in owed) {
+                await tables.Table<GrantRow>().UpsertAsync(grant);
+            }
+
+            claim = (streakDay, owed);
+        });
+
+        return claim;
     }
 
     /// <summary>The owed reward with its once-only key. A badge is once per player, the other rewards once per vote.</summary>
