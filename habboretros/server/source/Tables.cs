@@ -120,3 +120,55 @@ public sealed class PlayerRow
     [MaxLength(10)]
     public string LastPopupDay { get; set; } = "";
 }
+
+/// <summary>
+/// One reward that a counted vote owes. It keeps the reward as it was at the vote, so a later change of the rewards
+/// does not change it, and its once-only key, so a second try never pays twice.
+/// </summary>
+[Table("grants")]
+public sealed class GrantRow
+{
+    public const string Due = "due";
+    public const string Done = "done";
+
+    /// <summary>An effect that failed. Effects have no once-only key, so the plugin never gives them again by itself.</summary>
+    public const string Failed = "failed";
+
+    [Key(0)]
+    [MaxLength(64)]
+    public string VoteId { get; set; } = "";
+
+    [Key(1)]
+    public int Line { get; set; }
+
+    [Index]
+    public PlayerId PlayerId { get; set; }
+
+    public bool Bonus { get; set; }
+
+    /// <summary><c>currency</c>, <c>furni</c>, <c>badge</c> or <c>effect</c>.</summary>
+    [MaxLength(16)]
+    public string Kind { get; set; } = "";
+
+    public int Currency { get; set; }
+
+    public int Amount { get; set; }
+
+    public int FurniId { get; set; }
+
+    [MaxLength(35)]
+    public string Badge { get; set; } = "";
+
+    public int EffectId { get; set; }
+
+    public int EffectSeconds { get; set; }
+
+    /// <summary>The once-only key of the emulator. Empty for an effect.</summary>
+    [MaxLength(120)]
+    public string OnceKey { get; set; } = "";
+
+    /// <summary><see cref="Due"/>, <see cref="Done"/> or <see cref="Failed"/>.</summary>
+    [Index]
+    [MaxLength(16)]
+    public string State { get; set; } = Due;
+}
