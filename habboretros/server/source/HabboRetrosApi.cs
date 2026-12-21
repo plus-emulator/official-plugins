@@ -35,7 +35,8 @@ public sealed record ApiVote(string Id, string Status, bool Counted, DateTime? V
 
 public sealed record VerifyReply(bool Valid, bool ConsumedNow, string Reason, ApiVote? Vote);
 
-public sealed record CheckReply(bool Voted, DateTime? NextVoteAt);
+/// <param name="VoteId">The id of the vote, when the player voted.</param>
+public sealed record CheckReply(bool Voted, DateTime? NextVoteAt, string VoteId, string Status);
 
 /// <summary>
 /// The HTTP calls to HabboRetros. Every answer is parsed here into a typed record, so the rest of the plugin never reads JSON
@@ -80,7 +81,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
 
         return answer.Json is not { } json
             ? ApiResult<CheckReply>.Failed(answer.Failure, answer.Message)
-            : Parse(json, root => new CheckReply(Bool(root, "voted"), Time(root, "next_vote_at")));
+            : Parse(json, root => new CheckReply(Bool(root, "voted"), Time(root, "next_vote_at"), Id(root, "vote_id"), Text(root, "status")));
     }
 
     public async Task<ApiResult<ServerInfo>> ServerAsync(Connection connection, string apiKey)
@@ -95,14 +96,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
         ApiVote? vote = null;
 
         if (root.TryGetProperty("vote", out var found) && found.ValueKind == JsonValueKind.Object) {
-            var id = found.TryGetProperty("id", out var raw) ? raw.ValueKind switch
-            {
-                JsonValueKind.String => raw.GetString() ?? "",
-                JsonValueKind.Number => raw.GetRawText(),
-                _ => "",
-            } : "";
-
-            vote = new ApiVote(id, Text(found, "status"), Bool(found, "counted"), Time(found, "voted_at"), Time(found, "expires_at"), Text(found, "user"));
+            vote = new ApiVote(Id(found, "id"), Text(found, "status"), Bool(found, "counted"), Time(found, "voted_at"), Time(found, "expires_at"), Text(found, "user"));
         }
 
         return new VerifyReply(Bool(root, "valid"), Bool(root, "consumed_now"), Text(root, "reason"), vote);
@@ -250,6 +244,14 @@ public sealed class HabboRetrosApi(TimeProvider clock)
 
     private static string Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+
+    /// <summary>A vote id, which HabboRetros may send as a number or as a text.</summary>
+    private static string Id(JsonElement element, string name) => element.TryGetProperty(name, out var raw) ? raw.ValueKind switch
+    {
+        JsonValueKind.String => raw.GetString() ?? "",
+        JsonValueKind.Number => raw.GetRawText(),
+        _ => "",
+    } : "";
 
     private static bool Bool(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
