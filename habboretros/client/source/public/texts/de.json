@@ -127,6 +127,7 @@
     "habboretros.setup.type": "Typ",
     "habboretros.setup.amount": "Menge",
     "habboretros.setup.badge": "Badge-Code",
+    "habboretros.setup.badge_hint": "Nimm einen Badge-Code, den dein Hotel hat. Das Plugin kann ihn hier nicht prüfen. Ein Code, den das Hotel nicht kennt, gibt kein Badge, und das Log sagt es dir.",
     "habboretros.setup.effect": "Effekt-ID",
     "habboretros.setup.minutes": "Minuten",
     "habboretros.setup.repeat": "Wieder an jedem Vielfachen dieses Tages",

@@ -167,10 +167,9 @@ const RewardForm = ({ volt, bonus, onAdd }: { volt: VoltPluginApi; bonus: boolea
                 </>
             )}
             {reward.kind === 'Badge' && (
-                <label className="habboretros-field">
-                    <span>{volt.text('habboretros.setup.badge')}</span>
+                <Field label={volt.text('habboretros.setup.badge')} hint={volt.text('habboretros.setup.badge_hint')}>
                     <Input value={reward.badge} maxLength={35} onChange={(badge) => change({ badge: badge.toUpperCase().replace(/\s/g, '') })} />
-                </label>
+                </Field>
             )}
             {reward.kind === 'Effect' && (
                 <div className="habboretros-form__row">

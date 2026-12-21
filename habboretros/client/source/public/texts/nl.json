@@ -127,6 +127,7 @@
     "habboretros.setup.type": "Type",
     "habboretros.setup.amount": "Aantal",
     "habboretros.setup.badge": "Badgecode",
+    "habboretros.setup.badge_hint": "Gebruik een badgecode die je hotel heeft. De plugin kan die hier niet controleren. Een code die het hotel niet kent, geeft geen badge, en het log meldt het.",
     "habboretros.setup.effect": "Effect-id",
     "habboretros.setup.minutes": "Minuten",
     "habboretros.setup.repeat": "Opnieuw op elk veelvoud van deze dag",
