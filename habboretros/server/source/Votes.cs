@@ -157,7 +157,8 @@ public sealed partial class Votes(
         }
 
         var (streakDay, lines) = claim.Value;
-        var paid = await PayOwedAsync(player, lines.Select(line => Key(line.Row)).ToHashSet());
+        var paid = await PayAsync(player, lines.Select(line => line.Row).ToList(), fresh: true);
+        await PayOwedAsync(player);
         RewardLine[] PaidNow(bool bonus) => lines.Where(line => line.Row.Bonus == bonus && paid.Contains(Key(line.Row))).Select(line => line.Reward).ToArray();
 
         sessions.Voted(player.Id, nextVoteAt);
@@ -169,23 +170,28 @@ public sealed partial class Votes(
 
     /// <summary>
     /// Pays every reward that the votes of the player still owe, with the key that each reward got at its vote.
-    /// An effect has no such key, so only an effect of <paramref name="fresh"/> is given; an older one waits for a person.
-    /// Returns the rewards that were paid now.
+    /// An effect has no such key, so an older effect is not given again; it waits for a person.
     /// </summary>
-    public async ValueTask<IReadOnlySet<(string VoteId, int Line)>> PayOwedAsync(IPlayer player, IReadOnlySet<(string VoteId, int Line)>? fresh = null)
+    public async ValueTask PayOwedAsync(IPlayer player) =>
+        await PayAsync(player, await storage.Table<GrantRow>().WhereAsync(row => row.DuePlayer, player.Id, MostOwed), fresh: false);
+
+    private const int MostOwed = 500;
+
+    /// <summary>Pays these owed rewards. <paramref name="fresh"/> rewards belong to the vote that the player brings in now. Returns the rewards that were paid now.</summary>
+    private async ValueTask<IReadOnlySet<(string VoteId, int Line)>> PayAsync(IPlayer player, IReadOnlyList<GrantRow> owed, bool fresh)
     {
         var grants = storage.Table<GrantRow>();
-        var owed = (await grants.WhereAsync(row => row.State, GrantRow.Due, 1000)).Where(row => row.PlayerId == player.Id).ToList();
         var paid = new HashSet<(string VoteId, int Line)>();
 
         foreach (var row in owed) {
-            var result = await PayAsync(player, row, fresh?.Contains(Key(row)) == true);
+            var result = await GrantAsync(player, row, fresh);
 
             if (result == null) {
                 continue;
             }
 
             row.State = result.Value.State;
+            row.DuePlayer = default;
             await grants.UpsertAsync(row);
 
             if (result.Value.Paid) {
@@ -194,27 +200,39 @@ public sealed partial class Votes(
         }
 
         foreach (var voteId in owed.Select(row => row.VoteId).Distinct()) {
-            if (owed.All(row => row.VoteId != voteId || row.State != GrantRow.Due) && await storage.Table<VoteRow>().GetAsync(voteId) is { Rewarded: false } vote) {
-                vote.Rewarded = true;
-                await storage.Table<VoteRow>().UpsertAsync(vote);
-            }
+            await SettleAsync(voteId);
         }
 
         return paid;
     }
 
-    private static (string VoteId, int Line) Key(GrantRow row) => (row.VoteId, row.Line);
-
-    /// <summary>The rewards that the votes of all players still owe, and the effects that wait for a person.</summary>
-    public async ValueTask<(int Due, int Failed)> OwedAsync()
+    /// <summary>Marks the vote as rewarded when none of its rewards is still owed.</summary>
+    private async ValueTask SettleAsync(string voteId)
     {
-        var grants = storage.Table<GrantRow>();
+        var lines = await storage.Table<GrantRow>().WhereAsync(row => row.VoteId, voteId, 100);
 
-        return ((await grants.WhereAsync(row => row.State, GrantRow.Due, 1000)).Count, (await grants.WhereAsync(row => row.State, GrantRow.Failed, 1000)).Count);
+        if (lines.All(row => row.State != GrantRow.Due) && await storage.Table<VoteRow>().GetAsync(voteId) is { Rewarded: false } vote) {
+            vote.Rewarded = true;
+            await storage.Table<VoteRow>().UpsertAsync(vote);
+        }
     }
 
-    /// <summary>The new state of the row, and whether the player got the reward now. Null when the call failed and the row stays due.</summary>
-    private async ValueTask<(string State, bool Paid)?> PayAsync(IPlayer player, GrantRow row, bool fresh)
+    private static (string VoteId, int Line) Key(GrantRow row) => (row.VoteId, row.Line);
+
+    /// <summary>The rewards that the votes of all players still owe, the effects that wait for a person, and the rewards that the hotel refused.</summary>
+    public async ValueTask<(int Due, int FailedEffects, int Refused)> OwedAsync()
+    {
+        var grants = storage.Table<GrantRow>();
+        var failed = await grants.WhereAsync(row => row.State, GrantRow.Failed, 1000);
+
+        return ((await grants.WhereAsync(row => row.State, GrantRow.Due, 1000)).Count, failed.Count(row => row.Kind == "effect"), failed.Count(row => row.Kind != "effect"));
+    }
+
+    /// <summary>
+    /// The new state of the row, and whether the player got the reward now. Null when the call failed for a while, so the row stays due.
+    /// A reward that the hotel refuses, such as a badge code that it does not have, fails for good, or it would be tried at every login.
+    /// </summary>
+    private async ValueTask<(string State, bool Paid)?> GrantAsync(IPlayer player, GrantRow row, bool fresh)
     {
         var once = OnceKey.Forever(row.OnceKey);
 
@@ -244,6 +262,12 @@ public sealed partial class Votes(
         catch (PluginCallException e) {
             if (row.Kind == "effect") {
                 log.Warning($"The effect {row.EffectId} of vote {row.VoteId} for {player.Name} failed: {e.Message} Give it by hand: {row.EffectSeconds} seconds.");
+
+                return (GrantRow.Failed, false);
+            }
+
+            if (e.Error == CallError.Invalid) {
+                log.Warning($"The hotel refused the reward {row.Line} of vote {row.VoteId} for {player.Name}: {e.Message} The plugin does not try it again. Fix the reward and give it by hand.");
 
                 return (GrantRow.Failed, false);
             }
@@ -306,6 +330,7 @@ public sealed partial class Votes(
             VoteId = voteId,
             Line = index,
             PlayerId = player,
+            DuePlayer = player,
             Bonus = bonus,
             Kind = ConfigStore.NameOf(line.Kind),
             Currency = line.Currency,
