@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>HabboRetros</title>
+<style>
+    :root { color-scheme: light dark; }
+    html, body { height: 100%; margin: 0; }
+    body {
+        display: grid;
+        place-items: center;
+        background: linear-gradient(160deg, #fff4e6, #eaf1ff 55%, #dcebff);
+        color: #20242d;
+        font: 15px/1.45 Ubuntu, "Segoe UI", system-ui, sans-serif;
+    }
+    main {
+        max-width: 340px;
+        margin: 16px;
+        padding: 26px 24px 22px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 12px 32px -12px rgba(20, 30, 60, 0.35);
+        text-align: center;
+    }
+    h1 { margin: 10px 0 6px; font-size: 19px; }
+    p { margin: 0 0 14px; color: #4b5160; }
+    a {
+        display: inline-block;
+        padding: 9px 20px;
+        border-radius: 999px;
+        background: #20242d;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .mark { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(180deg, #ffd25a, #f2a531); color: #fff; font-size: 30px; font-weight: 700; }
+    [hidden] { display: none !important; }
+    @media (prefers-color-scheme: dark) {
+        body { background: linear-gradient(160deg, #1d2140, #121528 60%, #0b0d1a); color: #eef0f6; }
+        main { background: rgba(32, 36, 56, 0.88); }
+        p { color: #b8bdcc; }
+        a { background: #eef0f6; color: #121528; }
+    }
+</style>
+</head>
+<body>
+<main>
+    <div class="mark" aria-hidden="true">&#10003;</div>
+    <h1 id="title">One moment...</h1>
+    <p id="text"></p>
+    <a id="home" href="/" hidden></a>
+</main>
+<script>
+(() => {
+    const texts = {
+        en: { wait: 'One moment...', received: 'Vote received', close: 'You can close this tab. Your reward is waiting in the hotel.', thanks: 'Thanks for voting', open: 'Open the hotel to collect your reward.', home: 'Open the hotel' },
+        de: { wait: 'Einen Moment...', received: 'Stimme erhalten', close: 'Du kannst diesen Tab schließen. Deine Belohnung wartet im Hotel.', thanks: 'Danke für deine Stimme', open: 'Öffne das Hotel, um deine Belohnung abzuholen.', home: 'Hotel öffnen' },
+        nl: { wait: 'Een moment...', received: 'Stem ontvangen', close: 'Je kunt dit tabblad sluiten. Je beloning wacht in het hotel.', thanks: 'Bedankt voor je stem', open: 'Open het hotel om je beloning op te halen.', home: 'Hotel openen' }
+    };
+    const t = texts[(navigator.language || 'en').slice(0, 2)] || texts.en;
+    const show = (title, text, home) => {
+        document.getElementById('title').textContent = title;
+        document.getElementById('text').textContent = text;
+        const link = document.getElementById('home');
+        link.textContent = t.home;
+        link.hidden = !home;
+    };
+
+    show(t.wait, '', false);
+
+    const token = new URLSearchParams(location.search).get('vote_token') || '';
+    // The token stays in this page only: it leaves the address bar and the history.
+    history.replaceState(null, '', location.pathname);
+
+    if (!/^[A-Za-z0-9._~-]{1,200}$/.test(token)) {
+        show(t.thanks, t.open, true);
+        return;
+    }
+
+    const inFrame = window.parent !== window;
+    const message = { type: 'habboretros.vote', token };
+    const channel = 'BroadcastChannel' in window ? new BroadcastChannel('habboretros') : null;
+    let answered = false;
+
+    const received = () => {
+        if (answered) return;
+        answered = true;
+        channel && channel.close();
+        show(t.received, inFrame ? '' : t.close, false);
+        if (!inFrame) setTimeout(() => window.close(), 1200);
+    };
+
+    window.addEventListener('message', (event) => {
+        if (event.origin === location.origin && event.data && event.data.type === 'habboretros.received') received();
+    });
+    if (channel) channel.onmessage = (event) => event.data && event.data.type === 'habboretros.received' && received();
+
+    if (inFrame) window.parent.postMessage(message, location.origin);
+    if (channel) channel.postMessage(message);
+
+    setTimeout(() => {
+        if (!answered) {
+            channel && channel.close();
+            show(t.thanks, t.open, true);
+        }
+    }, 2000);
+})();
+</script>
+</body>
+</html>
