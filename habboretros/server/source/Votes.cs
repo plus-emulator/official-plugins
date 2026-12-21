@@ -6,9 +6,20 @@ namespace HabboRetros;
 /// <summary>The reward rules of HabboRetros. A vote pays only when all of them hold.</summary>
 public static class VoteRules
 {
-    /// <summary>What a verify answer means for this player. <see cref="VoteOutcome.Granted"/> means the vote may pay, if its id never paid before.</summary>
+    /// <summary>
+    /// What a verify answer means for this player. <see cref="VoteOutcome.Granted"/> means the vote may pay, if its id never paid before.
+    /// The user of the vote comes first, so a player who shares a connection learns why, also for a token that was used already.
+    /// </summary>
     public static VoteOutcome Judge(VerifyReply reply, string username)
     {
+        if (reply.Vote is { User: "" }) {
+            return VoteOutcome.SetupNeedsCheck;
+        }
+
+        if (reply.Vote is { } shown && !string.Equals(shown.User, username, StringComparison.OrdinalIgnoreCase)) {
+            return VoteOutcome.SharedConnection;
+        }
+
         if (!reply.Valid) {
             return reply.Reason switch
             {
@@ -26,10 +37,6 @@ public static class VoteRules
 
         if (reply.Vote is not { Id.Length: > 0 } vote) {
             return VoteOutcome.Invalid;
-        }
-
-        if (!string.Equals(vote.User, username, StringComparison.OrdinalIgnoreCase)) {
-            return VoteOutcome.SharedConnection;
         }
 
         return vote.Status switch
@@ -85,6 +92,9 @@ public sealed partial class Votes(
 
     private readonly SemaphoreSlim _claims = new(1, 1);
 
+    /// <summary>The votes since the start that came back without a player name, for <c>:habboretros status</c>.</summary>
+    public int UnsignedVotes { get; private set; }
+
     [GeneratedRegex("^[A-Za-z0-9._~-]{1,200}$")]
     private static partial Regex TokenShape();
 
@@ -118,6 +128,11 @@ public sealed partial class Votes(
 
         var outcome = VoteRules.Judge(verdict, player.Name);
         var vote = verdict.Vote;
+
+        if (outcome == VoteOutcome.SetupNeedsCheck) {
+            UnsignedVotes++;
+            log.Warning($"HabboRetros sent vote {vote!.Id} back without a player name. Check the signing secret, the server slug and the clock of the server.");
+        }
 
         if (outcome is VoteOutcome.Pending or VoteOutcome.Rejected && vote is { User.Length: > 0 } && string.Equals(vote.User, player.Name, StringComparison.OrdinalIgnoreCase)) {
             await RememberUnpaidAsync(player, vote, outcome);

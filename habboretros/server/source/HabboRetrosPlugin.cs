@@ -33,6 +33,7 @@ public sealed class HabboRetrosTexts
     public string Status { get; set; } = "HabboRetros: {name} ({slug}) is {status}. Rank: {rank}. Votes today: {votes}. Rewards: {rewards}. Last error: {error}.";
     public string StatusFailed { get; set; } = "HabboRetros did not answer: {error}";
     public string NoError { get; set; } = "none";
+    public string UnsignedVotes { get; set; } = "{count} votes came back without a player name. Check the signing secret, the server slug and the clock of the server.";
     public string Reloaded { get; set; } = "The HabboRetros settings and {rewards} rewards are loaded again.";
 }
 
@@ -41,7 +42,7 @@ public sealed class HabboRetrosTexts
 /// need the key <see cref="Permissions.Setup"/>; without it they open the vote window too.
 /// </summary>
 [Command("habboretros", Description = "Opens the window to vote for the hotel on HabboRetros")]
-public sealed class VoteCommand(IClientMessages client, ConfigStore config, HabboRetrosApi api, PlayerState state, ITexts<HabboRetrosTexts> texts) : ICommand
+public sealed class VoteCommand(IClientMessages client, ConfigStore config, HabboRetrosApi api, PlayerState state, Votes votes, ITexts<HabboRetrosTexts> texts) : ICommand
 {
     public async ValueTask ExecuteAsync(CommandContext context)
     {
@@ -55,6 +56,11 @@ public sealed class VoteCommand(IClientMessages client, ConfigStore config, Habb
         switch (word) {
             case "status":
                 context.Reply(await StatusAsync());
+
+                if (votes.UnsignedVotes > 0) {
+                    context.Reply(texts.Value.UnsignedVotes.Format(new { count = votes.UnsignedVotes }));
+                }
+
                 break;
             case "reload":
                 await config.LoadAsync();
