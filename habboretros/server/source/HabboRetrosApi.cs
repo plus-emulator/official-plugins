@@ -43,7 +43,8 @@ public sealed record CheckReply(bool Voted, DateTime? NextVoteAt);
 /// </summary>
 public sealed class HabboRetrosApi(TimeProvider clock)
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(4);
+    /// <summary>Verify answers the client part, which waits 5 seconds, so the call to HabboRetros gets less.</summary>
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan DefaultRetry = TimeSpan.FromSeconds(60);
     private static readonly string[] TrustedHosts = ["habboretros.com", "www.habboretros.com"];

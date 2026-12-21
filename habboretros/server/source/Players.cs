@@ -20,10 +20,17 @@ public sealed class Sessions
     private readonly Dictionary<PlayerId, Session> _sessions = [];
     private readonly Lock _lock = new();
 
-    public void Start(PlayerId player, DateTime now, DateTime nextVoteAt)
+    public Session Start(PlayerId player, DateTime now, DateTime nextVoteAt)
     {
         lock (_lock) {
-            _sessions[player] = new Session(now) { NextVoteAt = nextVoteAt };
+            return _sessions[player] = new Session(now) { NextVoteAt = nextVoteAt };
+        }
+    }
+
+    public Session? Current(PlayerId player)
+    {
+        lock (_lock) {
+            return _sessions.GetValueOrDefault(player);
         }
     }
 
@@ -78,14 +85,16 @@ public sealed class PlayerState(ConfigStore config, IStorage storage, IClientMes
 
     public async ValueTask<PlayerRow> RowAsync(PlayerId player) => await storage.Table<PlayerRow>().GetAsync(player) ?? new PlayerRow { PlayerId = player };
 
-    /// <param name="websiteNextVoteAt">The next vote time that HabboRetros knows from a vote outside the hotel.</param>
+    public static DateTime Later(DateTime saved, DateTime? website) => website is { } other && other > saved ? other : saved;
+
+    /// <param name="website">What HabboRetros said about a vote on its website, when the plugin asked.</param>
     /// <param name="login">Decides the popup. The daily popup counts as shown when it is sent.</param>
-    public async ValueTask<StateMessage> BuildAsync(IPlayer player, DateTime? websiteNextVoteAt = null, bool login = false)
+    public async ValueTask<StateMessage> BuildAsync(IPlayer player, CheckReply? website = null, bool login = false)
     {
         var current = config.Current;
         var row = await RowAsync(player.Id);
         var now = Now;
-        var nextVoteAt = websiteNextVoteAt is { } website && website > row.NextVoteAt ? website : row.NextVoteAt;
+        var nextVoteAt = Later(row.NextVoteAt, website is { Voted: true } ? website.NextVoteAt : null);
         var configured = current.Connection.IsComplete;
         var canVote = configured && now >= nextVoteAt;
         var streak = Streak.IsAlive(row.Streak, row.LastVoteAt, now, current.GraceHours) ? row.Streak : 0;
@@ -147,18 +156,40 @@ public sealed class PlayerHandlers(
     PlayerState state,
     Sessions sessions,
     ConfigStore config,
-    HabboRetrosApi api,
+    WebsiteChecks checks,
     IClientMessages client,
+    IPlayers players,
     Votes votes,
     TimeProvider clock) : IEventHandler<ClientPartReady>, IEventHandler<PlayerLoggedOut>, IMessageHandler<SnoozeMessage>
 {
+    /// <summary>
+    /// Sends the state at once. A vote on the website of HabboRetros only changes what the window shows, never a reward, so
+    /// the check of HabboRetros may come later and send the state again.
+    /// </summary>
     public async ValueTask HandleAsync(ClientPartReady e, EventContext context)
     {
-        var row = await state.RowAsync(e.Player.Id);
-        var website = await WebsiteNextVoteAtAsync(e.Player, row);
-        sessions.Start(e.Player.Id, state.Now, website is { } next && next > row.NextVoteAt ? next : row.NextVoteAt);
-        await client.SendAsync(e.Player, await state.BuildAsync(e.Player, website, login: true));
-        await votes.PayOwedAsync(e.Player);
+        var player = e.Player;
+        var row = await state.RowAsync(player.Id);
+        var known = checks.Known(player.Id);
+        var session = sessions.Start(player.Id, state.Now, PlayerState.Later(row.NextVoteAt, known?.NextVoteAt));
+        await client.SendAsync(player, await state.BuildAsync(player, known, login: true));
+        await votes.PayOwedAsync(player);
+        var connection = config.Current.Connection;
+
+        if (known != null || !connection.IsComplete || state.Now < row.NextVoteAt) {
+            return;
+        }
+
+        var user = SignedUser.Create(player.Name, connection.Slug, connection.Secret, clock.GetUtcNow());
+        checks.Start(player.Id, connection, user, async reply =>
+        {
+            if (sessions.Current(player.Id) != session || players.Find(player.Id) is not { } online || !client.IsReady(online)) {
+                return;
+            }
+
+            sessions.Voted(player.Id, PlayerState.Later(row.NextVoteAt, reply.NextVoteAt));
+            await client.SendAsync(online, await state.BuildAsync(online, reply));
+        });
     }
 
     public ValueTask HandleAsync(PlayerLoggedOut e, EventContext context)
@@ -173,21 +204,6 @@ public sealed class PlayerHandlers(
         sessions.Snooze(context.Player.Id);
 
         return ValueTask.CompletedTask;
-    }
-
-    /// <summary>A vote on the website of HabboRetros hides the popup. It only changes what the window shows, never a reward.</summary>
-    private async ValueTask<DateTime?> WebsiteNextVoteAtAsync(IPlayer player, PlayerRow row)
-    {
-        var current = config.Current;
-
-        if (!current.Connection.IsComplete || state.Now < row.NextVoteAt) {
-            return null;
-        }
-
-        var user = SignedUser.Create(player.Name, current.Connection.Slug, current.Connection.Secret, clock.GetUtcNow());
-        var check = await api.CheckAsync(current.Connection, user);
-
-        return check.Value is { Voted: true, NextVoteAt: { } next } && next > state.Now ? next : null;
     }
 }
 
