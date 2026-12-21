@@ -25,9 +25,10 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     private readonly ConcurrentQueue<SeenRequest> _seen = new();
     private readonly Task _loop;
     private TaskCompletionSource? _held;
-    private TaskCompletionSource? _heldChecks;
+    private SemaphoreSlim? _checkGate;
     private int _holdCount;
     private int _verifies;
+    private int _answered;
 
     public FakeHabboRetros()
     {
@@ -46,6 +47,12 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     public int? FailWith { get; set; }
 
     public string? RetryAfter { get; set; }
+
+    /// <summary>The <c>Retry-After</c> values of the next answers with 429, in order. <see cref="RetryAfter"/> follows when it is empty.</summary>
+    public ConcurrentQueue<string> RetryAfters { get; } = new();
+
+    /// <summary>The message in the error body when <see cref="FailWith"/> is set.</summary>
+    public string? FailMessage { get; set; }
 
     /// <summary>When set, every API call answers 308 to the same path under <c>/moved</c> at this address, such as a move to www.</summary>
     public string? RedirectTo { get; set; }
@@ -72,10 +79,28 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
     public int CheckCalls => _seen.Count(request => request.Path == "/api/v2/votes/check");
 
-    /// <summary>Holds the answers of votes/check until <see cref="ReleaseChecks"/>.</summary>
-    public void HoldChecks() => _heldChecks = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>The answers that were sent, also those that nobody waited for any more.</summary>
+    public int Answered => Volatile.Read(ref _answered);
 
-    public void ReleaseChecks() => _heldChecks?.TrySetResult();
+    /// <summary>Holds the answers of votes/check, in the order they came, until <see cref="ReleaseOneCheck"/> or <see cref="ReleaseChecks"/>.</summary>
+    public void HoldChecks() => _checkGate = new SemaphoreSlim(0);
+
+    public void ReleaseOneCheck() => _checkGate?.Release();
+
+    public void ReleaseChecks()
+    {
+        var gate = _checkGate;
+        _checkGate = null;
+        gate?.Release(10_000);
+    }
+
+    /// <summary>True when a token of the vote was used.</summary>
+    public bool WasUsed(string voteId)
+    {
+        lock (_usedVotes) {
+            return _usedVotes.Contains(voteId);
+        }
+    }
 
     /// <summary>
     /// A token of a vote. The first verify of any token of the vote consumes the vote: every later verify of a token of the same
@@ -86,12 +111,14 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     /// <summary>A token that HabboRetros refuses with a reason, such as <c>expired</c>.</summary>
     public void AddRefused(string token, string reason, FakeVote? vote = null) => _tokens[token] = new Token(vote, reason, false);
 
-    /// <summary>Holds the answers of verify until this many verifies have arrived.</summary>
+    /// <summary>Holds the answers of verify until this many verifies have arrived, or until <see cref="ReleaseVerifies"/>.</summary>
     public void HoldVerifies(int count)
     {
         _holdCount = count;
         _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
+
+    public void ReleaseVerifies() => _held?.TrySetResult();
 
     public async ValueTask DisposeAsync()
     {
@@ -152,21 +179,41 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
         var (status, reply) = await ReplyAsync(request, path, body);
 
-        if (status == 429 && RetryAfter != null) {
-            context.Response.AddHeader("Retry-After", RetryAfter);
+        if (status == 429 && (RetryAfters.TryDequeue(out var next) ? next : RetryAfter) is { } retry) {
+            context.Response.AddHeader("Retry-After", retry);
         }
 
         var bytes = Encoding.UTF8.GetBytes(reply.ToJsonString());
-        context.Response.StatusCode = status;
-        context.Response.ContentType = "application/json";
-        await context.Response.OutputStream.WriteAsync(bytes);
-        context.Response.Close();
+
+        try {
+            context.Response.StatusCode = status;
+            context.Response.ContentType = "application/json";
+            await context.Response.OutputStream.WriteAsync(bytes);
+            context.Response.Close();
+        }
+        catch (Exception) {
+            // The plugin stopped waiting and closed the connection.
+        }
+
+        Interlocked.Increment(ref _answered);
     }
 
     private async Task<(int Status, JsonNode Reply)> ReplyAsync(HttpListenerRequest request, string path, string body)
     {
+        if (path == "/api/v2/vote-tokens/verify" && _held is { } held) {
+            if (Interlocked.Increment(ref _verifies) >= _holdCount) {
+                held.TrySetResult();
+            }
+
+            await held.Task;
+        }
+
+        if (path == "/api/v2/votes/check" && _checkGate is { } gate) {
+            await gate.WaitAsync();
+        }
+
         if (FailWith is { } failure) {
-            return (failure, Error(failure == 429 ? "rate_limited" : "server_error", failure == 429 ? "Too many requests." : "Something went wrong."));
+            return (failure, Error(failure == 429 ? "rate_limited" : "server_error", FailMessage ?? (failure == 429 ? "Too many requests." : "Something went wrong.")));
         }
 
         if (request.Headers["Authorization"] != $"Bearer {ExpectedKey}") {
@@ -175,12 +222,8 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
         switch (request.HttpMethod, path) {
             case ("POST", "/api/v2/vote-tokens/verify"):
-                return (200, await VerifyAsync(body));
+                return (200, Verify(body));
             case ("GET", "/api/v2/votes/check"):
-                if (_heldChecks is { } held) {
-                    await held.Task;
-                }
-
                 return Check(request.QueryString["user"] ?? "");
             case ("GET", "/api/v2/server"):
                 return (200, JsonNode.Parse(ServerReply.ToJsonString())!);
@@ -189,29 +232,29 @@ public sealed class FakeHabboRetros : IAsyncDisposable
         }
     }
 
-    private async Task<JsonNode> VerifyAsync(string body)
+    /// <summary>
+    /// The shapes of HabboRetros: a used token is still valid with <c>already_used</c>, and a rejected vote is valid with
+    /// <c>vote_rejected</c> and never <c>consumed_now</c>.
+    /// </summary>
+    private JsonNode Verify(string body)
     {
         var token = JsonNode.Parse(body)?["token"]?.GetValue<string>() ?? "";
-
-        if (_held is { } held) {
-            if (Interlocked.Increment(ref _verifies) >= _holdCount) {
-                held.TrySetResult();
-            }
-
-            await held.Task;
-        }
 
         if (!_tokens.TryGetValue(token, out var known)) {
             return Verdict(false, false, "invalid", null);
         }
 
         if (known.Reason != null) {
-            return Verdict(false, false, known.Reason, known.Vote);
+            return Verdict(known.Reason is "already_used" or "vote_rejected", false, known.Reason, known.Vote);
+        }
+
+        if (known.Vote is { Status: "rejected" }) {
+            return Verdict(true, false, "vote_rejected", known.Vote);
         }
 
         lock (_usedVotes) {
             if (known.Vote != null && !_usedVotes.Add(known.Vote.Id)) {
-                return Verdict(false, false, "already_used", known.Vote);
+                return Verdict(true, false, "already_used", known.Vote);
             }
         }
 
