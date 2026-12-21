@@ -11,7 +11,6 @@ export interface LinkRequest {}
 
 export interface MilestoneView {
     readonly day: number;
-    readonly repeat: boolean;
     readonly rewards: readonly RewardLine[];
 }
 
@@ -99,6 +98,7 @@ export interface StateMessage {
     readonly openIn: OpenIn;
     readonly toolbar: boolean;
     readonly hotelName: string;
+    readonly collect: boolean;
 }
 
 export interface TestAnswer {
@@ -110,6 +110,7 @@ export interface TestAnswer {
 
 export interface TestRequest {
     readonly apiKey: string;
+    readonly slug?: string;
 }
 
 export interface VerifyAnswer {
@@ -124,7 +125,7 @@ export interface VerifyRequest {
     readonly token: string;
 }
 
-export type VoteOutcome = 'Granted' | 'Pending' | 'Rejected' | 'AlreadyUsed' | 'SharedConnection' | 'AlreadyRewarded' | 'Expired' | 'Invalid' | 'WrongServer' | 'NotConfigured' | 'Unreachable' | 'RateLimited' | 'SlowDown';
+export type VoteOutcome = 'Granted' | 'Pending' | 'Rejected' | 'AlreadyUsed' | 'SharedConnection' | 'SetupNeedsCheck' | 'AlreadyRewarded' | 'Expired' | 'Invalid' | 'WrongServer' | 'NotConfigured' | 'Unreachable' | 'RateLimited' | 'SlowDown';
 
 export type WindowView = 'Vote' | 'Setup';
 

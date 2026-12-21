@@ -76,10 +76,6 @@
           "type": "int"
         },
         {
-          "name": "repeat",
-          "type": "bool"
-        },
-        {
           "name": "rewards",
           "type": "RewardLine[]"
         }
@@ -369,6 +365,10 @@
         {
           "name": "hotelName",
           "type": "string"
+        },
+        {
+          "name": "collect",
+          "type": "bool"
         }
       ]
     },
@@ -399,6 +399,11 @@
         {
           "name": "apiKey",
           "type": "string"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "optional": true
         }
       ]
     },
@@ -444,6 +449,7 @@
         "Rejected",
         "AlreadyUsed",
         "SharedConnection",
+        "SetupNeedsCheck",
         "AlreadyRewarded",
         "Expired",
         "Invalid",

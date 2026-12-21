@@ -294,7 +294,7 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
         setTest('busy');
 
         try {
-            setTest(await volt.messages.request(messages.test, { apiKey: form.apiKey }));
+            setTest(await volt.messages.request(messages.test, { apiKey: form.apiKey, slug: form.slug }));
         } catch {
             setTest({ ok: false, error: 'no_answer', message: '', server: null });
         }
@@ -341,7 +341,9 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
                                     <div className="habboretros-status" data-tone={test.ok ? 'good' : 'bad'}>
                                         {test.ok && test.server
                                             ? volt.text('habboretros.setup.test_ok', { name: test.server.name, rank: test.server.rank, votes: test.server.votesToday })
-                                            : `${volt.text(`habboretros.setup.error.${test.error}`)} ${test.message}`.trim()}
+                                            : test.error === 'wrong_slug'
+                                              ? volt.text('habboretros.setup.error.wrong_slug', { slug: test.message })
+                                              : `${volt.text(`habboretros.setup.error.${test.error}`)} ${test.message}`.trim()}
                                     </div>
                                 )}
                             </div>
