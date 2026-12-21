@@ -86,9 +86,9 @@ export default definePlugin({
             view.set({ kind: 'checking' });
             volt.windows.open(MAIN);
 
+            // The token stays in lastToken, so "Try again" can send it again.
             const timer = volt.timers.after(CHECK_WAIT_MS, () => {
                 checking = null;
-                lastToken = null;
                 view.set({ kind: 'problem', code: 'no_answer' });
             });
 
@@ -99,15 +99,15 @@ export default definePlugin({
             } catch {
                 timer.cancel();
                 checking = null;
-                lastToken = null;
                 view.set({ kind: 'problem', code: 'no_answer' });
             }
         };
 
         volt.messages.on(messages.verified, (answer) => {
-            if (!checking || answer.token !== checking.token) return;
+            // An answer that comes after the wait ended still counts, as long as no other token was sent since.
+            if (answer.token !== (checking?.token ?? lastToken)) return;
 
-            checking.timer.cancel();
+            checking?.timer.cancel();
             checking = null;
             if (!RETRY_OUTCOMES.includes(answer.outcome)) lastToken = null;
             view.set({ kind: 'result', answer });
@@ -189,7 +189,7 @@ export default definePlugin({
 
                 return answer.ok ? answer.url : null;
             } catch {
-                view.set({ kind: 'problem', code: 'no_answer' });
+                view.set({ kind: 'problem', code: 'link_failed' });
 
                 return null;
             }

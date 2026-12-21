@@ -213,10 +213,10 @@ const Granted = ({ volt, answer, actions }: { volt: VoltPluginApi; answer: Verif
 );
 
 /** HabboRetros did not look at the token, so the same token can go again. */
-const SAME_TOKEN = new Set(['Unreachable', 'RateLimited', 'SlowDown']);
+const SAME_TOKEN = new Set(['Unreachable', 'RateLimited', 'SlowDown', 'no_answer']);
 
 /** A new vote link can help. The other outcomes are final for this vote. */
-const NEW_LINK = new Set(['Expired', 'Invalid', 'no_answer', 'link_failed', 'popup_blocked']);
+const NEW_LINK = new Set(['Expired', 'Invalid', 'link_failed', 'popup_blocked']);
 
 const OutcomeNotice = ({ volt, code, actions }: { volt: VoltPluginApi; code: string; actions: VoteActions }) => {
     const known = (OUTCOME_KEYS as Record<string, string>)[code] ?? `habboretros.problem.${code}`;
