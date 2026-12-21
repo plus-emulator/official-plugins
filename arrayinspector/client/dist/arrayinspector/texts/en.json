@@ -1,0 +1,23 @@
+{
+    "arrayinspector.open": "Contents",
+    "arrayinspector.title": "Array contents",
+    "arrayinspector.variable": "Variable: %name%",
+    "arrayinspector.refresh": "Refresh",
+    "arrayinspector.owner.furni": "Furni id",
+    "arrayinspector.owner.user": "User id",
+    "arrayinspector.load": "Load",
+    "arrayinspector.no_answer": "The hotel sent no contents for this array.",
+    "arrayinspector.not_array": "This variable is not an array, or this owner has no value for it yet.",
+    "arrayinspector.empty": "This array holds nothing yet.",
+    "arrayinspector.summary": "Holding %filled% of %length% indexes",
+    "arrayinspector.index": "Index",
+    "arrayinspector.value": "Value",
+    "arrayinspector.edit": "Index %index%",
+    "arrayinspector.save": "Save",
+    "arrayinspector.set.NotWritable": "This array cannot be changed.",
+    "arrayinspector.set.NotFound": "This index is not in the array any more.",
+    "arrayinspector.set.BadValue": "The array does not take this value.",
+    "arrayinspector.previous": "Previous",
+    "arrayinspector.next": "Next",
+    "arrayinspector.page": "Page %page% of %pages%"
+}
