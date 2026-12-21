@@ -99,23 +99,18 @@
         if (target) target.postMessage({ type: 'habboretros.vote', token }, location.origin);
     } catch (failure) {}
 
-    // Same keys as src/vote.ts. A tab that lost its opener keeps the token for the attempt that the hotel tab started, at most 10 minutes.
+    // Same keys as src/vote.ts. A tab that lost its opener keeps the token only for the attempt that this tab got from the hotel tab
+    // that opened it, at most 10 minutes. Any other attempt may belong to another player, so it never gets the token.
     const ATTEMPT = 'habboretros.attempt.';
     const KEPT = 'habboretros.token.';
     const read = (key) => {
         try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (failure) { return null; }
     };
-    const fresh = (id) => {
-        const attempt = id && read(ATTEMPT + id);
-        return !!attempt && Date.now() - attempt.at <= 10 * 60000;
-    };
     const attemptOfThisTab = () => {
         let id = null;
         try { id = sessionStorage.getItem('habboretros.attempt'); } catch (failure) {}
-        if (fresh(id)) return id;
-        let open = [];
-        try { open = Object.keys(localStorage).filter((key) => key.startsWith(ATTEMPT)).map((key) => key.slice(ATTEMPT.length)).filter(fresh); } catch (failure) {}
-        return open.length === 1 ? open[0] : null;
+        const attempt = id && read(ATTEMPT + id);
+        return attempt && Date.now() - attempt.at <= 10 * 60000 ? id : null;
     };
 
     setTimeout(() => {

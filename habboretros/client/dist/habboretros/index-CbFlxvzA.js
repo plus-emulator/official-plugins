@@ -11,12 +11,13 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 }), h = ((e) => Object.freeze({ ...e }))({
 	open: f("habboretros.open"),
 	state: f("habboretros.state"),
+	verified: f("habboretros.verified"),
 	snooze: p("habboretros.snooze"),
+	verify: p("habboretros.verify"),
 	link: m("habboretros.link"),
 	save: m("habboretros.save"),
 	setup: m("habboretros.setup"),
-	test: m("habboretros.test"),
-	verify: m("habboretros.verify")
+	test: m("habboretros.test")
 }), g = globalThis.__voltSharedModules.react, _ = (e, t) => e[t], v = /* @__PURE__ */ _(g, "useEffect"), y = /* @__PURE__ */ _(g, "useLayoutEffect"), b = /* @__PURE__ */ _(g, "useMemo"), x = /* @__PURE__ */ _(g, "useRef"), S = /* @__PURE__ */ _(g, "useState"), ee = "habboretros.received", C = /^[A-Za-z0-9._~-]{1,2048}$/, w = (e) => typeof e == "object" && !!e && e.type === "habboretros.vote" && typeof e.token == "string" && C.test(e.token), T = "habboretros.attempt.", E = "habboretros.token.", D = "habboretros.attempt", O = 6e5, k = (e) => {
 	try {
 		return JSON.parse(localStorage.getItem(e) ?? "null");
@@ -36,7 +37,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		})), sessionStorage.setItem(D, t);
 	} catch {}
 	return t;
-}, j = A, M = (e) => e?.startsWith(E) ?? !1, ne = (e) => {
+}, j = A, M = (e) => e?.startsWith(E) ?? !1, N = (e) => {
 	let t = [], n = [];
 	try {
 		n = Object.keys(localStorage).filter((e) => e.startsWith(T));
@@ -46,29 +47,29 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		!i || Date.now() - i.at > O ? A(n) : a && i.player === e.toLowerCase() && (A(n), C.test(a.token) && t.push(a.token));
 	}
 	return t;
-}, N = (e, t) => e.milestones.flatMap((e) => e.rewards).filter((e) => t === e.day || e.repeat && t % e.day === 0), re = (e, t) => {
-	for (let n = t; n <= t + 365; n++) if (N(e, n).length > 0) return n;
+}, P = (e, t) => e.milestones.flatMap((e) => e.rewards).filter((e) => t === e.day || e.repeat && t % e.day === 0), ne = (e, t) => {
+	for (let n = t; n <= t + 365; n++) if (P(e, n).length > 0) return n;
 	return null;
-}, P = 7, ie = (e) => {
-	let t = e.nextDay, n = re(e, t), r = n !== null && n - t < P ? n : t + P - 1, i = Math.max(1, r - P + 1), a = [];
+}, F = 7, re = (e) => {
+	let t = e.nextDay, n = ne(e, t), r = n !== null && n - t < F ? n : t + F - 1, i = Math.max(1, r - F + 1), a = [];
 	for (let n = i; n <= r; n++) a.push({
 		day: n,
 		done: n < t,
 		next: n === t,
-		bonus: N(e, n)
+		bonus: P(e, n)
 	});
 	return a;
-}, ae = (e) => String(e).padStart(2, "0"), oe = (e, t, n = Date.now()) => {
+}, ie = (e) => String(e).padStart(2, "0"), ae = (e, t, n = Date.now()) => {
 	let r = Math.max(0, Math.ceil((t.getTime() - n) / 6e4)), i = Math.floor(r / 60);
 	return r < 1 ? e.text("habboretros.time.soon") : i === 0 ? e.text("habboretros.time.minutes", { minutes: r }) : e.text("habboretros.time.hours", {
 		hours: i,
-		minutes: ae(r % 60)
+		minutes: ie(r % 60)
 	});
-}, F = (e, t) => e.gameData.currency(t).name || e.text("habboretros.reward.points", { type: t }), I = (e, t) => {
+}, oe = (e, t) => e.gameData.currency(t).name || e.text("habboretros.reward.points", { type: t }), I = (e, t) => {
 	switch (t.kind) {
 		case "Currency": return e.text("habboretros.reward.currency", {
 			amount: t.amount.toLocaleString(),
-			name: F(e, t.currency)
+			name: oe(e, t.currency)
 		});
 		case "Furni": {
 			let n = e.gameData.furni(t.furniClientId, t.wallFurni ? "wall" : "floor")?.name || t.furniName;
@@ -90,6 +91,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	AlreadyUsed: "habboretros.outcome.already_used",
 	SharedConnection: "habboretros.outcome.shared_connection",
 	SetupNeedsCheck: "habboretros.outcome.setup_needs_check",
+	StaffCheck: "habboretros.outcome.staff_check",
 	AlreadyRewarded: "habboretros.outcome.already_rewarded",
 	Expired: "habboretros.outcome.expired",
 	Invalid: "habboretros.outcome.invalid",
@@ -104,13 +106,13 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 }, le = (e) => e.toLocaleTimeString([], {
 	hour: "2-digit",
 	minute: "2-digit"
-}), L = globalThis.__voltSharedModules["react/jsx-runtime"], R = (e, t) => e[t], z = /* @__PURE__ */ R(L, "Fragment"), B = /* @__PURE__ */ R(L, "jsx"), V = /* @__PURE__ */ R(L, "jsxs"), ue = (e) => e + e % 2, de = ({ children: e }) => {
+}), L = globalThis.__voltSharedModules["react/jsx-runtime"], R = (e, t) => e[t], z = /* @__PURE__ */ R(L, "Fragment"), B = /* @__PURE__ */ R(L, "jsx"), V = /* @__PURE__ */ R(L, "jsxs"), H = (e) => e + e % 2, U = ({ children: e }) => {
 	let t = x(null);
 	return y(() => {
 		let e = t.current, n = e?.firstElementChild;
 		if (!e || !(n instanceof HTMLElement)) return;
 		let r = () => {
-			e.style.width = `${ue(n.offsetWidth)}px`, e.style.height = `${ue(n.offsetHeight)}px`;
+			e.style.width = `${H(n.offsetWidth)}px`, e.style.height = `${H(n.offsetHeight)}px`;
 		}, i = new ResizeObserver(r);
 		return r(), i.observe(n), () => i.disconnect();
 	}, []), /* @__PURE__ */ B("div", {
@@ -118,9 +120,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		ref: t,
 		children: e
 	});
-}, et = (e, t, n) => Math.max(1, Math.min(n, Math.floor(t / e.width), Math.floor(t / e.height))), H = ({ src: e, room: t, largest: n }) => {
-	let [r, i] = S(null), a = r?.src === e ? r : null, o = a ? et(a, t, n) : 1;
-	return e ? /* @__PURE__ */ B(de, { children: /* @__PURE__ */ B("img", {
+}, W = (e, t, n) => Math.max(1, Math.min(n, Math.floor(t / e.width), Math.floor(t / e.height))), G = ({ src: e, room: t, largest: n }) => {
+	let [r, i] = S(null), a = r?.src === e ? r : null, o = a ? W(a, t, n) : 1;
+	return e ? /* @__PURE__ */ B(U, { children: /* @__PURE__ */ B("img", {
 		src: e,
 		alt: "",
 		draggable: !1,
@@ -134,32 +136,32 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			height: a.height * o
 		} : { visibility: "hidden" }
 	}) }) : null;
-}, U = 40, W = ({ volt: e, reward: t, room: n }) => {
+}, ue = 40, K = ({ volt: e, reward: t, room: n }) => {
 	switch (t.kind) {
-		case "Currency": return /* @__PURE__ */ B(H, {
+		case "Currency": return /* @__PURE__ */ B(G, {
 			src: e.gameData.currency(t.currency).iconUrl,
 			room: n,
 			largest: 4
 		});
-		case "Furni": return /* @__PURE__ */ B(H, {
+		case "Furni": return /* @__PURE__ */ B(G, {
 			src: e.gameData.furni(t.furniClientId, t.wallFurni ? "wall" : "floor")?.iconUrl ?? "",
 			room: n,
 			largest: 2
 		});
-		case "Badge": return /* @__PURE__ */ B(de, { children: /* @__PURE__ */ B(d, {
+		case "Badge": return /* @__PURE__ */ B(U, { children: /* @__PURE__ */ B(d, {
 			code: t.badge,
-			scale: et({
-				width: U,
-				height: U
+			scale: W({
+				width: ue,
+				height: ue
 			}, n, 2)
 		}) });
-		case "Effect": return /* @__PURE__ */ B(H, {
+		case "Effect": return /* @__PURE__ */ B(G, {
 			src: e.asset("img/effect.png"),
 			room: n,
 			largest: 3
 		});
 	}
-}, tt = (e, t) => t.kind === "Currency" ? t.amount.toLocaleString() : I(e, t), nt = ({ volt: e, reward: t, bonus: n, room: r = 56 }) => /* @__PURE__ */ V("div", {
+}, de = (e, t) => t.kind === "Currency" ? t.amount.toLocaleString() : I(e, t), et = ({ volt: e, reward: t, bonus: n, room: r = 56 }) => /* @__PURE__ */ V("div", {
 	className: "habboretros-reward",
 	"data-kind": t.kind,
 	"data-bonus": n || void 0,
@@ -167,7 +169,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	children: [/* @__PURE__ */ B("div", {
 		className: "habboretros-reward__art",
 		style: { height: r },
-		children: /* @__PURE__ */ B(W, {
+		children: /* @__PURE__ */ B(K, {
 			volt: e,
 			reward: t,
 			room: r
@@ -175,9 +177,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	}), /* @__PURE__ */ B("div", {
 		className: "habboretros-reward__label",
 		"data-amount": t.kind === "Currency" || void 0,
-		children: tt(e, t)
+		children: de(e, t)
 	})]
-}), rt = {
+}), tt = {
 	day: 0,
 	repeat: !1,
 	kind: "Currency",
@@ -190,11 +192,11 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	badge: "",
 	effectId: 0,
 	effectSeconds: 3600
-}, G = [
+}, nt = [
 	-1,
 	0,
 	5
-], K = null, it = (e) => K ??= fetch(e.state.config("furnidata.url", "").replace("%timestamp%", String(Date.now()))).then((e) => e.json()).then((e) => [...(e.roomitemtypes?.furnitype ?? []).map((e) => ({
+], rt = null, it = (e) => rt ??= fetch(e.state.config("furnidata.url", "").replace("%timestamp%", String(Date.now()))).then((e) => e.json()).then((e) => [...(e.roomitemtypes?.furnitype ?? []).map((e) => ({
 	id: e.id,
 	className: e.classname,
 	name: e.name || e.classname,
@@ -204,7 +206,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	className: e.classname,
 	name: e.name || e.classname,
 	wall: !0
-}))]).catch(() => (K = null, [])), at = ({ volt: e, onPick: t }) => {
+}))]).catch(() => (rt = null, [])), at = ({ volt: e, onPick: t }) => {
 	let [n, r] = S(""), [i, o] = S(null);
 	v(() => {
 		n.length >= 2 && i === null && it(e).then(o);
@@ -252,9 +254,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 }, q = (e, t) => {
 	let n = Number.parseInt(e, 10);
 	return Number.isFinite(n) ? n : t;
-}, ot = ({ volt: e, bonus: t, onAdd: n }) => {
+}, J = ({ volt: e, bonus: t, onAdd: n }) => {
 	let [i, s] = S({
-		...rt,
+		...tt,
 		day: t ? 7 : 0
 	}), l = (e) => s((t) => ({
 		...t,
@@ -267,9 +269,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	].map((t) => ({
 		value: t,
 		label: e.text(`habboretros.kind.${t.toLowerCase()}`)
-	})), d = [...G, ...G.includes(i.currency) ? [] : [i.currency]].map((t) => ({
+	})), d = [...nt, ...nt.includes(i.currency) ? [] : [i.currency]].map((t) => ({
 		value: t,
-		label: F(e, t)
+		label: oe(e, t)
 	})), f = i.kind === "Currency" && i.amount > 0 || i.kind === "Furni" && i.furniName !== "" && i.amount >= 1 && i.amount <= 100 || i.kind === "Badge" && i.badge.trim() !== "" || i.kind === "Effect" && i.effectId > 0 && i.effectSeconds > 0;
 	return /* @__PURE__ */ V("div", {
 		className: "habboretros-form",
@@ -328,7 +330,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 				className: "habboretros-form__picked",
 				children: [/* @__PURE__ */ B("span", {
 					className: "habboretros-list__art",
-					children: /* @__PURE__ */ B(W, {
+					children: /* @__PURE__ */ B(K, {
 						volt: e,
 						reward: {
 							...i,
@@ -359,13 +361,14 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					})]
 				})]
 			})] }),
-			i.kind === "Badge" && /* @__PURE__ */ V("label", {
-				className: "habboretros-field",
-				children: [/* @__PURE__ */ B("span", { children: e.text("habboretros.setup.badge") }), /* @__PURE__ */ B(a, {
+			i.kind === "Badge" && /* @__PURE__ */ B(Y, {
+				label: e.text("habboretros.setup.badge"),
+				hint: e.text("habboretros.setup.badge_hint"),
+				children: /* @__PURE__ */ B(a, {
 					value: i.badge,
 					maxLength: 35,
 					onChange: (e) => l({ badge: e.toUpperCase().replace(/\s/g, "") })
-				})]
+				})
 			}),
 			i.kind === "Effect" && /* @__PURE__ */ V("div", {
 				className: "habboretros-form__row",
@@ -400,7 +403,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			})
 		]
 	});
-}, st = ({ volt: e, rewards: t, onRemove: n }) => t.length === 0 ? /* @__PURE__ */ B("div", {
+}, ot = ({ volt: e, rewards: t, onRemove: n }) => t.length === 0 ? /* @__PURE__ */ B("div", {
 	className: "habboretros-empty",
 	children: e.text("habboretros.setup.no_rewards")
 }) : /* @__PURE__ */ B("ul", {
@@ -410,7 +413,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		children: [
 			/* @__PURE__ */ B("span", {
 				className: "habboretros-list__art",
-				children: /* @__PURE__ */ B(W, {
+				children: /* @__PURE__ */ B(K, {
 					volt: e,
 					reward: t,
 					room: 32
@@ -429,7 +432,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			})
 		]
 	}, r))
-}), ct = ({ volt: e, value: t }) => {
+}), st = ({ volt: e, value: t }) => {
 	if (!t) return /* @__PURE__ */ B(z, { children: e.text("habboretros.setup.not_saved") });
 	let [n, r = ""] = e.text("habboretros.setup.saved_as", { value: "\0" }).split("\0");
 	return /* @__PURE__ */ V(z, { children: [
@@ -440,14 +443,14 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		}),
 		r
 	] });
-}, J = ({ label: e, hint: t, children: n }) => /* @__PURE__ */ V("label", {
+}, Y = ({ label: e, hint: t, children: n }) => /* @__PURE__ */ V("label", {
 	className: "habboretros-field",
 	children: [
 		/* @__PURE__ */ B("span", { children: e }),
 		n,
 		t && /* @__PURE__ */ B("small", { children: t })
 	]
-}), lt = ({ volt: e, onPreview: t }) => {
+}), ct = ({ volt: e, onPreview: t }) => {
 	let [u, d] = S("connection"), [f, p] = S(null), [m, g] = S(null), [_, y] = S(null), [b, x] = S(null), [ee, C] = S(!1), w = ce(e), T = (e) => {
 		p(e), g({
 			...e,
@@ -528,14 +531,14 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		}
 	}, M = async () => {
 		await navigator.clipboard?.writeText(w), C(!0);
-	}, ne = [
+	}, N = [
 		"Daily",
 		"EveryLogin",
 		"Never"
 	].map((t) => ({
 		value: t,
 		label: e.text(`habboretros.setup.popup.${t.toLowerCase()}`)
-	})), N = ["Window", "Tab"].map((t) => ({
+	})), P = ["Window", "Tab"].map((t) => ({
 		value: t,
 		label: e.text(`habboretros.setup.open.${t.toLowerCase()}`)
 	}));
@@ -554,7 +557,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					className: "habboretros-setup__page",
 					children: [
 						u === "connection" && /* @__PURE__ */ V(z, { children: [
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.slug"),
 								hint: e.text("habboretros.setup.slug_hint"),
 								children: /* @__PURE__ */ B(a, {
@@ -564,9 +567,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 									placeholder: "my-hotel"
 								})
 							}),
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.api_key"),
-								hint: /* @__PURE__ */ B(ct, {
+								hint: /* @__PURE__ */ B(st, {
 									volt: e,
 									value: f.apiKey
 								}),
@@ -577,9 +580,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 									placeholder: "hrk_..."
 								})
 							}),
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.secret"),
-								hint: /* @__PURE__ */ B(ct, {
+								hint: /* @__PURE__ */ B(st, {
 									volt: e,
 									value: f.secret
 								}),
@@ -628,15 +631,15 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 							})
 						] }),
 						u === "behaviour" && /* @__PURE__ */ V(z, { children: [
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.popup"),
 								children: /* @__PURE__ */ B(c, {
-									options: ne,
+									options: N,
 									value: m.popup,
 									onChange: (e) => D({ popup: e })
 								})
 							}),
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.delay", { seconds: m.popupDelaySeconds }),
 								children: /* @__PURE__ */ B(l, {
 									value: m.popupDelaySeconds,
@@ -645,16 +648,16 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 									onChange: (e) => D({ popupDelaySeconds: e })
 								})
 							}),
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.open_in"),
 								hint: e.text("habboretros.setup.open_hint"),
 								children: /* @__PURE__ */ B(c, {
-									options: N,
+									options: P,
 									value: m.openIn,
 									onChange: (e) => D({ openIn: e })
 								})
 							}),
-							/* @__PURE__ */ B(J, {
+							/* @__PURE__ */ B(Y, {
 								label: e.text("habboretros.setup.grace", { hours: m.graceHours }),
 								hint: e.text("habboretros.setup.grace_hint"),
 								children: /* @__PURE__ */ B(l, {
@@ -680,12 +683,12 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 								className: "habboretros-setup__heading",
 								children: e.text("habboretros.setup.every_vote")
 							}),
-							/* @__PURE__ */ B(st, {
+							/* @__PURE__ */ B(ot, {
 								volt: e,
 								rewards: O.filter(({ reward: e }) => e.day === 0),
 								onRemove: k
 							}),
-							/* @__PURE__ */ B(ot, {
+							/* @__PURE__ */ B(J, {
 								volt: e,
 								bonus: !1,
 								onAdd: A
@@ -694,12 +697,12 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 								className: "habboretros-setup__heading",
 								children: e.text("habboretros.setup.bonuses")
 							}),
-							/* @__PURE__ */ B(st, {
+							/* @__PURE__ */ B(ot, {
 								volt: e,
 								rewards: O.filter(({ reward: e }) => e.day > 0),
 								onRemove: k
 							}),
-							/* @__PURE__ */ B(ot, {
+							/* @__PURE__ */ B(J, {
 								volt: e,
 								bonus: !0,
 								onAdd: A
@@ -731,34 +734,34 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			]
 		})
 	});
-}, ut = () => {
+}, lt = () => {
 	let [e, t] = S(Date.now());
 	return v(() => {
 		let e = window.setInterval(() => t(Date.now()), 3e4);
 		return () => window.clearInterval(e);
 	}, []), e;
-}, Y = ({ volt: e, name: t }) => /* @__PURE__ */ B("img", {
+}, X = ({ volt: e, name: t }) => /* @__PURE__ */ B("img", {
 	className: "habboretros-icon",
 	src: e.asset(`img/${t}.png`),
 	alt: "",
 	draggable: !1
-}), X = ({ volt: e, rewards: t, bonus: n, room: r }) => /* @__PURE__ */ B("div", {
+}), Z = ({ volt: e, rewards: t, bonus: n, room: r }) => /* @__PURE__ */ B("div", {
 	className: "habboretros-rewards",
 	"data-count": Math.min(t.length, 4),
-	children: t.map((t, i) => /* @__PURE__ */ B(nt, {
+	children: t.map((t, i) => /* @__PURE__ */ B(et, {
 		volt: e,
 		reward: t,
 		bonus: n,
 		room: r
 	}, i))
-}), dt = ({ volt: e, state: t, canVote: n }) => {
-	let r = ie(t), i = re(t, t.nextDay), a;
+}), ut = ({ volt: e, state: t, canVote: n }) => {
+	let r = re(t), i = ne(t, t.nextDay), a;
 	return a = i === null ? e.text("habboretros.streak.keep") : i === t.nextDay ? e.text(n ? "habboretros.streak.bonus_today" : "habboretros.streak.bonus_next") : e.text("habboretros.streak.bonus_in", { days: i - t.streak }), /* @__PURE__ */ V("section", {
 		className: "habboretros-streak",
 		children: [/* @__PURE__ */ V("div", {
 			className: "habboretros-streak__head",
 			children: [
-				/* @__PURE__ */ B(Y, {
+				/* @__PURE__ */ B(X, {
 					volt: e,
 					name: "flame"
 				}),
@@ -786,11 +789,11 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 				"data-bonus": t.bonus.length > 0 || void 0,
 				children: [/* @__PURE__ */ B("div", {
 					className: "habboretros-track__node",
-					children: t.bonus.length > 0 ? /* @__PURE__ */ B(W, {
+					children: t.bonus.length > 0 ? /* @__PURE__ */ B(K, {
 						volt: e,
 						reward: t.bonus[0],
 						room: 28
-					}) : t.done ? /* @__PURE__ */ B(Y, {
+					}) : t.done ? /* @__PURE__ */ B(X, {
 						volt: e,
 						name: "tick"
 					}) : /* @__PURE__ */ B("span", { children: t.day })
@@ -801,9 +804,9 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			}, t.day))
 		})]
 	});
-}, en = ({ volt: e, state: t, actions: n, preview: i }) => {
-	let a = ut();
-	if (!t.configured) return /* @__PURE__ */ B(Z, {
+}, dt = ({ volt: e, state: t, actions: n, preview: i }) => {
+	let a = lt();
+	if (!t.configured) return /* @__PURE__ */ B(Q, {
 		volt: e,
 		icon: "info",
 		title: e.text("habboretros.not_set_up.title"),
@@ -814,7 +817,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			children: e.text("habboretros.close")
 		})
 	});
-	let o = t.canVote || i, s = t.milestones.length > 0 ? ie(t).find((e) => e.next)?.bonus ?? [] : [];
+	let o = t.canVote || i, s = t.milestones.length > 0 ? re(t).find((e) => e.next)?.bonus ?? [] : [];
 	return /* @__PURE__ */ V(z, { children: [
 		/* @__PURE__ */ V("section", {
 			className: "habboretros-hero",
@@ -827,14 +830,14 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					className: "habboretros-hero__kicker",
 					children: e.text("habboretros.main.kicker")
 				}),
-				/* @__PURE__ */ B(X, {
+				/* @__PURE__ */ B(Z, {
 					volt: e,
 					rewards: t.today,
 					room: 64
 				}),
 				s.length > 0 && /* @__PURE__ */ V("div", {
 					className: "habboretros-hero__bonus",
-					children: [/* @__PURE__ */ B("span", { children: e.text("habboretros.main.bonus_today") }), /* @__PURE__ */ B(X, {
+					children: [/* @__PURE__ */ B("span", { children: e.text("habboretros.main.bonus_today") }), /* @__PURE__ */ B(Z, {
 						volt: e,
 						rewards: s,
 						bonus: !0,
@@ -842,7 +845,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					})]
 				})
 			] }) : t.collect ? /* @__PURE__ */ V(z, { children: [
-				/* @__PURE__ */ B(Y, {
+				/* @__PURE__ */ B(X, {
 					volt: e,
 					name: "gift"
 				}),
@@ -855,7 +858,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					children: e.text("habboretros.collect.text")
 				})
 			] }) : /* @__PURE__ */ V(z, { children: [
-				/* @__PURE__ */ B(Y, {
+				/* @__PURE__ */ B(X, {
 					volt: e,
 					name: "voted"
 				}),
@@ -865,11 +868,11 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 				}),
 				/* @__PURE__ */ B("div", {
 					className: "habboretros-hero__time",
-					children: e.text("habboretros.voted.next", { time: oe(e, new Date(t.nextVoteAt), a) })
+					children: e.text("habboretros.voted.next", { time: ae(e, new Date(t.nextVoteAt), a) })
 				})
 			] })]
 		}),
-		/* @__PURE__ */ B(dt, {
+		/* @__PURE__ */ B(ut, {
 			volt: e,
 			state: t,
 			canVote: o || t.collect
@@ -918,13 +921,13 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			})
 		})
 	] });
-}, Z = ({ volt: e, icon: t, title: n, text: r, children: i }) => /* @__PURE__ */ V("div", {
+}, Q = ({ volt: e, icon: t, title: n, text: r, children: i }) => /* @__PURE__ */ V("div", {
 	className: "habboretros-notice",
 	"data-icon": t,
 	children: [
 		/* @__PURE__ */ B("div", {
 			className: "habboretros-notice__badge",
-			children: /* @__PURE__ */ B(Y, {
+			children: /* @__PURE__ */ B(X, {
 				volt: e,
 				name: t
 			})
@@ -942,7 +945,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			children: i
 		})
 	]
-}), tn = ({ volt: e, url: t, actions: n, frame: i }) => /* @__PURE__ */ V("div", {
+}), en = ({ volt: e, url: t, actions: n, frame: i }) => /* @__PURE__ */ V("div", {
 	className: "habboretros-frame",
 	children: [/* @__PURE__ */ B("div", {
 		className: "habboretros-frame__box",
@@ -965,7 +968,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			children: e.text("habboretros.frame.browser")
 		})]
 	})]
-}), nn = ({ volt: e, answer: t, actions: n }) => /* @__PURE__ */ V(z, { children: [
+}), tn = ({ volt: e, answer: t, actions: n }) => /* @__PURE__ */ V(z, { children: [
 	/* @__PURE__ */ V("section", {
 		className: "habboretros-hero",
 		"data-result": !0,
@@ -983,7 +986,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 				className: "habboretros-hero__title",
 				children: e.text("habboretros.result.title")
 			}),
-			/* @__PURE__ */ B(X, {
+			/* @__PURE__ */ B(Z, {
 				volt: e,
 				rewards: t.rewards,
 				room: 64
@@ -998,11 +1001,11 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		className: "habboretros-bonus",
 		children: [/* @__PURE__ */ V("div", {
 			className: "habboretros-bonus__title",
-			children: [/* @__PURE__ */ B(Y, {
+			children: [/* @__PURE__ */ B(X, {
 				volt: e,
 				name: "gift"
 			}), e.text("habboretros.result.bonus", { day: t.streak })]
-		}), /* @__PURE__ */ B(X, {
+		}), /* @__PURE__ */ B(Z, {
 			volt: e,
 			rewards: t.bonus,
 			bonus: !0,
@@ -1024,26 +1027,26 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			})
 		})
 	})
-] }), Q = /* @__PURE__ */ new Set([
+] }), nn = /* @__PURE__ */ new Set([
 	"Unreachable",
 	"RateLimited",
-	"SlowDown"
+	"SlowDown",
+	"no_answer"
 ]), rn = /* @__PURE__ */ new Set([
 	"Expired",
 	"Invalid",
-	"no_answer",
 	"link_failed",
 	"popup_blocked"
 ]), an = ({ volt: e, code: t, actions: n }) => {
 	let i = se[t] ?? `habboretros.problem.${t}`, a = e.text(i) === i ? "habboretros.problem.other" : i;
-	return /* @__PURE__ */ V(Z, {
+	return /* @__PURE__ */ V(Q, {
 		volt: e,
 		icon: t === "Pending" ? "clock" : t === "SharedConnection" || t === "AlreadyRewarded" || t === "AlreadyUsed" ? "info" : "warning",
 		title: e.text(`${a}_title`),
 		text: e.text(a),
-		children: [(Q.has(t) || rn.has(t)) && /* @__PURE__ */ B(r, {
+		children: [(nn.has(t) || rn.has(t)) && /* @__PURE__ */ B(r, {
 			variant: "secondary",
-			onClick: Q.has(t) ? n.retry : n.back,
+			onClick: nn.has(t) ? n.retry : n.back,
 			children: e.text("habboretros.try_again")
 		}), /* @__PURE__ */ B(r, {
 			variant: "secondary",
@@ -1052,18 +1055,20 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		})]
 	});
 }, on = ({ volt: e, state: t, view: i, preview: a, actions: o, frame: c }) => {
-	let l = t.use(), u = i.use(), d = a.use(), f = l?.hotelName || e.state.config("hotel.name", "") || e.text("habboretros.the_hotel"), p;
-	return p = l ? u.kind === "main" ? /* @__PURE__ */ B(en, {
+	let l = t.use(), u = i.use();
+	v(() => o.closed, [o]);
+	let d = a.use(), f = l?.hotelName || e.state.config("hotel.name", "") || e.text("habboretros.the_hotel"), p;
+	return p = l ? u.kind === "main" ? /* @__PURE__ */ B(dt, {
 		volt: e,
 		state: l,
 		actions: o,
 		preview: d
-	}) : u.kind === "frame" ? /* @__PURE__ */ B(tn, {
+	}) : u.kind === "frame" ? /* @__PURE__ */ B(en, {
 		volt: e,
 		url: u.url,
 		actions: o,
 		frame: c
-	}) : u.kind === "waiting" ? /* @__PURE__ */ V(Z, {
+	}) : u.kind === "waiting" ? /* @__PURE__ */ V(Q, {
 		volt: e,
 		icon: "tab",
 		title: e.text("habboretros.waiting.title"),
@@ -1080,7 +1085,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 	}) : u.kind === "checking" ? /* @__PURE__ */ V("div", {
 		className: "habboretros-checking",
 		children: [/* @__PURE__ */ B(s, {}), /* @__PURE__ */ B("div", { children: e.text("habboretros.checking") })]
-	}) : u.kind === "result" && u.answer.outcome === "Granted" ? /* @__PURE__ */ B(nn, {
+	}) : u.kind === "result" && u.answer.outcome === "Granted" ? /* @__PURE__ */ B(tn, {
 		volt: e,
 		answer: u.answer,
 		actions: o
@@ -1101,73 +1106,91 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			children: p
 		})
 	});
-}, $ = "habboretros.main", sn = "habboretros.setup", cn = null, ln = e({
+}, $ = "habboretros.main", sn = "habboretros.setup", cn = 15e3, ln = 48e4, un = [
+	"Unreachable",
+	"RateLimited",
+	"SlowDown"
+], dn = null, er = e({
 	activate(e) {
-		let t = e.store(null), n = e.store({ kind: "main" }), r = e.store(!1), i = !1, a = null, o = null, s = null, c = { current: null }, l = null, u = null, d = () => {
+		let t = e.store(null), n = e.store({ kind: "main" }), r = e.store(!1), i = !1, a = null, o = null, s = null, c = null, l = { current: null }, u = null, d = null, f = () => {
 			let n = t.get(), r = !!n && n.configured && n.toolbar && (n.canVote || n.collect) && !i;
-			r && !a ? (a = e.toolbar.add({
+			r && !o ? (o = e.toolbar.add({
 				id: "habboretros.button",
 				icon: e.asset("img/icon.png"),
 				label: "habboretros.toolbar",
 				order: 30,
-				onClick: () => p()
-			}), a.setBadge(1)) : !r && a && (a.remove(), a = null);
-		}, f = () => {
-			o?.cancel(), o = null;
+				onClick: () => m()
+			}), o.setBadge(1)) : !r && o && (o.remove(), o = null);
+		}, p = () => {
+			s?.cancel(), s = null;
 			let n = t.get();
 			if (!n || n.canVote || !n.configured) return;
 			let r = new Date(n.nextVoteAt).getTime() - Date.now();
-			o = e.timers.after(Math.max(1e3, Math.min(r + 1e3, 2 ** 31 - 1)), () => {
+			s = e.timers.after(Math.max(1e3, Math.min(r + 1e3, 2 ** 31 - 1)), () => {
 				let e = t.get();
 				e && !e.canVote && new Date(e.nextVoteAt).getTime() <= Date.now() && t.set({
 					...e,
 					canVote: !0,
 					collect: !1,
 					popup: !1
-				}), d();
+				}), f();
 			});
-		}, p = (t = !1) => {
-			r.set(t), n.get().kind !== "frame" && n.get().kind !== "checking" && n.set({ kind: "main" }), e.windows.open($);
-		}, m = async (t) => {
-			u = t, n.set({ kind: "checking" }), e.windows.open($);
+		}, m = (t = !1) => {
+			r.set(t);
+			let i = n.get();
+			i.kind === "checking" || i.kind === "frame" && e.windows.isOpen($) && Date.now() - i.at < ln || n.set({ kind: "main" }), e.windows.open($);
+		}, g = null, _ = (t) => {
+			d = t, g?.timer.cancel(), n.set({ kind: "checking" }), e.windows.open($);
+			let r = e.timers.after(cn, () => {
+				g = null, n.set({
+					kind: "problem",
+					code: "no_answer"
+				});
+			});
+			g = {
+				token: t,
+				timer: r
+			};
 			try {
-				let r = await e.messages.request(h.verify, { token: t });
-				[
-					"Unreachable",
-					"RateLimited",
-					"SlowDown"
-				].includes(r.outcome) || (u = null), n.set({
-					kind: "result",
-					answer: r
-				}), r.outcome === "Granted" && e.sounds.play("credits");
+				e.messages.send(h.verify, { token: t });
 			} catch {
-				u = null, n.set({
+				r.cancel(), g = null, n.set({
 					kind: "problem",
 					code: "no_answer"
 				});
 			}
-		}, g = () => e.state.player.get()?.name ?? "", _ = () => {
-			let e = g();
+		};
+		e.messages.on(h.verified, (t) => {
+			t.token === (g?.token ?? d) && (g?.timer.cancel(), g = null, un.includes(t.outcome) || (d = null), n.set({
+				kind: "result",
+				answer: t
+			}), t.outcome === "Granted" && e.sounds.play("credits"));
+		});
+		let v = () => e.state.player.get()?.name ?? "", y = () => {
+			let e = v();
 			if (!e || n.get().kind === "checking") return;
-			let [t] = ne(e);
-			t && m(t);
-		}, v = !0;
-		e.messages.on(h.state, (n) => {
-			t.set(n), d(), f(), v && (v = !1, _()), n.popup && !i && (s?.cancel(), s = e.timers.after(n.popupDelaySeconds * 1e3, () => {
-				t.get()?.canVote && !i && !e.windows.isOpen($) && p();
-			}));
-		}), e.messages.on(h.open, ({ view: t }) => t === "Setup" ? e.windows.open(sn) : p());
-		let y = (e) => {
-			if (e.origin !== window.location.origin || !w(e.data) || n.get().kind === "checking") return;
-			let t = !!c.current && e.source === c.current.contentWindow, r = !!l && e.source === l.window;
-			(t || r) && (r && l && (j(l.attempt), l = null), e.source.postMessage({ type: ee }, window.location.origin), m(e.data.token));
+			let [t] = N(e);
+			t && _(t);
 		}, b = (e) => {
-			M(e.key) && e.newValue && _();
+			a = e, i = !1, d = null, n.get().kind !== "checking" && n.set({ kind: "main" });
 		};
-		window.addEventListener("message", y), window.addEventListener("storage", b), cn = () => {
-			window.removeEventListener("message", y), window.removeEventListener("storage", b);
+		e.messages.on(h.state, (n) => {
+			let r = n.session !== a;
+			r && b(n.session), t.set(n), f(), p(), r && y(), n.popup && !i && (c?.cancel(), c = e.timers.after(n.popupDelaySeconds * 1e3, () => {
+				t.get()?.canVote && !i && !e.windows.isOpen($) && m();
+			}));
+		}), e.messages.on(h.open, ({ view: t }) => t === "Setup" ? e.windows.open(sn) : m());
+		let x = (e) => {
+			if (e.origin !== window.location.origin || !w(e.data) || n.get().kind === "checking") return;
+			let t = !!l.current && e.source === l.current.contentWindow, r = !!u && e.source === u.window;
+			(t || r) && (r && u && (j(u.attempt), u = null), e.source.postMessage({ type: ee }, window.location.origin), _(e.data.token));
+		}, S = (e) => {
+			M(e.key) && e.newValue && y();
 		};
-		let x = async () => {
+		window.addEventListener("message", x), window.addEventListener("storage", S), dn = () => {
+			window.removeEventListener("message", x), window.removeEventListener("storage", S);
+		};
+		let C = async () => {
 			try {
 				let t = await e.messages.request(h.link, {});
 				return t.ok || n.set({
@@ -1177,39 +1200,46 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			} catch {
 				return n.set({
 					kind: "problem",
-					code: "no_answer"
+					code: "link_failed"
 				}), null;
 			}
-		}, S = async () => {
-			let e = te(g()), t = window.open("about:blank", "_blank");
+		}, T = async () => {
+			let e = te(v()), t = window.open("about:blank", "_blank");
 			n.set({ kind: "waiting" });
-			let r = await x();
-			r ? t ? (l && j(l.attempt), l = {
+			let r = await C();
+			r ? t ? (u && j(u.attempt), u = {
 				window: t,
 				attempt: e
 			}, t.location.href = r) : (j(e), n.set({
 				kind: "problem",
 				code: "popup_blocked"
 			})) : (t?.close(), j(e));
-		}, C = {
+		}, E = null, D = async () => {
+			let t = await C();
+			if (!t) return;
+			let r = {
+				kind: "frame",
+				url: t,
+				at: Date.now()
+			};
+			n.set(r), E?.cancel(), E = e.timers.after(ln, () => {
+				n.get() === r && (e.windows.isOpen($) ? D() : n.set({ kind: "main" }));
+			});
+		}, O = {
 			voteNow: async () => {
-				if (t.get()?.openIn === "Tab") {
-					await S();
-					return;
-				}
-				let e = await x();
-				e && n.set({
-					kind: "frame",
-					url: e
-				});
+				t.get()?.openIn === "Tab" ? await T() : await D();
+			},
+			closed: () => {
+				let e = n.get().kind;
+				(e === "frame" || e === "waiting") && n.set({ kind: "main" });
 			},
 			later: () => e.windows.close($),
 			snooze: () => {
-				i = !0, s?.cancel(), e.messages.send(h.snooze, {}), e.windows.close($), d();
+				i = !0, c?.cancel(), e.messages.send(h.snooze, {}), e.windows.close($), f();
 			},
 			back: () => n.set({ kind: "main" }),
-			retry: () => u ? void m(u) : n.set({ kind: "main" }),
-			openInBrowser: S,
+			retry: () => d ? _(d) : n.set({ kind: "main" }),
+			openInBrowser: T,
 			close: () => {
 				e.windows.close($), n.set({ kind: "main" });
 			}
@@ -1219,15 +1249,15 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 			state: t,
 			view: n,
 			preview: r,
-			actions: C,
-			frame: c
-		})), e.windows.register(sn, () => /* @__PURE__ */ B(lt, {
+			actions: O,
+			frame: l
+		})), e.windows.register(sn, () => /* @__PURE__ */ B(ct, {
 			volt: e,
-			onPreview: () => p(!0)
+			onPreview: () => m(!0)
 		}));
 	},
 	deactivate() {
-		cn?.();
+		dn?.();
 	}
 });
-export { ln as default };
+export { er as default };
