@@ -101,6 +101,9 @@ public enum VoteOutcome
     Rejected,
     AlreadyUsed,
     SharedConnection,
+
+    /// <summary>The vote came back without a player name. The signing secret, the slug or the server clock is wrong.</summary>
+    SetupNeedsCheck,
     AlreadyRewarded,
     Expired,
     Invalid,

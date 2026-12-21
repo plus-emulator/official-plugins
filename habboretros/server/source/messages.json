@@ -444,6 +444,7 @@
         "Rejected",
         "AlreadyUsed",
         "SharedConnection",
+        "SetupNeedsCheck",
         "AlreadyRewarded",
         "Expired",
         "Invalid",
