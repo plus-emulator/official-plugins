@@ -1,0 +1,108 @@
+/*
+ * The window and the typing line take the colours that every theme sets for its windows, so they follow the theme of the
+ * player without a file of the theme. A theme can still set the --friendcategories-* values that README.md lists.
+ */
+.friendcategories {
+    --fc-text: var(--friendcategories-text, var(--volt-card-text, #151515));
+    --fc-muted: var(--friendcategories-muted, color-mix(in srgb, var(--fc-text) 70%, transparent));
+    --fc-danger: var(--friendcategories-danger, var(--habbo-danger, #c0392b));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    color: var(--fc-text);
+    font-size: 12px;
+}
+
+.friendcategories-put {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, var(--fc-text) 25%, transparent);
+    border-radius: 4px;
+}
+
+.friendcategories-put legend {
+    padding: 0 4px;
+    font-weight: bold;
+}
+
+.friendcategories-choice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.friendcategories-heading {
+    display: flex;
+    justify-content: space-between;
+    font-weight: bold;
+}
+
+.friendcategories-count {
+    color: var(--fc-muted);
+    font-weight: normal;
+}
+
+.friendcategories-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 220px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.friendcategories-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.friendcategories-row > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.friendcategories-add {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+}
+
+.friendcategories-add > :first-child {
+    align-self: stretch;
+}
+
+.friendcategories-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.friendcategories-empty {
+    color: var(--fc-muted);
+}
+
+.friendcategories-error {
+    color: var(--fc-danger);
+}
+
+.friendcategories-typing {
+    margin: 0 4px 2px;
+    padding: 1px 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--friendcategories-typing-surface, color-mix(in srgb, var(--volt-card-surface, #ffffff) 85%, transparent));
+    color: var(--friendcategories-typing-text, var(--volt-card-text, #151515));
+    font-size: 11px;
+    font-style: italic;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

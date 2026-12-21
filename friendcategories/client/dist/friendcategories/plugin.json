@@ -1,0 +1,19 @@
+{
+    "id": "friendcategories",
+    "name": "Friend Categories",
+    "version": "1.0.0",
+    "authors": [
+        "Plus"
+    ],
+    "api": "1.7",
+    "texts": {
+        "en": "texts/en.json",
+        "de": "texts/de.json",
+        "nl": "texts/nl.json"
+    },
+    "messages": 1,
+    "entry": "index-Dil7W0Hs.js",
+    "styles": [
+        "style-Dkt1gYd-.css"
+    ]
+}
