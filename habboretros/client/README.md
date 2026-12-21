@@ -96,10 +96,12 @@ HabboRetros sends the player to `return.html` after the vote, with a one-time to
 
 - In the vote window, it hands the token only to the hotel window around it.
 - In a browser tab of its own, it hands the token only to the hotel tab that opened the vote.
-- When that hotel tab is gone, for example after a reload, the page keeps the token in the browser for the same player for 10 minutes. The hotel takes it at once, or at the next login in that browser, and then deletes it.
+- When that hotel tab is gone, for example after a reload, the page keeps the token in the browser for the same player for 10 minutes. It keeps it only for the vote that this tab started. When that vote is gone or older than 10 minutes, it keeps nothing, so the token of one player never goes to another player. The hotel takes a kept token at once, or at the next login in that browser, and then deletes it.
 - When no hotel takes the token, it shows "Thanks for voting. Open the hotel to collect your reward." and a link to the hotel.
 
-When HabboRetros counted a vote that never paid in the hotel, the vote window shows "Collect reward". It opens the vote page again for a new token of the same vote. When HabboRetros cannot be reached or asks to wait, "Try again" sends the same token once more.
+When HabboRetros counted a vote that never paid in the hotel, the vote window shows "Collect reward". It opens the vote page again for a new token of the same vote. When HabboRetros cannot be reached, asks to wait, or the hotel takes too long, "Try again" sends the same token once more.
+
+A vote link is signed for 10 minutes. After that, HabboRetros counts the vote without the player name, and it cannot pay. So the vote window gets a fresh link each time it shows the vote page. It leaves the vote page when the window closes, and it loads a fresh link when the page has been open for 8 minutes.
 
 The page removes the token from the address bar at once, and never writes it to the log. It must stay on the same address as the hotel: a token from another address does not count.
 
