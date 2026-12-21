@@ -735,6 +735,59 @@ public sealed class HabboRetrosTests
         Assert.Equal(0, Wallet(frank, Plus.Plugin.Currency.Credits));
     }
 
+    private static JsonObject WebsiteVote(string status = "counted") => new()
+    {
+        ["voted"] = true, ["status"] = status, ["vote_id"] = 900, ["voted_at"] = "2026-12-07T08:00:00Z", ["next_vote_at"] = "2026-12-08T08:00:00Z",
+    };
+
+    [Fact]
+    public async Task AVoteWithoutItsRewardCanBeCollected()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        api.CheckReplies["Frank"] = WebsiteVote();
+        var frank = await ReadyAsync(hotel, "Frank");
+        await SettleAsync(hotel, frank);
+        var before = LastState(frank);
+        api.AddVote("token-1", new FakeVote("900", "Frank", new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero)));
+
+        var collected = await hotel.RequestFromClientAsync(frank, new VerifyRequest("token-1"));
+        await ReloginAsync(hotel, frank);
+
+        Assert.Equal((false, true), (before.CanVote, before.Collect));
+        Assert.Equal(VoteOutcome.Granted, collected.Outcome);
+        Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Equal((false, false), (LastState(frank).CanVote, LastState(frank).Collect));
+    }
+
+    [Fact]
+    public async Task APaidWebsiteVoteHasNothingToCollect()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        api.CheckReplies["Frank"] = WebsiteVote();
+        var frank = await hotel.LoginAsync("Frank");
+        await hotel.Storage.Table<VoteRow>().UpsertAsync(new VoteRow { VoteId = "900", PlayerId = frank.Id, Username = "Frank", VotedAt = Start.UtcDateTime, Status = "counted", StreakDay = 1, Rewarded = true });
+
+        await hotel.ClientReadyAsync(frank);
+        await SettleAsync(hotel, frank);
+
+        Assert.Equal((false, false), (LastState(frank).CanVote, LastState(frank).Collect));
+    }
+
+    [Fact]
+    public async Task ARejectedWebsiteVoteHasNothingToCollect()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        api.CheckReplies["Frank"] = WebsiteVote("rejected");
+
+        var frank = await ReadyAsync(hotel, "Frank");
+        await SettleAsync(hotel, frank);
+
+        Assert.Equal((false, false), (LastState(frank).CanVote, LastState(frank).Collect));
+    }
+
     [Fact]
     public async Task TheLoginStateDoesNotWaitForHabboRetros()
     {
