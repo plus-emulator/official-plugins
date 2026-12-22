@@ -6,7 +6,7 @@ Version 1.0.0.
 
 ## What you need
 
-- PlusEMU with plugin SDK 1.7 or later. SDK 1.7 lets a plugin delete furni from the inventory of a player. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.7. This emulator has SDK 1.6. Update the emulator.`
+- PlusEMU with plugin SDK 1.8 or later. SDK 1.8 lets a plugin delete furni from the inventory of a player. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.8. This emulator has SDK 1.6. Update the emulator.`
 - The client part of Delete item in Volt.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
