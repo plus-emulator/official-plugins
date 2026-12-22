@@ -76,9 +76,9 @@ public sealed class HabboRetrosApi(TimeProvider clock)
         return answer.Json is not { } json ? ApiResult<VerifyReply>.Failed(answer.Failure, answer.Message) : Parse(json, ReadVerify);
     }
 
-    public async Task<ApiResult<CheckReply>> CheckAsync(Connection connection, string signedUser)
+    public async Task<ApiResult<CheckReply>> CheckAsync(Connection connection, string username)
     {
-        var answer = await SendAsync(connection, connection.ApiKey, HttpMethod.Get, $"/api/v2/votes/check?user={Uri.EscapeDataString(signedUser)}", null, CheckTimeout);
+        var answer = await SendAsync(connection, connection.ApiKey, HttpMethod.Get, $"/api/v2/votes/check?user={Uri.EscapeDataString(username)}", null, CheckTimeout);
 
         return answer.Json is not { } json
             ? ApiResult<CheckReply>.Failed(answer.Failure, answer.Message)

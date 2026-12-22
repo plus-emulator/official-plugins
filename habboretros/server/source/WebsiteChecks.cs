@@ -51,7 +51,7 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
     /// Starts a check, unless checks pause or the calls of this minute are used up. When the player voted, <paramref name="voted"/>
     /// runs on the plugin's queue with the answer. Nothing changes when the player did not vote.
     /// </summary>
-    public void Start(PlayerId player, Connection connection, string signedUser, Func<WebsiteAnswer, ValueTask> voted)
+    public void Start(PlayerId player, Connection connection, string username, Func<WebsiteAnswer, ValueTask> voted)
     {
         var now = clock.GetUtcNow();
 
@@ -66,7 +66,7 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
 
             _calls.Enqueue(now);
             _running.RemoveAll(task => task.IsCompleted);
-            _running.Add(Task.Run(() => RunAsync(player, connection, signedUser, voted)));
+            _running.Add(Task.Run(() => RunAsync(player, connection, username, voted)));
         }
     }
 
@@ -77,9 +77,9 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
         }
     }
 
-    private async Task RunAsync(PlayerId player, Connection connection, string signedUser, Func<WebsiteAnswer, ValueTask> voted)
+    private async Task RunAsync(PlayerId player, Connection connection, string username, Func<WebsiteAnswer, ValueTask> voted)
     {
-        var answer = await api.CheckAsync(connection, signedUser);
+        var answer = await api.CheckAsync(connection, username);
         var known = answer.Value is { } reply ? new WebsiteAnswer(reply, connection) : null;
 
         lock (_lock) {
