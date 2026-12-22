@@ -1,7 +1,7 @@
 {
     "id": "habboretros",
     "name": "HabboRetros votes",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "authors": [
         "Plus"
     ],
@@ -12,8 +12,8 @@
         "nl": "texts/nl.json"
     },
     "messages": 1,
-    "entry": "index-DOHDGssT.js",
+    "entry": "index-DNbb7i04.js",
     "styles": [
-        "style-kab_aZSS.css"
+        "style-B71RhiG4.css"
     ]
 }

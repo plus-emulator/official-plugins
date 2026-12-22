@@ -10,7 +10,7 @@
     --hr-panel: var(--habboretros-panel, #f4f4ef);
     --hr-panel-edge: var(--habboretros-panel-edge, #a9a89f);
     --hr-radius: var(--habboretros-radius, 5px);
-    --hr-round: var(--habboretros-round, 999px);
+    --hr-round: var(--habboretros-round, 3px);
     --hr-stage: var(--habboretros-stage, linear-gradient(180deg, #145377 0%, #227c9d 62%, #2f97ad 100%));
     --hr-stage-edge: var(--habboretros-stage-edge, #0e2e42);
     --hr-stage-text: var(--habboretros-stage-text, #ffffff);
@@ -19,8 +19,12 @@
     --hr-glow: var(--habboretros-glow, rgba(255, 233, 150, 0.55));
     --hr-amount: var(--habboretros-amount, #ffffff);
     --hr-amount-fill: var(--habboretros-amount-fill, #0e2e42);
+    --hr-amount-edge: var(--habboretros-amount-edge, #05141e);
     --hr-bonus: var(--habboretros-bonus, #f2a531);
-    --hr-bonus-fill: var(--habboretros-bonus-fill, linear-gradient(180deg, #ffe27a, #f2a531));
+    --hr-bonus-fill: var(--habboretros-bonus-fill, #ffc93c);
+    --hr-bonus-edge: var(--habboretros-bonus-edge, #6b4300);
+    --hr-bonus-bar: var(--habboretros-bonus-bar, #0e3f5b);
+    --hr-bonus-bar-edge: var(--habboretros-bonus-bar-edge, #05141e);
     --hr-accent: var(--habboretros-accent, #3e9bd6);
     --hr-done: var(--habboretros-done, #4cc760);
     --hr-done-edge: var(--habboretros-done-edge, #2a8a3e);
@@ -28,6 +32,7 @@
     --hr-node-edge: var(--habboretros-node-edge, #a9a89f);
     --hr-line: var(--habboretros-line, #c9c8bf);
     --hr-flame: var(--habboretros-flame, #e8661e);
+    --hr-flame-edge: var(--habboretros-flame-edge, #d89a72);
     --hr-good: var(--habboretros-good, #2a8a3e);
     --hr-bad: var(--habboretros-bad, #c2301e);
     --hr-font-strong: var(--habboretros-font-strong, inherit);
@@ -118,8 +123,8 @@
     gap: 10px;
     padding: 4px 6px 4px 14px;
     border-radius: var(--hr-round);
-    background: rgba(255, 255, 255, 0.16);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    background: var(--hr-bonus-bar);
+    box-shadow: inset 0 0 0 1px var(--hr-bonus-bar-edge);
     color: var(--hr-stage-text);
     font-size: 12px;
     font-weight: 700;
@@ -203,6 +208,7 @@
     padding: 3px 10px;
     border-radius: var(--hr-round);
     background: var(--hr-amount-fill);
+    box-shadow: inset 0 0 0 1px var(--hr-amount-edge);
     color: var(--hr-amount);
     font-size: 12px;
     line-height: 16px;
@@ -219,6 +225,7 @@
 
 .habboretros-reward[data-bonus] .habboretros-reward__label {
     background: var(--hr-bonus-fill);
+    box-shadow: inset 0 0 0 1px var(--hr-bonus-edge);
     color: #3b2400;
 }
 
@@ -272,6 +279,7 @@
     padding: 2px 9px;
     border-radius: var(--hr-round);
     background: color-mix(in srgb, var(--hr-flame) 14%, transparent);
+    box-shadow: inset 0 0 0 1px var(--hr-flame-edge);
     color: var(--hr-flame);
     font-size: 11px;
     font-weight: 700;
@@ -853,6 +861,7 @@
     --hr-panel: rgba(255, 255, 255, 0.62);
     --hr-panel-edge: rgba(28, 34, 52, 0.1);
     --hr-radius: 14px;
+    --hr-round: 999px;
     --hr-stage:
         radial-gradient(ellipse 70% 90% at 10% 0%, rgba(255, 170, 90, 0.85), rgba(255, 170, 90, 0) 70%),
         radial-gradient(ellipse 70% 90% at 100% 100%, rgba(90, 110, 255, 0.8), rgba(90, 110, 255, 0) 70%),
@@ -866,6 +875,8 @@
     --hr-amount-fill: rgba(255, 255, 255, 0.88);
     --hr-bonus: #ff9f0a;
     --hr-bonus-fill: linear-gradient(180deg, #ffd66b, #ffab2e);
+    --hr-bonus-bar: rgba(255, 255, 255, 0.16);
+    --hr-bonus-bar-edge: rgba(255, 255, 255, 0.28);
     --hr-accent: #ff4f8b;
     --hr-done: #34c759;
     --hr-done-edge: #2aa64a;
@@ -873,6 +884,7 @@
     --hr-node-edge: rgba(28, 34, 52, 0.14);
     --hr-line: rgba(28, 34, 52, 0.1);
     --hr-flame: #ff6a2b;
+    --hr-flame-edge: transparent;
     --hr-good: #1f9d47;
     --hr-bad: #e0342b;
 }
@@ -971,6 +983,7 @@ html[data-volt-color-scheme='dark']:has(link[data-volt-theme='liquid-glass']) .h
     --hr-node-edge: rgba(62, 243, 255, 0.45);
     --hr-line: rgba(62, 243, 255, 0.2);
     --hr-flame: #ffb020;
+    --hr-flame-edge: transparent;
     --hr-good: #5dff9b;
     --hr-bad: #ff4d6d;
     --hr-font-strong: ui-monospace, monospace;

@@ -1,4 +1,4 @@
-// ../../../../habboretros-icons/habboretros/client/source/node_modules/volt-plugin-sdk/index.js
+// ../../../../habboretros/official-plugins/habboretros/client/source/node_modules/volt-plugin-sdk/index.js
 var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e], n = /* @__PURE__ */ t("Window"), r = /* @__PURE__ */ t("Button"), i = /* @__PURE__ */ t("Tabs"), a = /* @__PURE__ */ t("Input"), o = /* @__PURE__ */ t("Checkbox"), s = /* @__PURE__ */ t("LoadingSpinner"), c = /* @__PURE__ */ t("Dropdown"), l = /* @__PURE__ */ t("Slider"), u = /* @__PURE__ */ t("BadgeImage"), d = (e) => Object.freeze({
 	kind: "toClient",
 	name: e
