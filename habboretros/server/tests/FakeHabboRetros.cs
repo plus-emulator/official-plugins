@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -296,11 +295,6 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     {
         ["error"] = new JsonObject { ["code"] = code, ["message"] = message, ["fields"] = new JsonObject() },
     };
-
-    private static string Sign(string text) =>
-        Convert.ToBase64String(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Secret), Encoding.ASCII.GetBytes(text))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static string Pad(string text) => text + new string('=', (4 - text.Length % 4) % 4);
 
     private sealed class Token(FakeVote? vote, string? reason, bool consumedNow)
     {
