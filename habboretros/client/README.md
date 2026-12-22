@@ -2,7 +2,7 @@
 
 The part of the HabboRetros votes that runs in the Volt client. It shows the vote window, the vote icon in the toolbar, the popup at login and the setup window. It also has the page `return.html`, where HabboRetros sends the player back after a vote.
 
-Version 1.0.2. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.0.3. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.2.zip
-   sudo unzip -o habboretros-client-1.0.2.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.3.zip
+   sudo unzip -o habboretros-client-1.0.3.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.2.zip -OutFile habboretros-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.3.zip -OutFile habboretros-client.zip
    Expand-Archive habboretros-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 
@@ -149,16 +149,17 @@ A theme of your own can set these values in its CSS:
 | `--habboretros-stage`, `--habboretros-stage-edge` | The background and the edge of the stage at the top. |
 | `--habboretros-stage-text`, `--habboretros-stage-shadow` | The text on the stage and its shadow. |
 | `--habboretros-rays`, `--habboretros-glow` | The turning light rays and the glow behind each reward picture. |
-| `--habboretros-amount`, `--habboretros-amount-fill` | The text and the background of the label under each reward. |
-| `--habboretros-bonus`, `--habboretros-bonus-fill` | The colour and the fill of streak bonuses. |
+| `--habboretros-amount`, `--habboretros-amount-fill`, `--habboretros-amount-edge` | The text, the background and the edge of the label under each reward. |
+| `--habboretros-bonus`, `--habboretros-bonus-fill`, `--habboretros-bonus-edge` | The colour, the fill and the label edge of streak bonuses. |
+| `--habboretros-bonus-bar`, `--habboretros-bonus-bar-edge` | The bar with the streak bonus of today and its edge. |
 | `--habboretros-panel`, `--habboretros-panel-edge` | The streak card, the lists of the setup window and their edges. |
 | `--habboretros-text`, `--habboretros-muted` | The text and the quiet text. |
 | `--habboretros-accent` | The day of today on the streak track. |
 | `--habboretros-done`, `--habboretros-done-edge` | The days of the streak that are done. |
 | `--habboretros-node`, `--habboretros-node-edge`, `--habboretros-line` | The days still to come and the line between the days. |
-| `--habboretros-flame` | The best streak mark. |
+| `--habboretros-flame`, `--habboretros-flame-edge` | The best streak mark and its edge. |
 | `--habboretros-good`, `--habboretros-bad` | Messages that went well or went wrong in the setup window. |
-| `--habboretros-radius`, `--habboretros-round` | The corners of cards, and of round labels. |
+| `--habboretros-radius`, `--habboretros-round` | The corners of cards, and of labels. |
 | `--habboretros-font-strong`, `--habboretros-case` | The font and the case (for example `uppercase`) of titles. |
 
 The animations stop when the player asks the system for less motion.
