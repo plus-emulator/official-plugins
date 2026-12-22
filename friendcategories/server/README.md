@@ -6,7 +6,7 @@ Version 1.0.0.
 
 ## What you need
 
-- PlusEMU with plugin SDK 1.6 or later. SDK 1.6 lets a plugin check a friendship and show friend categories in the friend list. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.6. This emulator has SDK 1.5. Update the emulator.`
+- PlusEMU with plugin SDK 1.7 or later. SDK 1.7 lets a plugin check a friendship and show friend categories in the friend list. An emulator with an older SDK does not load the plugin. Its log then says `The plugin needs SDK 1.7. This emulator has SDK 1.6. Update the emulator.`
 - The client part of friend categories in Volt.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
