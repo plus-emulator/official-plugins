@@ -266,21 +266,12 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
     private (int, JsonNode) Check(string user)
     {
-        var parts = user.Split('.');
-
-        if (parts is not ["v1", var payload, var signature] || signature != Sign($"v1.{payload}")) {
-            return (422, Error("invalid_user", "The signed user is not valid."));
+        // HabboRetros takes the plain name here. Only the vote link has the signed one.
+        if (user.Length is 0 or > 64) {
+            return (422, Error("validation_failed", "Some fields are missing or not valid."));
         }
 
-        var claims = JsonNode.Parse(Convert.FromBase64String(Pad(payload.Replace('-', '+').Replace('_', '/'))))!;
-
-        if (claims["h"]?.GetValue<string>() != Slug) {
-            return (422, Error("invalid_user", "The signed user is for another server."));
-        }
-
-        var name = claims["u"]!.GetValue<string>();
-
-        return (200, CheckReplies.TryGetValue(name, out var reply)
+        return (200, CheckReplies.TryGetValue(user, out var reply)
             ? JsonNode.Parse(reply.ToJsonString())!
             : new JsonObject { ["voted"] = false, ["status"] = null, ["vote_id"] = null, ["voted_at"] = null, ["next_vote_at"] = null });
     }

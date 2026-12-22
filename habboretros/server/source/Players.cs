@@ -186,8 +186,7 @@ public sealed class PlayerHandlers(
             return;
         }
 
-        var user = SignedUser.Create(player.Name, connection.Slug, connection.Secret, clock.GetUtcNow());
-        checks.Start(player.Id, connection, user, async answer =>
+        checks.Start(player.Id, connection, player.Name, async answer =>
         {
             if (sessions.Current(player.Id) != session || config.Current.Connection != connection || players.Find(player.Id) is not { } online || !client.IsReady(online)) {
                 return;

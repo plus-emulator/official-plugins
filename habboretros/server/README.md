@@ -2,7 +2,7 @@
 
 The part of the HabboRetros votes that runs in the PlusEMU emulator. It keeps the API key and the signing secret, makes the vote link of each player, checks each vote with HabboRetros, pays the rewards, and keeps the streak of each player.
 
-Version 1.0.1.
+Version 1.0.2.
 
 ## What you need
 
@@ -25,8 +25,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-server-1.0.1.zip
-   unzip -o habboretros-server-1.0.1.zip
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-server-1.0.2.zip
+   unzip -o habboretros-server-1.0.2.zip
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -59,7 +59,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-server-1.0.1.zip -OutFile habboretros-server.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-server-1.0.2.zip -OutFile habboretros-server.zip
    Expand-Archive habboretros-server.zip -DestinationPath habboretros-server -Force
    ```
 
@@ -91,7 +91,7 @@ Log in to the hotel with the owner account, enter a room, and type in the chat:
 :plugins list
 ```
 
-The line `habboretros` must show version 1.0.1 and the state `Active`.
+The line `habboretros` must show version 1.0.2 and the state `Active`.
 
 ### Next
 
