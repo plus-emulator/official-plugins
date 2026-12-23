@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PluginStore, VoltPluginApi } from 'volt-plugin-sdk';
 
 export type Typers = ReadonlyMap<number, { name: string; until: number }>;
@@ -56,8 +56,14 @@ interface TypingLineProps {
 export const TypingLine = ({ volt, typers, friendId, text, send }: TypingLineProps) => {
     const typer = typers.use().get(friendId);
 
+    const seen = useRef({ friendId, text });
+
     useEffect(() => {
-        send.update(friendId, text.trim().length > 0);
+        const before = seen.current;
+        seen.current = { friendId, text };
+
+        // The console keeps the text when the player picks another friend. That is not typing.
+        if (before.friendId === friendId && before.text !== text) send.update(friendId, text.trim().length > 0);
     }, [send, friendId, text]);
 
     useEffect(() => () => send.update(friendId, false), [send, friendId]);

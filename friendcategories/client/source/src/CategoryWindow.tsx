@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Input } from 'volt-plugin-sdk';
 import type { PluginStore, VoltPluginApi } from 'volt-plugin-sdk';
 import { type CategoriesAnswer, messages } from './messages.gen';
@@ -17,7 +17,9 @@ interface CategoryWindowProps {
 
 export const CategoryWindow = ({ volt, opened }: CategoryWindowProps) => {
     const friend = opened.use();
-    const [answer, setAnswer] = useState<CategoriesAnswer | null>(null);
+    const [answered, setAnswered] = useState<{ friendId: number; answer: CategoriesAnswer } | null>(null);
+    const answer = answered?.answer ?? null;
+    const asked = useRef(0);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [newName, setNewName] = useState('');
@@ -30,44 +32,51 @@ export const CategoryWindow = ({ volt, opened }: CategoryWindowProps) => {
         return volt.text(key) === key ? volt.text('friendcategories.error.other') : volt.text(key);
     };
 
-    const ask = async (send: () => Promise<CategoriesAnswer>) => {
+    /** Asks for the friend of the window. An answer that comes after a newer question is dropped. */
+    const ask = async (send: (friend: number) => Promise<CategoriesAnswer>) => {
+        const run = ++asked.current;
+        const askedFor = opened.get()?.friendId ?? 0;
+
         setBusy(true);
 
         try {
-            const next = await send();
-            setAnswer(next);
-            setError(next.error ? errorText(next.error) : '');
+            const next = await send(askedFor);
+
+            if (run === asked.current) {
+                setAnswered({ friendId: askedFor, answer: next });
+                setError(next.error ? errorText(next.error) : '');
+            }
 
             return next.error === '';
         } catch {
-            setError(volt.text('friendcategories.error.other'));
+            if (run === asked.current) setError(volt.text('friendcategories.error.other'));
 
             return false;
         } finally {
-            setBusy(false);
+            if (run === asked.current) setBusy(false);
         }
     };
 
     useEffect(() => {
-        void ask(() => volt.messages.request(messages.list, { friend: friendId }));
+        void ask((friend) => volt.messages.request(messages.list, { friend }));
         // The window asks again each time a friend menu opens it.
     }, [friendId, friend?.run]);
 
     const add = async () => {
-        if (await ask(() => volt.messages.request(messages.add, { name: newName, friend: friendId }))) setNewName('');
+        if (await ask((friend) => volt.messages.request(messages.add, { name: newName, friend }))) setNewName('');
     };
 
     const rename = async () => {
-        if (editing && (await ask(() => volt.messages.request(messages.rename, { categoryId: editing.id, name: editing.name, friend: friendId })))) setEditing(null);
+        if (editing && (await ask((friend) => volt.messages.request(messages.rename, { categoryId: editing.id, name: editing.name, friend })))) setEditing(null);
     };
 
     const remove = async (id: number, name: string) => {
         if (await volt.dialogs.confirm({ message: volt.text('friendcategories.remove_confirm', { name }), danger: true })) {
-            await ask(() => volt.messages.request(messages.remove, { categoryId: id, friend: friendId }));
+            await ask((friend) => volt.messages.request(messages.remove, { categoryId: id, friend }));
         }
     };
 
-    const move = (categoryId: number) => ask(() => volt.messages.request(messages.move, { friend: friendId, categoryId }));
+    const move = (categoryId: number) => ask((friend) => volt.messages.request(messages.move, { friend, categoryId }));
 
     const categories = answer?.categories ?? [];
     const full = answer !== null && categories.length >= answer.mostCategories;
@@ -79,7 +88,7 @@ export const CategoryWindow = ({ volt, opened }: CategoryWindowProps) => {
                     <legend>{volt.text('friendcategories.put', { name: friend.friendName })}</legend>
                     {[{ id: 0, name: volt.text('friendcategories.none') }, ...categories].map((category) => (
                         <label key={category.id} className="friendcategories-choice">
-                            <input type="radio" name="friendcategories-put" checked={answer?.friendCategoryId === category.id} onChange={() => void move(category.id)} />
+                            <input type="radio" name="friendcategories-put" checked={answered?.friendId === friendId && answered.answer.friendCategoryId === category.id} onChange={() => void move(category.id)} />
                             <span>{category.name}</span>
                         </label>
                     ))}
@@ -92,7 +101,7 @@ export const CategoryWindow = ({ volt, opened }: CategoryWindowProps) => {
             </div>
 
             <ul className="friendcategories-list">
-                {categories.length === 0 && <li className="friendcategories-empty">{volt.text('friendcategories.empty')}</li>}
+                {answer && categories.length === 0 && <li className="friendcategories-empty">{volt.text('friendcategories.empty')}</li>}
                 {categories.map((category) =>
                     editing?.id === category.id ? (
                         <li key={category.id} className="friendcategories-row">
