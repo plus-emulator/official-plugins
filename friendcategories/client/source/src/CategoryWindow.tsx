@@ -130,7 +130,7 @@ export const CategoryWindow = ({ volt, opened }: CategoryWindowProps) => {
             <div className="friendcategories-add">
                 <Input value={newName} placeholder={volt.text('friendcategories.new')} maxLength={answer?.longestName} onChange={setNewName} />
                 <Button variant="primary" disabled={busy || full || newName.trim() === ''} onClick={() => void add()}>
-                    {friendId > 0 ? volt.text('friendcategories.add_for', { name: friend?.friendName ?? '' }) : volt.text('friendcategories.add')}
+                    {friendId > 0 ? volt.text('friendcategories.add_for') : volt.text('friendcategories.add')}
                 </Button>
             </div>
 

@@ -153,7 +153,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 					variant: "primary",
 					disabled: h || j || y.trim() === "",
 					onClick: () => void E(),
-					children: C > 0 ? e.text("friendcategories.add_for", { name: n?.friendName ?? "" }) : e.text("friendcategories.add")
+					children: C > 0 ? e.text("friendcategories.add_for") : e.text("friendcategories.add")
 				})]
 			}),
 			l && /* @__PURE__ */ _("div", {
