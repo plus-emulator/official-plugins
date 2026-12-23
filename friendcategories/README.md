@@ -1,6 +1,6 @@
 # Friend categories
 
-Players sort their friends into categories of their own, such as "School" or "Work", just like Habbo shows categories in the friend list. In the console, a player sees when a friend is typing to them.
+Players sort their friends into categories of their own, such as "School" or "Work". In the console, a player sees when a friend is typing to them.
 
 - A player makes, renames and deletes categories, and puts a friend in one, from the friend menu: right-click a friend and choose "Category".
 - The friend list shows each category as its own group. Online friends without a category come first, and offline friends are in their own group at the end.

@@ -105,7 +105,7 @@ Install the [client part](../client/README.md#install). The server part needs no
 ## How it works
 
 - The categories go in the friend list messages of Habbo: `MessengerInit` lists the categories, and each friend has the id of its category. The emulator sends them again with every change of the friend list.
-- At each login, the plugin shows the categories of the player again.
+- The plugin sends the categories only after the client part tells that it is ready, at each login. A client without the client part, such as the AIR client, never gets them and keeps its normal friend list.
 - A player can put only a friend in a category. When a friendship ends, the friend no longer shows in the category.
 - Typing goes only to a friend who is online and has the client part.
 

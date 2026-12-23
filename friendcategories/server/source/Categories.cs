@@ -5,9 +5,10 @@ namespace FriendCategoryPlugin;
 /// <summary>
 /// Keeps the friend categories of each player and shows them in the friend list of the hotel.
 /// The hotel sends them with Habbo's own friend list messages, so the client part only edits them.
+/// A client without the client part never gets them.
 /// </summary>
 public sealed class Categories(IStorage storage, ISettings<CategorySettings> settings)
-    : IEventHandler<PlayerLoggedIn>,
+    : IEventHandler<ClientPartReady>,
         IRequestHandler<ListRequest, CategoriesAnswer>,
         IRequestHandler<AddRequest, CategoriesAnswer>,
         IRequestHandler<RenameRequest, CategoriesAnswer>,
@@ -21,7 +22,7 @@ public sealed class Categories(IStorage storage, ISettings<CategorySettings> set
 
     private int LongestName => Math.Clamp(settings.Value.LongestName, 1, FriendCategories.LongestName);
 
-    public async ValueTask HandleAsync(PlayerLoggedIn e, EventContext context)
+    public async ValueTask HandleAsync(ClientPartReady e, EventContext context)
     {
         if ((await CategoriesOf(e.Player.Id)).Count > 0) {
             await ShowAsync(e.Player);
