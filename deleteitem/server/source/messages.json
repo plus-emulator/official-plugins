@@ -3,7 +3,12 @@
   "format": 1,
   "plugin": "deleteitem",
   "messages": 1,
-  "toClient": [],
+  "toClient": [
+    {
+      "name": "deleteitem.access",
+      "type": "AccessMessage"
+    }
+  ],
   "fromClient": [],
   "requests": [
     {
@@ -13,6 +18,15 @@
     }
   ],
   "types": {
+    "AccessMessage": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "allowed",
+          "type": "bool"
+        }
+      ]
+    },
     "DeleteAnswer": {
       "kind": "record",
       "fields": [
