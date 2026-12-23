@@ -26,6 +26,12 @@ public sealed record DeleteAnswer(bool Ok, string Error, int Deleted);
 [Message("deleteitem.access")]
 public sealed record AccessMessage(bool Allowed);
 
+public sealed class Access(IClientMessages client) : IEventHandler<ClientPartReady>
+{
+    public ValueTask HandleAsync(ClientPartReady e, EventContext context) =>
+        client.SendAsync(e.Player, new AccessMessage(e.Player.Has(Permissions.Delete)));
+}
+
 public sealed class Requests(IPlayers players) : IRequestHandler<DeleteRequest, DeleteAnswer>
 {
     /// <summary>The most furni that the hotel deletes in one call.</summary>
@@ -33,6 +39,10 @@ public sealed class Requests(IPlayers players) : IRequestHandler<DeleteRequest, 
 
     public async ValueTask<DeleteAnswer> HandleAsync(DeleteRequest request, MessageContext context)
     {
+        if (!context.Player.Has(Permissions.Delete)) {
+            return new(false, "not_allowed", 0);
+        }
+
         if (request.Furni.Count is 0 or > MostFurni || request.Furni.Distinct().Count() != request.Furni.Count) {
             return new(false, "invalid", 0);
         }
