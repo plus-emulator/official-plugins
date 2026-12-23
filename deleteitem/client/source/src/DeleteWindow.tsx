@@ -7,6 +7,8 @@ export const MOST_FURNI = 500;
 interface DeleteProps {
     volt: VoltPluginApi;
     furni: InventoryFurniTarget;
+    /** How many of the stack are still in the inventory. */
+    owned: number;
     busy: PluginStore<boolean>;
     remove(amount: number): void;
     cancel(): void;
@@ -16,9 +18,8 @@ interface DeleteProps {
 const clamp = (value: number, most: number) => Math.min(most, Math.max(1, Number.isFinite(value) ? Math.trunc(value) : 1));
 
 /** One stack of the inventory: how many of it to delete, with a warning that deleted furni do not come back. */
-export const DeleteContent = ({ volt, furni, busy, remove, cancel }: DeleteProps) => {
-    const owned = furni.itemIds.length;
-    const most = Math.min(owned, MOST_FURNI);
+export const DeleteContent = ({ volt, furni, owned, busy, remove, cancel }: DeleteProps) => {
+    const most = Math.max(1, Math.min(owned, MOST_FURNI));
     const [typed, setTyped] = useState('1');
     const amount = clamp(Number.parseInt(typed, 10), most);
     const working = busy.use();
@@ -66,7 +67,7 @@ export const DeleteContent = ({ volt, furni, busy, remove, cancel }: DeleteProps
                 <Button variant="secondary" disabled={working} onClick={cancel}>
                     {volt.text('deleteitem.cancel')}
                 </Button>
-                <Button variant="danger" disabled={working} onClick={() => remove(amount)}>
+                <Button variant="danger" disabled={working || owned === 0} onClick={() => remove(amount)}>
                     {volt.text('deleteitem.delete')}
                 </Button>
             </div>

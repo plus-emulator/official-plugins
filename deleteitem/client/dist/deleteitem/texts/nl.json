@@ -12,7 +12,8 @@
     "deleteitem.cancel": "Annuleren",
     "deleteitem.confirm": "%count% × %name% verwijderen? Je kunt dit niet ongedaan maken.",
     "deleteitem.done": "%count% × %name% verwijderd.",
-    "deleteitem.error.refused": "Er is niets verwijderd. Een van de meubels zit niet meer in je inventaris, of je bent aan het handelen.",
+    "deleteitem.error.not_allowed": "Je mag in dit hotel geen meubels verwijderen.",
+    "deleteitem.error.refused": "Er is niets verwijderd. Een van de meubels zit niet meer in je inventaris of is een kist met meubels erin, of je bent aan het handelen.",
     "deleteitem.error.invalid": "Er is niets verwijderd. Kies een aantal en probeer het opnieuw.",
     "deleteitem.error.no_answer": "Het hotel gaf geen antwoord. Kijk in je inventaris wat er nog is."
 }
