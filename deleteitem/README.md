@@ -6,6 +6,8 @@ Players delete furni from their own inventory. A furni in the inventory gets a "
 - It deletes all the chosen furni or none of them, and never more than the player has.
 - The inventory shows the change at once. The furni stay gone after a reload, because the emulator deletes them from the database.
 - One delete takes at most 500 furni.
+- Only a player whose rank has the permission key `command.emptyitems` can delete furni. This is the key of the chat command `:emptyitems`. Other players do not see the button.
+- The emulator does not delete a Wired chest that still has furni inside. The player empties the chest first.
 
 Delete item has two parts. You need both.
 

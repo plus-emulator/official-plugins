@@ -94,7 +94,11 @@ A notice shows each plugin. The line `deleteitem` must show version 1.0.0 and th
 
 ### Next
 
-Install the [client part](../client/README.md#install). The server part has no settings, no permission key and no tables.
+Install the [client part](../client/README.md#install). The server part has no settings and no tables of its own.
+
+## Who can delete
+
+A player needs the permission key `command.emptyitems`, the key of the chat command `:emptyitems`. A rank without the key does not see the button, and the emulator refuses its deletes. So a hotel that took `:emptyitems` away from its players keeps deleting closed. Give or take the key in the table `role_permissions`, then type `:update permissions` in the hotel chat. The button follows when the player loads the hotel page again.
 
 ## What the emulator deletes
 
@@ -103,8 +107,9 @@ The emulator checks each delete again. It deletes the furni only when all of the
 - Each furni is in the inventory of the player who asks, so not in a room and not in the inventory of someone else.
 - The player does not trade at that moment.
 - The delete names 1 to 500 different furni.
+- No furni is a Wired chest that still has furni inside. The player empties the chest first.
 
-When one furni fails a check, the emulator deletes none of them. The emulator writes each delete to its log, for example `deleteitem deleted 3 furni from the inventory of player 12`.
+When one furni fails a check, the emulator deletes none of them. The emulator writes each delete to its log, for example `deleteitem deleted 3 furni (501, 502, 503) from the inventory of player 12`.
 
 A deleted chest of coins gives its coins back to the player, as the chat command `:emptyitems` does.
 
@@ -131,7 +136,8 @@ The plugin leaves nothing behind in the database.
 
 | Name | Direction | Content |
 |---|---|---|
-| `deleteitem.delete` | request | `furni`: the ids of the furni to delete, 1 to 500. The answer has `ok`, `error` (`invalid` or `refused` when `ok` is false) and `deleted` (how many). |
+| `deleteitem.access` | server to client | `allowed`: whether the player may delete furni. The server part sends it when the client part is ready. |
+| `deleteitem.delete` | request | `furni`: the ids of the furni to delete, 1 to 500. The answer has `ok`, `error` (`not_allowed`, `invalid` or `refused` when `ok` is false) and `deleted` (how many). |
 
 ## Build and test from source
 
