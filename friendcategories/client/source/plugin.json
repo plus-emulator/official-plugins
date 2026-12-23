@@ -1,0 +1,8 @@
+{
+    "id": "friendcategories",
+    "name": "Friend Categories",
+    "version": "1.0.0",
+    "authors": ["Plus"],
+    "api": "1.7",
+    "texts": { "en": "texts/en.json", "de": "texts/de.json", "nl": "texts/nl.json" }
+}
