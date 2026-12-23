@@ -12,7 +12,7 @@ public sealed class DeleteItemTests
     public async Task ThePlayerDeletesSomeFurniOfAStack()
     {
         await using var hotel = await FakeHotel.StartAsync<DeleteItemPlugin>();
-        var frank = await hotel.LoginAsync("Frank");
+        var frank = await AllowedAsync(hotel);
         var thrones = frank.AddInventoryFurni(Throne, 3);
 
         var answer = await hotel.RequestFromClientAsync(frank, new DeleteRequest([thrones[0], thrones[1]]));
@@ -26,7 +26,7 @@ public sealed class DeleteItemTests
     public async Task FurniOfAnotherPlayerStopTheWholeDelete()
     {
         await using var hotel = await FakeHotel.StartAsync<DeleteItemPlugin>();
-        var frank = await hotel.LoginAsync("Frank");
+        var frank = await AllowedAsync(hotel);
         var gemma = await hotel.LoginAsync("Gemma");
         var mine = frank.AddInventoryFurni(Throne);
         var hers = gemma.AddInventoryFurni(Throne);
@@ -42,7 +42,7 @@ public sealed class DeleteItemTests
     public async Task APlayerWhoTradesDeletesNothing()
     {
         await using var hotel = await FakeHotel.StartAsync<DeleteItemPlugin>();
-        var frank = await hotel.LoginAsync("Frank");
+        var frank = await AllowedAsync(hotel);
         var thrones = frank.AddInventoryFurni(Throne, 2);
         frank.IsTrading = true;
 
@@ -54,7 +54,7 @@ public sealed class DeleteItemTests
     public async Task AnEmptyOrTooLongListOrAnIdTwiceDeletesNothing()
     {
         await using var hotel = await FakeHotel.StartAsync<DeleteItemPlugin>();
-        var frank = await hotel.LoginAsync("Frank");
+        var frank = await AllowedAsync(hotel);
         var thrones = frank.AddInventoryFurni(Throne, Requests.MostFurni + 1);
         var invalid = new DeleteAnswer(false, "invalid", 0);
 
@@ -63,5 +63,38 @@ public sealed class DeleteItemTests
         Assert.Equal(invalid, await hotel.RequestFromClientAsync(frank, new DeleteRequest([thrones[0], thrones[0]])));
 
         Assert.Equal(Requests.MostFurni + 1, frank.InventoryFurni.Count);
+    }
+
+    [Fact]
+    public async Task ARankWithoutTheKeyOfEmptyItemsDeletesNothing()
+    {
+        await using var hotel = await FakeHotel.StartAsync<DeleteItemPlugin>();
+        var frank = await hotel.LoginAsync("Frank");
+        var thrones = frank.AddInventoryFurni(Throne, 2);
+
+        Assert.Equal(new DeleteAnswer(false, "not_allowed", 0), await hotel.RequestFromClientAsync(frank, new DeleteRequest(thrones)));
+        Assert.Equal(2, frank.InventoryFurni.Count);
+    }
+
+    [Fact]
+    public async Task TheClientPartLearnsWhetherThePlayerMayDelete()
+    {
+        await using var hotel = await FakeHotel.StartAsync<DeleteItemPlugin>();
+        var frank = await AllowedAsync(hotel);
+        var gemma = await hotel.LoginAsync("Gemma");
+
+        await hotel.ClientReadyAsync(frank);
+        await hotel.ClientReadyAsync(gemma);
+
+        Assert.Equal([new AccessMessage(true)], frank.Messages.OfType<AccessMessage>());
+        Assert.Equal([new AccessMessage(false)], gemma.Messages.OfType<AccessMessage>());
+    }
+
+    private static async Task<FakePlayer> AllowedAsync(FakeHotel hotel)
+    {
+        var frank = await hotel.LoginAsync("Frank");
+        frank.Grant("command.emptyitems");
+
+        return frank;
     }
 }
