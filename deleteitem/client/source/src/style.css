@@ -1,0 +1,81 @@
+/*
+ * The frame, the title, the close button and the buttons of the window are parts of the theme. The box around the furni
+ * and the stepper take the colours that every theme sets for its windows. A theme can change them with the
+ * --deleteitem-* values that README.md lists.
+ */
+.deleteitem {
+    --di-panel: var(--deleteitem-panel, var(--habbo-panel, #ffffff));
+    --di-edge: var(--deleteitem-edge, var(--catalog-standard-border, #b4b4b4));
+    --di-radius: var(--deleteitem-radius, max(4px, calc(var(--volt-card-radius, 6px) - 2px)));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 2px;
+}
+
+.deleteitem__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.deleteitem__image {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    overflow: hidden;
+    border: 1px solid var(--di-edge);
+    border-radius: var(--di-radius);
+    background: var(--di-panel);
+}
+
+.deleteitem__about {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.deleteitem__amount {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.deleteitem__stepper {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.deleteitem__stepper input {
+    width: 64px;
+    text-align: center;
+}
+
+.deleteitem__step {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border: 1px solid var(--di-edge);
+    border-radius: var(--di-radius);
+    background: var(--di-panel);
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.deleteitem__step:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.deleteitem__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+}

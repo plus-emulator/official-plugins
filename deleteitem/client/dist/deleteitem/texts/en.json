@@ -1,0 +1,19 @@
+{
+    "deleteitem.action": "Delete",
+    "deleteitem.title": "Delete furni",
+    "deleteitem.owned": "You have %count% of these.",
+    "deleteitem.amount": "How many",
+    "deleteitem.less": "One less",
+    "deleteitem.more": "One more",
+    "deleteitem.max": "Maximum",
+    "deleteitem.limit": "You can delete at most %count% at once.",
+    "deleteitem.warning": "Deleted furni are gone for good. Nobody can bring them back.",
+    "deleteitem.delete": "Delete",
+    "deleteitem.cancel": "Cancel",
+    "deleteitem.confirm": "Delete %count% × %name%? You cannot undo this.",
+    "deleteitem.done": "%count% × %name% deleted.",
+    "deleteitem.error.not_allowed": "You may not delete furni in this hotel.",
+    "deleteitem.error.refused": "Nothing was deleted. One of the furni is not in your inventory any more or is a chest with furni inside, or you are trading.",
+    "deleteitem.error.invalid": "Nothing was deleted. Choose an amount and try again.",
+    "deleteitem.error.no_answer": "The hotel did not answer. Look in your inventory to see what is left."
+}
