@@ -190,17 +190,33 @@ public sealed class FriendCategoriesTests
         Assert.Empty(frank.ShownFriendCategories.Categories);
 
         await hotel.LoginAsync(frank);
+        await hotel.ClientReadyAsync(frank);
 
         Assert.Equal([new FriendCategory(1, "School")], frank.ShownFriendCategories.Categories);
         Assert.Equal(new Dictionary<PlayerId, int> { [ann.Id] = 1 }, frank.ShownFriendCategories.Friends);
     }
 
     [Fact]
-    public async Task APlayerWithoutCategoriesGetsNoneAtLogin()
+    public async Task AClientWithoutTheClientPartNeverGetsCategories()
+    {
+        await using var hotel = await FakeHotel.StartAsync<FriendCategoriesPlugin>();
+        var (frank, ann) = await FriendsAsync(hotel);
+        await hotel.RequestFromClientAsync(frank, new AddRequest("School", ann.Id));
+        await hotel.LogoutAsync(frank);
+
+        await hotel.LoginAsync(frank);
+
+        Assert.Empty(frank.ShownFriendCategories.Categories);
+        Assert.Empty(frank.ShownFriendCategories.Friends);
+    }
+
+    [Fact]
+    public async Task APlayerWithoutCategoriesGetsNoneWhenTheClientPartIsReady()
     {
         await using var hotel = await FakeHotel.StartAsync<FriendCategoriesPlugin>();
 
         var frank = await hotel.LoginAsync("Frank");
+        await hotel.ClientReadyAsync(frank);
 
         Assert.Empty(frank.ShownFriendCategories.Categories);
     }
