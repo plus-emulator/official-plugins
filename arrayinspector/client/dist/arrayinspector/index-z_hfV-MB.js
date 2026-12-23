@@ -1,4 +1,4 @@
-// node_modules/volt-plugin-sdk/index.js
+//#region ../../../../Volt/packages/plugin-sdk/index.js
 var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e], n = /* @__PURE__ */ t("Window"), r = /* @__PURE__ */ t("Button"), i = /* @__PURE__ */ t("Input"), a = /* @__PURE__ */ t("ScrollArea"), o = /* @__PURE__ */ t("LoadingSpinner"), s = (e) => Object.freeze({
 	kind: "request",
 	name: e
@@ -213,6 +213,7 @@ var e = (e) => e, t = (e) => globalThis.__voltSharedModules["volt-plugin-sdk"][e
 		onClick: (n) => {
 			t.set(n), e.windows.open(w);
 		}
-	});
+	}), e.events.on("room.left", () => e.windows.close(w));
 } });
+//#endregion
 export { T as default };

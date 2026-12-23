@@ -18,5 +18,7 @@ export default definePlugin({
                 volt.windows.open(WINDOW);
             }
         });
+        // The variable belongs to the room.
+        volt.events.on('room.left', () => volt.windows.close(WINDOW));
     }
 });
