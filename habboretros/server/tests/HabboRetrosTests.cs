@@ -67,7 +67,7 @@ public sealed class HabboRetrosTests
     private static async Task SettleAsync(FakeHotel hotel, FakePlayer player)
     {
         await hotel.Services.GetRequiredService<WebsiteChecks>().IdleAsync();
-        await hotel.RequestFromClientAsync(player, new LinkRequest());
+        await hotel.RequestFromClientAsync(player, new SetupRequest());
     }
 
     /// <summary>Sends a vote token as the client part does and returns the answer that came back for it.</summary>
@@ -84,7 +84,7 @@ public sealed class HabboRetrosTests
     private static async Task DrainChecksAsync(FakeHotel hotel, FakePlayer player)
     {
         await hotel.Services.GetRequiredService<Votes>().IdleAsync();
-        await hotel.RequestFromClientAsync(player, new LinkRequest());
+        await hotel.RequestFromClientAsync(player, new SetupRequest());
     }
 
     private static async Task WaitUntilAsync(Func<bool> done, string what)
@@ -2152,6 +2152,23 @@ public sealed class HabboRetrosTests
         var row = await hotel.Storage.Table<VoteRow>().GetAsync("900");
         Assert.Equal((frank.Id, "counted", new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc), true), (row!.PlayerId, row.Status, row.VotedAt, row.Rewarded));
         Assert.All(api.Requests.Where(request => request.Path == "/api/v2/votes/check"), request => Assert.DoesNotContain("ip=", request.Query));
+    }
+
+    [Fact]
+    public async Task AMissedVoteIsPaidWhenThePlayerComesBackWithinMinutes()
+    {
+        await using var api = new FakeHabboRetros();
+        await using var hotel = await StartAsync(api);
+        var frank = await ReadyAsync(hotel, "Frank");
+        await hotel.Services.GetRequiredService<WebsiteChecks>().IdleAsync();
+        await hotel.RequestFromClientAsync(frank, new LinkRequest());
+        api.CheckReplies[$"{frank.Id.Value}"] = WebsiteVote();
+
+        await ReloginAsync(hotel, frank);
+        await SettleAsync(hotel, frank);
+
+        Assert.Equal(100, Wallet(frank, Plus.Plugin.Currency.Credits));
+        Assert.Equal(2, api.CheckCalls);
     }
 
     [Fact]

@@ -47,6 +47,16 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
         }
     }
 
+    /// <summary>Forgets that the player did not vote, because the player opens the vote page now.</summary>
+    public void ForgetNoVote(PlayerId player)
+    {
+        lock (_lock) {
+            if (_answers.TryGetValue(player, out var known) && !known.Answer.Reply.Voted) {
+                _answers.Remove(player);
+            }
+        }
+    }
+
     /// <summary>
     /// Starts a check, unless checks pause or the calls of this minute are used up. When the player voted, <paramref name="voted"/>
     /// runs on the plugin's queue with the answer. Nothing changes when the player did not vote.

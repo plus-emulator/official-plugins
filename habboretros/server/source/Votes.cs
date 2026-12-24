@@ -805,7 +805,7 @@ public sealed partial class Votes(
     }
 }
 
-public sealed class VoteHandlers(Votes votes, ConfigStore config, TimeProvider clock) : IRequestHandler<LinkRequest, LinkAnswer>, IMessageHandler<VerifyMessage>
+public sealed class VoteHandlers(Votes votes, ConfigStore config, WebsiteChecks checks, TimeProvider clock) : IRequestHandler<LinkRequest, LinkAnswer>, IMessageHandler<VerifyMessage>
 {
     public ValueTask<LinkAnswer> HandleAsync(LinkRequest request, MessageContext context)
     {
@@ -815,6 +815,7 @@ public sealed class VoteHandlers(Votes votes, ConfigStore config, TimeProvider c
             return ValueTask.FromResult(new LinkAnswer(false, "not_configured", ""));
         }
 
+        checks.ForgetNoVote(context.Player.Id);
         var user = SignedUser.Create(SignedUser.ValueOf(context.Player.Id), connection.Slug, connection.Secret, clock.GetUtcNow());
         var url = $"{connection.Base}/servers/{Uri.EscapeDataString(connection.Slug)}/vote?minimal=1&return=1&user={Uri.EscapeDataString(user)}";
 
