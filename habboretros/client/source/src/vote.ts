@@ -169,4 +169,20 @@ export const returnUrl = (volt: VoltPluginApi) => {
     return url.href;
 };
 
+/** Atom CMS and PlusEMU both answer here. */
+export const onlineCountUrl = () => new URL('/api/online-count', window.location.href).href;
+
+/** The number that HabboRetros reads from the link, or null when the link does not work. */
+export const readOnlineCount = async () => {
+    try {
+        const response = await fetch(onlineCountUrl(), { redirect: 'error', credentials: 'omit' });
+        const answer = response.ok ? await response.json() : null;
+        const count = answer?.online ?? answer?.data?.onlineCount;
+
+        return typeof count === 'number' ? count : null;
+    } catch {
+        return null;
+    }
+};
+
 export const formatClock = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

@@ -95,13 +95,55 @@ A test vote pays real rewards, but only to a rank that may open the setup window
 
 ## Show your online count on HabboRetros
 
-HabboRetros can show how many players are online in your hotel. Atom CMS (PHP and Rust) already has the link that HabboRetros needs. Without Atom CMS, you need such a link on your own website.
+HabboRetros can show how many players are online in your hotel. It reads the number from a link every 5 minutes. The link gives only the number, never who is online.
 
-1. Open `https://your-hotel.com/api/online-count` in your browser. It shows something like `{"data":{"onlineCount":12}}`.
-2. On HabboRetros, open the API page of your server and paste that link under "Online count".
-3. Choose "Test". When HabboRetros asks which number is the count, pick `onlineCount`.
+1. In the hotel, type `:habboretros setup`. At the bottom of the tab "Connection" you find the **Online count link**, such as `https://your-hotel.com/api/online-count`. The window says whether the link works.
+2. When it works, press "Copy". When it does not work yet, first do [Make the link work without Atom CMS](#make-the-link-work-without-atom-cms).
+3. On HabboRetros, open the API page of your server, paste the link under "Online count" and choose "Test". When HabboRetros asks which number is the count, pick it.
 
 The link must start with `https://` and must not redirect to another address.
+
+### Make the link work without Atom CMS
+
+Atom CMS (PHP and Rust) already has this link, so you can skip this part. For another website you need a PlusEMU version that has the online count, and one rule in your web server that sends the link to the emulator. The emulator listens on `127.0.0.1:8080`: see `WebServer` in its `Config/config.json`.
+
+**Do not open port 8080 to the internet.** The rule makes only this one address public.
+
+**nginx:** put this inside the `server` block of your hotel, then run `sudo nginx -t && sudo systemctl reload nginx`:
+
+```nginx
+location = /api/online-count {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+
+**Apache:** put this inside the `VirtualHost` of your hotel. Turn on the modules with `sudo a2enmod proxy proxy_http headers`, then run `sudo systemctl restart apache2`:
+
+```apache
+<Location "/api/online-count">
+    ProxyPass "http://127.0.0.1:8080/api/online-count"
+    RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"
+</Location>
+```
+
+**IIS:** install [URL Rewrite](https://www.iis.net/downloads/microsoft/url-rewrite) and [Application Request Routing](https://www.iis.net/downloads/microsoft/application-request-routing), and turn on the proxy in Application Request Routing. In URL Rewrite of your site, open "View Server Variables" and add `HTTP_X_REAL_IP`: without it, IIS answers with error 500. Put this rule first in the `rules` of the `web.config` of your hotel:
+
+```xml
+<rule name="Online count" stopProcessing="true">
+  <match url="^api/online-count$" />
+  <serverVariables>
+    <set name="HTTP_X_REAL_IP" value="{REMOTE_ADDR}" />
+  </serverVariables>
+  <action type="Rewrite" url="http://127.0.0.1:8080/api/online-count" />
+</rule>
+```
+
+Keep the line with `X-Real-IP` or `HTTP_X_REAL_IP`. It tells the emulator who asks, so one visitor cannot use up the limit of the others.
+
+Then open the link in your browser. It shows `{"online":12}`.
+
+The emulator protects the link: it counts the players at most once in 10 seconds, and each internet address may ask 30 times a minute. After that it answers "Too many requests" (HTTP 429). HabboRetros asks far less often.
 
 ## How players vote
 

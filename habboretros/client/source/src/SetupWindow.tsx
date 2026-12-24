@@ -2,7 +2,9 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Dropdown, Input, LoadingSpinner, Slider, Tabs, type VoltPluginApi, Window } from 'volt-plugin-sdk';
 import { messages, type OpenIn, type PopupMode, type RewardKind, type RewardLine, type ServerInfo, type SetupView, type TestAnswer } from './messages.gen';
 import { FurniIcon, RewardArt } from './Reward';
-import { currencyName, returnUrl, rewardName, testChannel } from './vote';
+import { currencyName, onlineCountUrl, readOnlineCount, returnUrl, rewardName, testChannel } from './vote';
+
+type CopyTarget = 'address' | 'player' | 'online';
 
 type Tab = 'connection' | 'behaviour' | 'rewards' | 'preview';
 
@@ -268,7 +270,8 @@ export const SetupWindow = ({ volt, onPreview, onTestVote }: SetupWindowProps) =
     const [form, setForm] = useState<Form | null>(null);
     const [status, setStatus] = useState<{ tone: 'good' | 'bad' | 'busy'; text: string } | null>(null);
     const [test, setTest] = useState<TestAnswer | 'busy' | null>(null);
-    const [copied, setCopied] = useState<'address' | 'player' | null>(null);
+    const [copied, setCopied] = useState<CopyTarget | null>(null);
+    const [online, setOnline] = useState<number | null | 'busy'>('busy');
     const address = returnUrl(volt);
     const player = String(volt.state.player.use()?.userId ?? '');
     const takeTestVote = useRef(onTestVote);
@@ -286,6 +289,8 @@ export const SetupWindow = ({ volt, onPreview, onTestVote }: SetupWindowProps) =
             .then((answer) => (answer.ok && answer.setup ? take(answer.setup) : setStatus({ tone: 'bad', text: volt.text(`habboretros.setup.error.${answer.error}`) })))
             .catch(() => setStatus({ tone: 'bad', text: volt.text('habboretros.setup.error.no_answer') }));
     }, [volt]);
+
+    useEffect(() => void readOnlineCount().then(setOnline), []);
 
     useEffect(() => {
         const channel = testChannel();
@@ -335,8 +340,8 @@ export const SetupWindow = ({ volt, onPreview, onTestVote }: SetupWindowProps) =
         }
     };
 
-    const copy = async (what: 'address' | 'player') => {
-        await navigator.clipboard?.writeText(what === 'address' ? address : player);
+    const copy = async (what: CopyTarget) => {
+        await navigator.clipboard?.writeText({ address, player, online: onlineCountUrl() }[what]);
         setCopied(what);
     };
 
@@ -395,6 +400,19 @@ export const SetupWindow = ({ volt, onPreview, onTestVote }: SetupWindowProps) =
                                     <Button variant="secondary" onClick={() => copy('player')}>{volt.text(copied === 'player' ? 'habboretros.setup.copied' : 'habboretros.setup.copy')}</Button>
                                 </div>
                                 <small>{volt.text('habboretros.setup.player_id_hint')}</small>
+                            </div>
+                            <div className="habboretros-field">
+                                <span>{volt.text('habboretros.setup.online')}</span>
+                                <div className="habboretros-copy">
+                                    <code>{onlineCountUrl()}</code>
+                                    <Button variant="secondary" onClick={() => copy('online')}>{volt.text(copied === 'online' ? 'habboretros.setup.copied' : 'habboretros.setup.copy')}</Button>
+                                </div>
+                                {online !== 'busy' && (
+                                    <div className="habboretros-status" data-tone={online === null ? 'bad' : 'good'}>
+                                        {online === null ? volt.text('habboretros.setup.online_missing') : volt.text('habboretros.setup.online_ok', { count: online })}
+                                    </div>
+                                )}
+                                <small>{volt.text('habboretros.setup.online_hint')}</small>
                             </div>
                         </>
                     )}
