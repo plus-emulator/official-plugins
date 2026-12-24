@@ -6,7 +6,7 @@ namespace HabboRetros;
 public sealed record WebsiteAnswer(CheckReply Reply, Connection Connection);
 
 /// <summary>
-/// Asks HabboRetros at login whether a player voted on its website. The call runs beside the plugin's queue, so a slow
+/// Asks HabboRetros at login whether a player has a vote that did not come back to the hotel. The call runs beside the plugin's queue, so a slow
 /// HabboRetros never holds up a verify. An answer is kept for a few minutes. After a failed call no call goes out for a minute.
 /// At most 60 calls go out a minute, so verify keeps half of the 120 calls a minute of the API key.
 /// </summary>
@@ -47,11 +47,21 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
         }
     }
 
+    /// <summary>Forgets that the player did not vote, because the player opens the vote page now.</summary>
+    public void ForgetNoVote(PlayerId player)
+    {
+        lock (_lock) {
+            if (_answers.TryGetValue(player, out var known) && !known.Answer.Reply.Voted) {
+                _answers.Remove(player);
+            }
+        }
+    }
+
     /// <summary>
     /// Starts a check, unless checks pause or the calls of this minute are used up. When the player voted, <paramref name="voted"/>
     /// runs on the plugin's queue with the answer. Nothing changes when the player did not vote.
     /// </summary>
-    public void Start(PlayerId player, Connection connection, string username, Func<WebsiteAnswer, ValueTask> voted)
+    public void Start(PlayerId player, Connection connection, Func<WebsiteAnswer, ValueTask> voted)
     {
         var now = clock.GetUtcNow();
 
@@ -66,7 +76,7 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
 
             _calls.Enqueue(now);
             _running.RemoveAll(task => task.IsCompleted);
-            _running.Add(Task.Run(() => RunAsync(player, connection, username, voted)));
+            _running.Add(Task.Run(() => RunAsync(player, connection, voted)));
         }
     }
 
@@ -77,9 +87,9 @@ public sealed class WebsiteChecks(HabboRetrosApi api, IPluginQueue queue, TimePr
         }
     }
 
-    private async Task RunAsync(PlayerId player, Connection connection, string username, Func<WebsiteAnswer, ValueTask> voted)
+    private async Task RunAsync(PlayerId player, Connection connection, Func<WebsiteAnswer, ValueTask> voted)
     {
-        var answer = await api.CheckAsync(connection, username);
+        var answer = await api.CheckAsync(connection, SignedUser.ValueOf(player));
         var known = answer.Value is { } reply ? new WebsiteAnswer(reply, connection) : null;
 
         lock (_lock) {

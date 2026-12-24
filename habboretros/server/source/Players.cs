@@ -168,8 +168,8 @@ public sealed class PlayerHandlers(
     TimeProvider clock) : IEventHandler<ClientPartReady>, IEventHandler<PlayerLoggedOut>, IMessageHandler<SnoozeMessage>
 {
     /// <summary>
-    /// Sends the state at once. A vote on the website of HabboRetros only changes what the window shows, never a reward, so
-    /// the check of HabboRetros may come later and send the state again.
+    /// Sends the state at once. The check for a vote that did not come back to the hotel may take longer. It pays that vote and
+    /// sends the state again.
     /// </summary>
     public async ValueTask HandleAsync(ClientPartReady e, EventContext context)
     {
@@ -182,11 +182,18 @@ public sealed class PlayerHandlers(
         await client.SendAsync(player, await state.BuildAsync(player, login: true));
         await votes.PayOwedAsync(player);
 
-        if (known != null || !connection.IsComplete || state.Now < row.NextVoteAt) {
+        if (known != null) {
+            await votes.CollectAsync(player, known.Reply);
+
             return;
         }
 
-        checks.Start(player.Id, connection, player.Name, async answer =>
+        // The next vote time alone does not say that the last vote was paid.
+        if (!connection.IsComplete || (state.Now < row.NextVoteAt && state.Now - row.LastVoteAt < Votes.Every)) {
+            return;
+        }
+
+        checks.Start(player.Id, connection, async answer =>
         {
             if (sessions.Current(player.Id) != session || config.Current.Connection != connection || players.Find(player.Id) is not { } online || !client.IsReady(online)) {
                 return;
@@ -194,7 +201,10 @@ public sealed class PlayerHandlers(
 
             session.Website = answer;
             sessions.Voted(player.Id, PlayerState.Later(row.NextVoteAt, answer.Reply.NextVoteAt));
-            await client.SendAsync(online, await state.BuildAsync(online));
+
+            if (!await votes.CollectAsync(online, answer.Reply)) {
+                await client.SendAsync(online, await state.BuildAsync(online));
+            }
         });
     }
 

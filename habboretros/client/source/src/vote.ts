@@ -31,6 +31,14 @@ export const isVoteMessage = (data: unknown): data is { type: string; token: str
 const SESSION_ATTEMPT = 'habboretros.attempt';
 const VOTE_CHANNEL = 'habboretros.vote.';
 
+/**
+ * "Send a test vote" starts on HabboRetros, so no hotel tab opened its return page. Only an open setup window listens here:
+ * another website could send a player to the return page with a vote token too.
+ */
+const TEST_ATTEMPT = 'test';
+
+export const testChannel = () => attemptChannel(TEST_ATTEMPT);
+
 /** Version 1.0.1 and older kept attempts and tokens under these keys. */
 const OLD_KEYS = ['habboretros.attempt.', 'habboretros.token.'];
 
@@ -159,6 +167,22 @@ export const returnUrl = (volt: VoltPluginApi) => {
     url.search = '';
 
     return url.href;
+};
+
+/** Atom CMS and PlusEMU both answer here. */
+export const onlineCountUrl = () => new URL('/api/online-count', window.location.href).href;
+
+/** The number that HabboRetros reads from the link, or null when the link does not work. */
+export const readOnlineCount = async () => {
+    try {
+        const response = await fetch(onlineCountUrl(), { redirect: 'error', credentials: 'omit' });
+        const answer = response.ok ? await response.json() : null;
+        const count = answer?.online ?? answer?.data?.onlineCount;
+
+        return typeof count === 'number' ? count : null;
+    } catch {
+        return null;
+    }
 };
 
 export const formatClock = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

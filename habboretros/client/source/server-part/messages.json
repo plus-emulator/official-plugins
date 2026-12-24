@@ -440,6 +440,11 @@
         {
           "name": "nextVoteAt",
           "type": "DateTime"
+        },
+        {
+          "name": "test",
+          "type": "bool",
+          "optional": true
         }
       ]
     },

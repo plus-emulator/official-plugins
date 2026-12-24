@@ -7,7 +7,8 @@ using System.Text.Json.Nodes;
 namespace HabboRetros.Tests;
 
 /// <param name="ExpiresAt">When the player can vote again. Without it, a day after the vote.</param>
-public sealed record FakeVote(string Id, string User, DateTimeOffset VotedAt, string Status = "counted", bool Counted = true, DateTimeOffset? ExpiresAt = null);
+/// <param name="Test">A vote of "Send a test vote". Its id is a negative number.</param>
+public sealed record FakeVote(string Id, string User, DateTimeOffset VotedAt, string Status = "counted", bool Counted = true, DateTimeOffset? ExpiresAt = null, bool Test = false);
 
 public sealed record SeenRequest(string Method, string Path, string Query, string Body, string Authorization);
 
@@ -65,7 +66,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
     {
         ["server"] = new JsonObject
         {
-            ["slug"] = Slug, ["name"] = "Plus Hotel", ["status"] = "listed", ["url"] = "https://plus.example", ["vote_url"] = $"https://habboretros.com/servers/{Slug}/vote", ["language"] = "en",
+            ["slug"] = Slug, ["name"] = "Plus Hotel", ["status"] = "active", ["url"] = "https://plus.example", ["vote_url"] = $"https://habboretros.com/servers/{Slug}/vote", ["language"] = "en",
         },
         ["rank"] = 4,
         ["overall_rank"] = 9,
@@ -265,7 +266,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
 
     private (int, JsonNode) Check(string user)
     {
-        // HabboRetros takes the plain name here. Only the vote link has the signed one.
+        // HabboRetros takes the plain value here. Only the vote link has the signed one.
         if (user.Length is 0 or > 64) {
             return (422, Error("validation_failed", "Some fields are missing or not valid."));
         }
@@ -280,6 +281,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
         ["valid"] = valid,
         ["consumed_now"] = consumedNow,
         ["reason"] = reason,
+        ["test"] = vote is { Test: true },
         ["vote"] = vote == null ? null : new JsonObject
         {
             ["id"] = long.TryParse(vote.Id, out var number) ? JsonValue.Create(number) : JsonValue.Create(vote.Id),
@@ -287,7 +289,7 @@ public sealed class FakeHabboRetros : IAsyncDisposable
             ["counted"] = vote.Counted,
             ["voted_at"] = vote.VotedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["expires_at"] = (vote.ExpiresAt ?? vote.VotedAt.AddHours(24)).ToString("yyyy-MM-ddTHH:mm:ssZ"),
-            ["user"] = vote.User,
+            ["user"] = vote.User == "" ? null : vote.User,
         },
     };
 

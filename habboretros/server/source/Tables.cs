@@ -78,8 +78,11 @@ public sealed class RewardRow
 [Table("votes")]
 public sealed class VoteRow
 {
-    /// <summary>A vote whose token was used before it reached this plugin. It pays nothing, and it ends "Collect reward".</summary>
+    /// <summary>A vote whose token was used before it reached this plugin. It ends "Collect reward", and the check at the next login may still pay it.</summary>
     public const string Used = "used";
+
+    /// <summary>A vote of "Send a test vote". It paid its rewards, but it is not part of the streak.</summary>
+    public const string Test = "test";
 
     [Key]
     [MaxLength(64)]
@@ -93,7 +96,7 @@ public sealed class VoteRow
 
     public DateTime VotedAt { get; set; }
 
-    /// <summary><c>counted</c>, <c>pending</c>, <c>rejected</c> or <see cref="Used"/>.</summary>
+    /// <summary><c>counted</c>, <c>pending</c>, <c>rejected</c>, <see cref="Used"/> or <see cref="Test"/>.</summary>
     [MaxLength(16)]
     public string Status { get; set; } = "";
 

@@ -2,7 +2,7 @@
 
 The part of the HabboRetros votes that runs in the Volt client. It shows the vote window, the vote icon in the toolbar, the popup at login and the setup window. It also has the page `return.html`, where HabboRetros sends the player back after a vote.
 
-Version 1.0.3. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.1.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.3.zip
-   sudo unzip -o habboretros-client-1.0.3.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.1.0.zip
+   sudo unzip -o habboretros-client-1.1.0.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.0.3.zip -OutFile habboretros-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/habboretros-client-1.1.0.zip -OutFile habboretros-client.zip
    Expand-Archive habboretros-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 
@@ -97,13 +97,14 @@ HabboRetros sends the player to `return.html` after the vote, with a one-time to
 - In the vote window, it hands the token only to the hotel window around it.
 - In a browser tab of its own, it hands the token only to the hotel tab that opened the vote.
 - When that browser tab lost its link to the hotel tab, it uses a `BroadcastChannel` of the browser. The name of the channel has the id of this vote, so only the hotel tab that opened the vote gets the token.
-- When no hotel takes the token within 2 seconds, for example because the hotel was closed or another player logged in, it shows "Thanks for voting. Open the hotel to collect your reward." and a link to the hotel. The player opens the vote page again with "Collect reward" or "Vote now". HabboRetros then gives a new token for the same vote.
+- A test vote starts on HabboRetros, so no hotel tab opened it. When no hotel tab took the token after half a second, the page offers it to an open setup window of the plugin in the same browser.
+- When no hotel takes the token within 2 seconds, for example because the hotel was closed or another player logged in, it shows "Thanks for voting. Open the hotel to collect your reward." and a link to the hotel. The hotel pays that vote when the player logs in within 24 hours.
 
 The token stays in the memory of the page. The plugin never saves it in the browser. The browser keeps only the id of the vote, for as long as the tab is open. Version 1.0.1 saved tokens in the browser. The new version deletes them at the next login.
 
-When HabboRetros counted a vote that never paid in the hotel, the vote window shows "Collect reward". It opens the vote page again for a new token of the same vote. When HabboRetros cannot be reached, asks to wait, or the hotel takes too long, "Try again" sends the same token once more.
+When HabboRetros counted a vote and the hotel could not pay it at login, the vote window shows "Collect reward". It opens the vote page again for a new token of the same vote. When HabboRetros cannot be reached, asks to wait, or the hotel takes too long, "Try again" sends the same token once more.
 
-A vote link is signed for 10 minutes. After that, HabboRetros counts the vote without the player name, and it cannot pay. So the vote window gets a fresh link each time it shows the vote page. It leaves the vote page when the window closes, and it loads a fresh link when the page has been open for 8 minutes.
+A vote link is signed for 10 minutes. After that, HabboRetros counts the vote without the player, and it cannot pay. So the vote window gets a fresh link each time it shows the vote page. It leaves the vote page when the window closes, and it loads a fresh link when the page has been open for 8 minutes.
 
 The page removes the token from the address bar at once, and never writes it to the log. It must stay on the same address as the hotel: a token from another address does not count.
 

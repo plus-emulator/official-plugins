@@ -15,8 +15,8 @@ The plugin has two parts. You need both.
 
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
-| Server part | the PlusEMU emulator | 1.0.2 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.0.3 | [client/README.md](client/README.md) |
+| Server part | the PlusEMU emulator | 1.1.0 | [server/README.md](server/README.md) |
+| Client part | the Volt client | 1.1.0 | [client/README.md](client/README.md) |
 
 What must match is the message version: both parts say `"messages": 1`.
 
@@ -66,18 +66,84 @@ After a change in `.env`, run `php artisan config:cache` in the folder of Atom C
 
 You need a HabboRetros account with your hotel listed on it. When you use Atom CMS, first read [Do not use it with the HabboRetros check of Atom CMS](#do-not-use-it-with-the-habboretros-check-of-atom-cms).
 
-1. On HabboRetros, open the API page of your server. Make an API key (it starts with `hrk_`) and copy the signing secret (it starts with `hrus_`).
+1. On HabboRetros, open the API page of your server in "My servers". Make an API key (it starts with `hrk_`), turn on player signing and copy the signing secret (it starts with `hrus_`).
 2. In the hotel, type `:habboretros setup`. The setup window opens.
 3. On the tab "Connection", fill in:
    - **Server slug:** the name of your hotel in its HabboRetros address. For `habboretros.com/servers/my-hotel` it is `my-hotel`.
    - **API key** and **Signing secret:** the two values from step 1.
-4. Press "Test connection". It shows the name of your hotel, its rank and the votes of today. When the key belongs to another server slug, it says so. It saves nothing.
+4. Press "Test connection". It shows the name of your hotel, its rank and the votes of today. While HabboRetros reviews your hotel, it says so: votes and rewards already work then. When the key belongs to another server slug, it says so. It saves nothing.
 5. Copy the **Return URL** with "Copy", and paste it as Return URL on the HabboRetros API page. It looks like `https://your-hotel.com/client/plugins/habboretros/return.html`. HabboRetros sends players back to this page after they vote.
 6. Set the rewards on the tab "Rewards", and press "Save".
+7. Send a test vote: see [Test the rewards](#test-the-rewards).
+
+When you choose "New secret" on HabboRetros, the old signing secret stops at once. Put the new secret in the setup window straight away, or votes give no reward.
 
 After saving, the window shows the key and the secret only as `hrk_••••` and the last 4 characters. Nobody can read them back in the hotel, also not the owner. Leave the field empty to keep the saved value.
 
 The plugin starts with example rewards: 100 credits and 25 duckets for every vote, and 5 diamonds every 7 days of the streak.
+
+## Test the rewards
+
+HabboRetros can send a test vote, so you see the rewards without a real vote.
+
+1. In the hotel, type `:habboretros setup` and keep the window open. Below "Test connection" it shows your player ID. Press "Copy".
+2. In another tab of the same browser, open your server's API page on HabboRetros and choose "Send a test vote".
+3. Paste your player ID as the player, and send it.
+4. Go back to the hotel. The window shows "The test vote works!" and you get the rewards of every vote.
+
+A test vote pays real rewards, but only to a rank that may open the setup window. It does not change the streak or the next vote time, and it gives no streak bonus. It does not check your signing secret: for that, make one real vote.
+
+## Show your online count on HabboRetros
+
+HabboRetros can show how many players are online in your hotel. It reads the number from a link every 5 minutes. The link gives only the number, never who is online.
+
+1. In the hotel, type `:habboretros setup`. At the bottom of the tab "Connection" you find the **Online count link**, such as `https://your-hotel.com/api/online-count`. The window says whether the link works.
+2. When it works, press "Copy". When it does not work yet, first do [Make the link work without Atom CMS](#make-the-link-work-without-atom-cms).
+3. On HabboRetros, open the API page of your server, paste the link under "Online count" and choose "Test". When HabboRetros asks which number is the count, pick it.
+
+The link must start with `https://` and must not redirect to another address.
+
+### Make the link work without Atom CMS
+
+Atom CMS (PHP and Rust) already has this link, so you can skip this part. For another website you need PlusEMU v1.21.0 or later, and one rule in your web server that sends the link to the emulator. The emulator listens on `127.0.0.1:8080`: see `WebServer` in its `Config/config.json`.
+
+**Do not open port 8080 to the internet.** The rule makes only this one address public.
+
+**nginx:** put this inside the `server` block of your hotel, then run `sudo nginx -t && sudo systemctl reload nginx`:
+
+```nginx
+location = /api/online-count {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+
+**Apache:** put this inside the `VirtualHost` of your hotel. Turn on the modules with `sudo a2enmod proxy proxy_http headers`, then run `sudo systemctl restart apache2`:
+
+```apache
+<Location "/api/online-count">
+    ProxyPass "http://127.0.0.1:8080/api/online-count"
+    RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"
+</Location>
+```
+
+**IIS:** install [URL Rewrite](https://www.iis.net/downloads/microsoft/url-rewrite) and [Application Request Routing](https://www.iis.net/downloads/microsoft/application-request-routing), and turn on the proxy in Application Request Routing. In URL Rewrite of your site, open "View Server Variables" and add `HTTP_X_REAL_IP`: without it, IIS answers with error 500. Put this rule first in the `rules` of the `web.config` of your hotel:
+
+```xml
+<rule name="Online count" stopProcessing="true">
+  <match url="^api/online-count$" />
+  <serverVariables>
+    <set name="HTTP_X_REAL_IP" value="{REMOTE_ADDR}" />
+  </serverVariables>
+  <action type="Rewrite" url="http://127.0.0.1:8080/api/online-count" />
+</rule>
+```
+
+Keep the line with `X-Real-IP` or `HTTP_X_REAL_IP`. It tells the emulator who asks, so one visitor cannot use up the limit of the others.
+
+Then open the link in your browser. It shows `{"online":12}`.
+
+The emulator protects the link: it counts the players at most once in 10 seconds, and each internet address may ask 30 times a minute. After that it answers "Too many requests" (HTTP 429). HabboRetros asks far less often.
 
 ## How players vote
 
@@ -86,7 +152,7 @@ The plugin starts with example rewards: 100 credits and 25 duckets for every vot
 3. HabboRetros sends the player back. The window shows "Checking your vote with HabboRetros...", and then the rewards and the streak day.
 4. The next vote is possible when HabboRetros allows it, mostly 24 hours later. The window shows the time until then.
 
-When HabboRetros has not counted a vote, or did not count it, the player sees "Vote not counted yet" or "Vote not counted" and gets nothing. When HabboRetros cannot be reached, "Try again" checks the same vote again. When the player voted but the reward did not arrive, for example because the vote page was closed too early, the window shows "Collect reward". This also works after the owner changes the settings or types `:habboretros reload`. A reward that the hotel could not give is paid at the next login.
+When HabboRetros has not counted a vote, or did not count it, the player sees "Vote not counted yet" or "Vote not counted" and gets nothing. When HabboRetros cannot be reached, "Try again" checks the same vote again. When the player voted but the reward did not arrive, for example because the vote page was closed too early, the hotel pays it when the player logs in again within 24 hours, and tells the player with a bubble. A reward that the hotel could not give is paid at the next login.
 
 ## Themes
 

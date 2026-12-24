@@ -108,7 +108,7 @@ public enum VoteOutcome
     AlreadyUsed,
     SharedConnection,
 
-    /// <summary>The vote came back without a player name. The signing secret, the slug or the server clock is wrong.</summary>
+    /// <summary>The vote came back without a player. The signing secret, the slug or the server clock is wrong.</summary>
     SetupNeedsCheck,
 
     /// <summary>HabboRetros may have used the token, but the hotel has no sure answer. Staff checks the vote.</summary>
@@ -126,7 +126,8 @@ public enum VoteOutcome
 /// <param name="Token">The token that was checked, so the client part knows which check ended.</param>
 /// <param name="Rewards">The rewards of every vote that the player got.</param>
 /// <param name="Bonus">The streak bonus that the player got. Empty on a day without a bonus.</param>
-/// <param name="Streak">The streak day of this vote.</param>
+/// <param name="Streak">The streak day of this vote. 0 for a test vote.</param>
+/// <param name="Test">The vote comes from "Send a test vote" on HabboRetros. It never changes the streak or the next vote time.</param>
 [Message("habboretros.verified")]
 public sealed record VerifyAnswer(
     string Token,
@@ -134,9 +135,10 @@ public sealed record VerifyAnswer(
     IReadOnlyList<RewardLine> Rewards,
     IReadOnlyList<RewardLine> Bonus,
     int Streak,
-    DateTime NextVoteAt)
+    DateTime NextVoteAt,
+    bool Test = false)
 {
-    public static VerifyAnswer Refused(string token, VoteOutcome outcome) => new(token, outcome, [], [], 0, DateTime.UnixEpoch);
+    public static VerifyAnswer Refused(string token, VoteOutcome outcome, bool test = false) => new(token, outcome, [], [], 0, DateTime.UnixEpoch, test);
 }
 
 /// <summary>The settings of the owner. The API key and the signing secret are masked.</summary>

@@ -107,8 +107,18 @@
     try { if (target) target.postMessage(message, location.origin); } catch (failure) {}
     if (channel) channel.postMessage(message);
 
+    // No hotel tab opened the page of a test vote. An open setup window of the plugin takes it.
+    let test = null;
+    setTimeout(() => {
+        if (answered || inFrame) return;
+        try { test = new BroadcastChannel('habboretros.vote.test'); } catch (failure) { return; }
+        test.onmessage = (event) => event.data && event.data.type === 'habboretros.received' && received();
+        test.postMessage(message);
+    }, 500);
+
     setTimeout(() => {
         if (channel) channel.close();
+        if (test) test.close();
         if (!answered) show(t.thanks, t.open, true);
     }, 2000);
 })();
