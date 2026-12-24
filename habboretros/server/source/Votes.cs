@@ -13,16 +13,22 @@ public static class VoteRules
     /// The user of the vote comes first, so a player who shares a connection learns why, also for a token that was used already.
     /// HabboRetros sends <c>already_used</c> and <c>vote_rejected</c> with <c>valid: true</c>, so the reason counts whatever <c>valid</c> says.
     /// </summary>
-    public static VoteOutcome Judge(VerifyReply reply, string username)
+    public static VoteOutcome Judge(VerifyReply reply, Voter voter)
     {
         if (reply.Vote is { User: "" }) {
             return VoteOutcome.SetupNeedsCheck;
         }
 
-        if (reply.Vote is { } shown && !string.Equals(shown.User, username, StringComparison.OrdinalIgnoreCase)) {
+        if (reply.Vote is { } shown && !SignedUser.Is(shown.User, voter)) {
             return VoteOutcome.SharedConnection;
         }
 
+        return JudgeForOwner(reply);
+    }
+
+    /// <summary>What a verify answer means for the player who cast the vote.</summary>
+    public static VoteOutcome JudgeForOwner(VerifyReply reply)
+    {
         switch (reply.Reason) {
             case "already_used":
                 return VoteOutcome.AlreadyUsed;
@@ -99,11 +105,13 @@ public sealed partial class Votes(
     Sessions sessions,
     WebsiteChecks checks,
     Throttle throttle,
+    ITexts<HabboRetrosTexts> texts,
     IPluginLog log)
 {
-    private static readonly TimeSpan VoteEvery = TimeSpan.FromHours(24);
+    /// <summary>HabboRetros takes one vote of a player in this time.</summary>
+    public static readonly TimeSpan Every = TimeSpan.FromHours(24);
 
-    /// <summary>The votes since the start that came back without a player name, for <c>:habboretros status</c>.</summary>
+    /// <summary>The votes since the start that came back without a player, for <c>:habboretros status</c>.</summary>
     public int UnsignedVotes { get; private set; }
 
     [GeneratedRegex("^[A-Za-z0-9._~-]{1,2048}$")]
@@ -251,7 +259,7 @@ public sealed partial class Votes(
 
         if (row is not { State: AttemptRow.Review } || row.PlayerId != owner.Id || row.Username != owner.Name) {
             await attempts.UpsertAsync(new AttemptRow { TokenHash = check.Hash, PlayerId = owner.Id, Username = owner.Name, At = row?.At ?? state.Now, State = AttemptRow.Review });
-            log.Warning($"HabboRetros may have counted a vote of {owner.Name}, but this check did not pay it. Look at the votes of {owner.Name} on HabboRetros and in the tables plg_habboretros_votes and plg_habboretros_grants, and give the reward by hand only if the plugin did not pay it.");
+            log.Warning($"HabboRetros may have counted a vote of {owner.Name}, but this check did not pay it. Look at the votes of {owner.Name} on HabboRetros and in the tables plg_habboretros_votes and plg_habboretros_grants, and give the reward by hand only if the plugin did not pay it. The plugin pays a counted vote by itself when the player logs in within a day.");
         }
 
         return answer;
@@ -277,17 +285,22 @@ public sealed partial class Votes(
             return (VerifyAnswer.Refused(token, failure), earlier ?? (failure == VoteOutcome.Unreachable ? voter : null));
         }
 
-        var outcome = VoteRules.Judge(verdict, voter.Name);
+        var outcome = VoteRules.Judge(verdict, voter);
         var vote = verdict.Vote;
+
+        if (vote is { Test: true }) {
+            return (await JudgeTestAsync(voter, vote, token, check.Hash, outcome), null);
+        }
+
         Voter? unpaid = null;
 
         if (outcome == VoteOutcome.SetupNeedsCheck) {
             UnsignedVotes++;
-            log.Warning($"HabboRetros sent vote {vote!.Id} back without a player name. Check the signing secret, the server slug and the clock of the server.");
+            log.Warning($"HabboRetros sent vote {vote!.Id} back without a player. Check the signing secret, the server slug and the clock of the server.");
         }
 
         if (outcome == VoteOutcome.SharedConnection) {
-            unpaid = await SettleForOwnerAsync(voter, vote!, check.Hash, VoteRules.Judge(verdict, vote!.User), earlier);
+            unpaid = await SettleForOwnerAsync(voter, vote!, check.Hash, VoteRules.JudgeForOwner(verdict), earlier);
         }
         else if (earlier != null && await MayBeOwedAsync(outcome, vote)) {
             unpaid = vote == null ? earlier : voter;
@@ -312,6 +325,68 @@ public sealed partial class Votes(
     }
 
     /// <summary>
+    /// "Send a test vote" on HabboRetros. It pays the rewards of every vote, so the owner sees that they work. The page of HabboRetros
+    /// can make many of them for any player, so only a rank that may set up the plugin gets something.
+    /// </summary>
+    private async ValueTask<VerifyAnswer> JudgeTestAsync(Voter voter, ApiVote vote, string token, string tokenHash, VoteOutcome outcome)
+    {
+        if (outcome != VoteOutcome.Granted) {
+            return VerifyAnswer.Refused(token, outcome, test: true);
+        }
+
+        if (players.Find(voter.Id) is not { } player || !player.Has(Permissions.Setup)) {
+            return VerifyAnswer.Refused(token, VoteOutcome.Invalid, test: true);
+        }
+
+        return await ClaimAndPayAsync(voter, vote, tokenHash) switch
+        {
+            null => VerifyAnswer.Refused(token, VoteOutcome.AlreadyRewarded, test: true),
+            { Saved: false } => VerifyAnswer.Refused(token, VoteOutcome.Unreachable, test: true),
+            var claimed => new VerifyAnswer(token, VoteOutcome.Granted, claimed.Rewards, [], 0, DateTime.UnixEpoch, true),
+        };
+    }
+
+    /// <summary>
+    /// Pays a vote that HabboRetros counted for this player and that never paid here, such as after the player closed the vote page
+    /// too early. The check of HabboRetros asked for this player only. True when the player got a new state.
+    /// </summary>
+    public async ValueTask<bool> CollectAsync(IPlayer player, CheckReply reply)
+    {
+        if (reply is not { Voted: true, Status: "counted", VoteId.Length: > 0 }
+            || await storage.Table<VoteRow>().GetAsync(reply.VoteId) is { Status: "counted" or "rejected" }) {
+            return false;
+        }
+
+        var user = SignedUser.ValueOf(player.Id);
+        var vote = new ApiVote(reply.VoteId, reply.Status, true, reply.VotedAt, reply.NextVoteAt, user);
+
+        if (await ClaimAndPayAsync(new Voter(player.Id, player.Name), vote, null) is not { Saved: true }) {
+            return false;
+        }
+
+        await EndStaffChecksAsync(player.Id, vote);
+
+        if (player.IsOnline) {
+            var hotel = config.Current.HotelName;
+            await player.BubbleAsync(texts.Value.Collected.Format(new { hotel = hotel == "" ? texts.Value.TheHotel : hotel }));
+        }
+
+        return true;
+    }
+
+    /// <summary>A player has one vote a day, so the checks of the player since this vote were about this vote, and it is paid now.</summary>
+    private async ValueTask EndStaffChecksAsync(PlayerId player, ApiVote vote)
+    {
+        var attempts = storage.Table<AttemptRow>();
+        var votedAt = vote.VotedAt ?? state.Now;
+        var open = (await attempts.WhereAsync(row => row.State, AttemptRow.Open, 1000)).Concat(await attempts.WhereAsync(row => row.State, AttemptRow.Review, 1000));
+
+        foreach (var row in open.Where(row => row.PlayerId == player && row.At >= votedAt && row.At < NextVoteAt(vote, votedAt) && !_checks.ContainsKey(row.TokenHash))) {
+            await attempts.DeleteAsync(row.TokenHash);
+        }
+    }
+
+    /// <summary>
     /// After an earlier check without a sure answer, these outcomes do not prove that nothing is owed: that check may have used the
     /// token, a used token grows old too, and the owner may have changed the hotel since. A vote that the plugin saved is paid.
     /// </summary>
@@ -332,7 +407,8 @@ public sealed partial class Votes(
     private sealed record Claimed(bool Saved, int StreakDay, DateTime NextVoteAt, IReadOnlyList<RewardLine> Rewards, IReadOnlyList<RewardLine> Bonus);
 
     /// <summary>Saves a counted vote of the player and pays it when the player is online. Null when the vote id paid before.</summary>
-    private async ValueTask<Claimed?> ClaimAndPayAsync(Voter voter, ApiVote vote, string tokenHash)
+    /// <param name="tokenHash">The token that brought the vote. Null when the check at login found the vote.</param>
+    private async ValueTask<Claimed?> ClaimAndPayAsync(Voter voter, ApiVote vote, string? tokenHash)
     {
         var votedAt = vote.VotedAt ?? state.Now;
         var nextVoteAt = NextVoteAt(vote, votedAt);
@@ -346,8 +422,13 @@ public sealed partial class Votes(
             return null;
         }
 
-        sessions.Voted(voter.Id, nextVoteAt);
-        log.Info($"{voter.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
+        if (vote.Test) {
+            log.Info($"{voter.Name} sent a test vote from HabboRetros (vote {vote.Id}).");
+        }
+        else {
+            sessions.Voted(voter.Id, nextVoteAt);
+            log.Info($"{voter.Name} voted on HabboRetros (vote {vote.Id}, streak day {streakDay}).");
+        }
 
         if (players.Find(voter.Id) is not { IsOnline: true } player) {
             return new Claimed(true, streakDay, nextVoteAt, [], []);
@@ -378,7 +459,9 @@ public sealed partial class Votes(
         PlayerProfile? profile;
 
         try {
-            profile = await players.ProfileAsync(vote.User);
+            profile = !SignedUser.IsId(vote.User) ? await players.ProfileAsync(vote.User)
+                : int.TryParse(vote.User, out var id) ? await players.ProfileAsync(new PlayerId(id))
+                : null;
         }
         catch (PluginCallException e) {
             log.Warning($"{bringer.Name} brought in vote {vote.Id} of {vote.User}, but the plugin could not find {vote.User}: {e.Message}");
@@ -386,8 +469,8 @@ public sealed partial class Votes(
             return new Voter(default, vote.User);
         }
 
-        if (profile == null || !string.Equals(profile.Name, vote.User, StringComparison.OrdinalIgnoreCase)) {
-            log.Warning($"{bringer.Name} brought in vote {vote.Id} of {vote.User}, but this hotel has no player with that name. The player may have a new name.");
+        if (profile == null || !SignedUser.Is(vote.User, new Voter(profile.Id, profile.Name))) {
+            log.Warning($"{bringer.Name} brought in vote {vote.Id} of {vote.User}, but this hotel has no player with that id or name.");
 
             return new Voter(default, vote.User);
         }
@@ -572,31 +655,36 @@ public sealed partial class Votes(
     /// Writes the vote row and the rewards it owes before any reward is paid, so a second verify of the same vote id finds it
     /// and pays nothing. The check of the token ends in the same save, so a paid vote never waits for staff. Returns the streak day and the owed rewards, or null when the vote id has paid already.
     /// </summary>
-    private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(Voter player, ApiVote vote, string tokenHash, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
+    private async ValueTask<(int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)?> ClaimAsync(Voter player, ApiVote vote, string? tokenHash, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
     {
         (int, IReadOnlyList<(GrantRow, RewardLine)>)? claim = null;
         await storage.TransactionAsync(async tables =>
         {
             var votes = tables.Table<VoteRow>();
 
-            if (await votes.GetAsync(vote.Id) is { } known && (known.Rewarded || known.Status == "counted")) {
+            if (await votes.GetAsync(vote.Id) is { } known && (known.Rewarded || known.Status is "counted" or VoteRow.Test)) {
                 return;
             }
 
-            var row = await tables.Table<PlayerRow>().GetAsync(player.Id) ?? new PlayerRow { PlayerId = player.Id };
-            var streakDay = Streak.Next(row.Streak, row.LastVoteAt, votedAt, current.GraceHours);
-            row.Streak = streakDay;
-            row.BestStreak = Math.Max(row.BestStreak, streakDay);
-            row.TotalVotes++;
-            row.LastVoteAt = votedAt;
-            row.NextVoteAt = nextVoteAt;
-            await tables.Table<PlayerRow>().UpsertAsync(row);
+            var streakDay = 0;
+
+            if (!vote.Test) {
+                var row = await tables.Table<PlayerRow>().GetAsync(player.Id) ?? new PlayerRow { PlayerId = player.Id };
+                streakDay = Streak.Next(row.Streak, row.LastVoteAt, votedAt, current.GraceHours);
+                row.Streak = streakDay;
+                row.BestStreak = Math.Max(row.BestStreak, streakDay);
+                row.TotalVotes++;
+                row.LastVoteAt = votedAt;
+                row.NextVoteAt = nextVoteAt;
+                await tables.Table<PlayerRow>().UpsertAsync(row);
+            }
+
             await votes.UpsertAsync(new VoteRow
             {
-                VoteId = vote.Id, PlayerId = player.Id, Username = player.Name, VotedAt = votedAt, Status = "counted", StreakDay = streakDay,
+                VoteId = vote.Id, PlayerId = player.Id, Username = player.Name, VotedAt = votedAt, Status = vote.Test ? VoteRow.Test : "counted", StreakDay = streakDay,
             });
 
-            var owed = current.EveryVote.Select(reward => (reward, false)).Concat(current.BonusFor(streakDay).Select(reward => (reward, true)))
+            var owed = current.EveryVote.Select(reward => (reward, false)).Concat((vote.Test ? [] : current.BonusFor(streakDay)).Select(reward => (reward, true)))
                 .Select((pair, index) => (Owed(player.Id, vote.Id, index, pair.reward, pair.Item2), pair.reward.Line))
                 .ToList();
 
@@ -604,7 +692,9 @@ public sealed partial class Votes(
                 await tables.Table<GrantRow>().UpsertAsync(grant);
             }
 
-            await tables.Table<AttemptRow>().DeleteAsync(tokenHash);
+            if (tokenHash != null) {
+                await tables.Table<AttemptRow>().DeleteAsync(tokenHash);
+            }
 
             claim = (streakDay, owed);
         });
@@ -614,7 +704,7 @@ public sealed partial class Votes(
 
     /// <summary>HabboRetros counted the vote and used its token, so the claim must be saved. A failed save is tried again.</summary>
     private async ValueTask<(bool Saved, (int StreakDay, IReadOnlyList<(GrantRow Row, RewardLine Reward)> Lines)? Claim)> ClaimWithRetriesAsync(
-        Voter voter, ApiVote vote, string tokenHash, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
+        Voter voter, ApiVote vote, string? tokenHash, DateTime votedAt, DateTime nextVoteAt, VoteConfig current)
     {
         const int Tries = 3;
 
@@ -663,7 +753,7 @@ public sealed partial class Votes(
     }
 
     /// <summary>HabboRetros says when the player can vote again. Without that, a day after the vote.</summary>
-    private static DateTime NextVoteAt(ApiVote vote, DateTime votedAt) => vote.ExpiresAt ?? votedAt + VoteEvery;
+    private static DateTime NextVoteAt(ApiVote vote, DateTime votedAt) => vote.ExpiresAt ?? votedAt + Every;
 
     /// <summary>
     /// A vote that pays nothing here still uses today's vote of the connection, so the player cannot vote again until HabboRetros
@@ -675,7 +765,7 @@ public sealed partial class Votes(
         var nextVoteAt = NextVoteAt(vote, votedAt);
         var votes = storage.Table<VoteRow>();
 
-        var mine = vote.Id != "" && string.Equals(vote.User, player.Name, StringComparison.OrdinalIgnoreCase);
+        var mine = vote.Id != "" && SignedUser.Is(vote.User, player);
         var known = mine ? await votes.GetAsync(vote.Id) : null;
 
         if (known is { Status: "pending" } && outcome == VoteOutcome.Rejected) {
@@ -725,7 +815,7 @@ public sealed class VoteHandlers(Votes votes, ConfigStore config, TimeProvider c
             return ValueTask.FromResult(new LinkAnswer(false, "not_configured", ""));
         }
 
-        var user = SignedUser.Create(context.Player.Name, connection.Slug, connection.Secret, clock.GetUtcNow());
+        var user = SignedUser.Create(SignedUser.ValueOf(context.Player.Id), connection.Slug, connection.Secret, clock.GetUtcNow());
         var url = $"{connection.Base}/servers/{Uri.EscapeDataString(connection.Slug)}/vote?minimal=1&return=1&user={Uri.EscapeDataString(user)}";
 
         return ValueTask.FromResult(new LinkAnswer(true, "", url));

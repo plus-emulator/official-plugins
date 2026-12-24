@@ -31,12 +31,14 @@ public sealed record ApiResult<T>(T? Value, ApiFailure Failure, string Message) 
 }
 
 /// <param name="ExpiresAt">When the player can vote again.</param>
-public sealed record ApiVote(string Id, string Status, bool Counted, DateTime? VotedAt, DateTime? ExpiresAt, string User);
+/// <param name="User">The value that the vote link was signed for.</param>
+/// <param name="Test">A vote of "Send a test vote". HabboRetros keeps nothing of it, and its id is a negative number.</param>
+public sealed record ApiVote(string Id, string Status, bool Counted, DateTime? VotedAt, DateTime? ExpiresAt, string User, bool Test = false);
 
 public sealed record VerifyReply(bool Valid, bool ConsumedNow, string Reason, ApiVote? Vote);
 
 /// <param name="VoteId">The id of the vote, when the player voted.</param>
-public sealed record CheckReply(bool Voted, DateTime? NextVoteAt, string VoteId, string Status);
+public sealed record CheckReply(bool Voted, DateTime? VotedAt, DateTime? NextVoteAt, string VoteId, string Status);
 
 /// <summary>
 /// The HTTP calls to HabboRetros. Every answer is parsed here into a typed record, so the rest of the plugin never reads JSON
@@ -76,13 +78,13 @@ public sealed class HabboRetrosApi(TimeProvider clock)
         return answer.Json is not { } json ? ApiResult<VerifyReply>.Failed(answer.Failure, answer.Message) : Parse(json, ReadVerify);
     }
 
-    public async Task<ApiResult<CheckReply>> CheckAsync(Connection connection, string username)
+    public async Task<ApiResult<CheckReply>> CheckAsync(Connection connection, string user)
     {
-        var answer = await SendAsync(connection, connection.ApiKey, HttpMethod.Get, $"/api/v2/votes/check?user={Uri.EscapeDataString(username)}", null, CheckTimeout);
+        var answer = await SendAsync(connection, connection.ApiKey, HttpMethod.Get, $"/api/v2/votes/check?user={Uri.EscapeDataString(user)}", null, CheckTimeout);
 
         return answer.Json is not { } json
             ? ApiResult<CheckReply>.Failed(answer.Failure, answer.Message)
-            : Parse(json, root => new CheckReply(Bool(root, "voted"), Time(root, "next_vote_at"), Id(root, "vote_id"), Text(root, "status")));
+            : Parse(json, root => new CheckReply(Bool(root, "voted"), Time(root, "voted_at"), Time(root, "next_vote_at"), Id(root, "vote_id"), Text(root, "status")));
     }
 
     public async Task<ApiResult<ServerInfo>> ServerAsync(Connection connection, string apiKey)
@@ -97,7 +99,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
         ApiVote? vote = null;
 
         if (root.TryGetProperty("vote", out var found) && found.ValueKind == JsonValueKind.Object) {
-            vote = new ApiVote(Id(found, "id"), Text(found, "status"), Bool(found, "counted"), Time(found, "voted_at"), Time(found, "expires_at"), Text(found, "user"));
+            vote = new ApiVote(Id(found, "id"), Text(found, "status"), Bool(found, "counted"), Time(found, "voted_at"), Time(found, "expires_at"), Text(found, "user"), Bool(root, "test"));
         }
 
         return new VerifyReply(Bool(root, "valid"), Bool(root, "consumed_now"), Text(root, "reason"), vote);
@@ -205,7 +207,7 @@ public sealed class HabboRetrosApi(TimeProvider clock)
     private static string MessageOf(HttpStatusCode status) => status switch
     {
         HttpStatusCode.Unauthorized => "Invalid API key.",
-        HttpStatusCode.Forbidden => "HabboRetros hides this server.",
+        HttpStatusCode.Forbidden => "HabboRetros removed this server or banned its owner.",
         HttpStatusCode.NotFound => "HabboRetros does not know this address.",
         HttpStatusCode.UnprocessableEntity or HttpStatusCode.BadRequest => "HabboRetros refused the request.",
         HttpStatusCode.TooManyRequests => "HabboRetros asked to wait before the next call.",
