@@ -121,6 +121,7 @@ export interface VerifyAnswer {
     readonly bonus: readonly RewardLine[];
     readonly streak: number;
     readonly nextVoteAt: string;
+    readonly test?: boolean;
 }
 
 export interface VerifyMessage {

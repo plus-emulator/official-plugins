@@ -310,7 +310,9 @@ export default definePlugin({
         };
 
         volt.windows.register(MAIN, () => <VoteWindow volt={volt} state={state} view={view} preview={preview} actions={actions} frame={voteFrame} />);
-        volt.windows.register(SETUP, () => <SetupWindow volt={volt} onPreview={() => openVote(true)} />);
+        volt.windows.register(SETUP, () => (
+            <SetupWindow volt={volt} onPreview={() => openVote(true)} onTestVote={(data, reply) => void takeToken(data, playerId(), reply)} />
+        ));
     },
 
     deactivate() {

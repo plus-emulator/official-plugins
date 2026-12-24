@@ -1,8 +1,8 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Dropdown, Input, LoadingSpinner, Slider, Tabs, type VoltPluginApi, Window } from 'volt-plugin-sdk';
-import { messages, type OpenIn, type PopupMode, type RewardKind, type RewardLine, type SetupView, type TestAnswer } from './messages.gen';
+import { messages, type OpenIn, type PopupMode, type RewardKind, type RewardLine, type ServerInfo, type SetupView, type TestAnswer } from './messages.gen';
 import { FurniIcon, RewardArt } from './Reward';
-import { currencyName, returnUrl, rewardName } from './vote';
+import { currencyName, returnUrl, rewardName, testChannel } from './vote';
 
 type Tab = 'connection' | 'behaviour' | 'rewards' | 'preview';
 
@@ -256,14 +256,24 @@ const Field = ({ label, hint, children }: { label: string; hint?: ReactNode; chi
     </label>
 );
 
-export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPreview(): void }) => {
+interface SetupWindowProps {
+    volt: VoltPluginApi;
+    onPreview(): void;
+    onTestVote(data: unknown, reply: (message: { type: string }) => void): void;
+}
+
+export const SetupWindow = ({ volt, onPreview, onTestVote }: SetupWindowProps) => {
     const [tab, setTab] = useState<Tab>('connection');
     const [saved, setSaved] = useState<SetupView | null>(null);
     const [form, setForm] = useState<Form | null>(null);
     const [status, setStatus] = useState<{ tone: 'good' | 'bad' | 'busy'; text: string } | null>(null);
     const [test, setTest] = useState<TestAnswer | 'busy' | null>(null);
-    const [copied, setCopied] = useState(false);
+    const [copied, setCopied] = useState<'address' | 'player' | null>(null);
     const address = returnUrl(volt);
+    const player = String(volt.state.player.use()?.userId ?? '');
+    const takeTestVote = useRef(onTestVote);
+
+    takeTestVote.current = onTestVote;
 
     const take = (view: SetupView) => {
         setSaved(view);
@@ -276,6 +286,14 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
             .then((answer) => (answer.ok && answer.setup ? take(answer.setup) : setStatus({ tone: 'bad', text: volt.text(`habboretros.setup.error.${answer.error}`) })))
             .catch(() => setStatus({ tone: 'bad', text: volt.text('habboretros.setup.error.no_answer') }));
     }, [volt]);
+
+    useEffect(() => {
+        const channel = testChannel();
+
+        if (channel) channel.onmessage = ({ data }) => takeTestVote.current(data, (message) => channel.postMessage(message));
+
+        return () => channel?.close();
+    }, []);
 
     const tabs = (['connection', 'behaviour', 'rewards', 'preview'] as const).map((id) => ({ id, label: volt.text(`habboretros.setup.tab.${id}`) }));
 
@@ -317,9 +335,15 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
         }
     };
 
-    const copy = async () => {
-        await navigator.clipboard?.writeText(address);
-        setCopied(true);
+    const copy = async (what: 'address' | 'player') => {
+        await navigator.clipboard?.writeText(what === 'address' ? address : player);
+        setCopied(what);
+    };
+
+    const connected = (server: ServerInfo) => {
+        const key = server.status === 'pending' ? 'test_review' : server.rank === 0 ? 'test_no_rank' : 'test_ok';
+
+        return volt.text(`habboretros.setup.${key}`, { name: server.name, rank: server.rank, votes: server.votesToday, status: server.status });
     };
 
     const popupModes: { value: PopupMode; label: string }[] = (['Daily', 'EveryLogin', 'Never'] as const).map((mode) => ({ value: mode, label: volt.text(`habboretros.setup.popup.${mode.toLowerCase()}`) }));
@@ -345,7 +369,7 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
                                 <span>{volt.text('habboretros.setup.return_url')}</span>
                                 <div className="habboretros-copy">
                                     <code>{address}</code>
-                                    <Button variant="secondary" onClick={copy}>{volt.text(copied ? 'habboretros.setup.copied' : 'habboretros.setup.copy')}</Button>
+                                    <Button variant="secondary" onClick={() => copy('address')}>{volt.text(copied === 'address' ? 'habboretros.setup.copied' : 'habboretros.setup.copy')}</Button>
                                 </div>
                                 <small>{volt.text('habboretros.setup.return_hint')}</small>
                             </div>
@@ -357,12 +381,20 @@ export const SetupWindow = ({ volt, onPreview }: { volt: VoltPluginApi; onPrevie
                                 {test && test !== 'busy' && (
                                     <div className="habboretros-status" data-tone={test.ok ? 'good' : 'bad'}>
                                         {test.ok && test.server
-                                            ? volt.text('habboretros.setup.test_ok', { name: test.server.name, rank: test.server.rank, votes: test.server.votesToday })
+                                            ? connected(test.server)
                                             : test.error === 'wrong_slug'
                                               ? volt.text('habboretros.setup.error.wrong_slug', { slug: test.message })
                                               : `${volt.text(`habboretros.setup.error.${test.error}`)} ${test.message}`.trim()}
                                     </div>
                                 )}
+                            </div>
+                            <div className="habboretros-field">
+                                <span>{volt.text('habboretros.setup.player_id')}</span>
+                                <div className="habboretros-copy">
+                                    <code>{player}</code>
+                                    <Button variant="secondary" onClick={() => copy('player')}>{volt.text(copied === 'player' ? 'habboretros.setup.copied' : 'habboretros.setup.copy')}</Button>
+                                </div>
+                                <small>{volt.text('habboretros.setup.player_id_hint')}</small>
                             </div>
                         </>
                     )}

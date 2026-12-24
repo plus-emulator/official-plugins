@@ -189,9 +189,9 @@ const Granted = ({ volt, answer, actions }: { volt: VoltPluginApi; answer: Verif
                     <i key={index} />
                 ))}
             </div>
-            <div className="habboretros-hero__title">{volt.text('habboretros.result.title')}</div>
+            <div className="habboretros-hero__title">{volt.text(answer.test ? 'habboretros.test.title' : 'habboretros.result.title')}</div>
             <Rewards volt={volt} rewards={answer.rewards} room={64} />
-            <div className="habboretros-hero__day">{volt.text('habboretros.result.streak', { day: answer.streak })}</div>
+            {!answer.test && <div className="habboretros-hero__day">{volt.text('habboretros.result.streak', { day: answer.streak })}</div>}
         </section>
         {answer.bonus.length > 0 && (
             <section className="habboretros-bonus">
@@ -202,7 +202,7 @@ const Granted = ({ volt, answer, actions }: { volt: VoltPluginApi; answer: Verif
                 <Rewards volt={volt} rewards={answer.bonus} bonus room={80} />
             </section>
         )}
-        <div className="habboretros-next">{volt.text('habboretros.result.next', { time: formatClock(new Date(answer.nextVoteAt)) })}</div>
+        <div className="habboretros-next">{answer.test ? volt.text('habboretros.test.text') : volt.text('habboretros.result.next', { time: formatClock(new Date(answer.nextVoteAt)) })}</div>
         <div className="habboretros-actions">
             <div className="habboretros-actions__main">
                 <Button variant="primary" onClick={actions.close}>
@@ -218,6 +218,8 @@ const SAME_TOKEN = new Set(['Unreachable', 'RateLimited', 'SlowDown', 'no_answer
 
 /** A new vote link can help. The other outcomes are final for this vote. */
 const NEW_LINK = new Set(['Expired', 'Invalid', 'link_failed', 'popup_blocked']);
+
+const WRONG_TEST_PLAYER = new Set(['SharedConnection', 'SetupNeedsCheck']);
 
 const OutcomeNotice = ({ volt, code, actions }: { volt: VoltPluginApi; code: string; actions: VoteActions }) => {
     const known = (OUTCOME_KEYS as Record<string, string>)[code] ?? `habboretros.problem.${code}`;
@@ -277,6 +279,12 @@ export const VoteWindow = ({
             </div>
         );
     else if (shown.kind === 'result' && shown.answer.outcome === 'Granted') body = <Granted volt={volt} answer={shown.answer} actions={actions} />;
+    else if (shown.kind === 'result' && shown.answer.test && WRONG_TEST_PLAYER.has(shown.answer.outcome))
+        body = (
+            <Notice volt={volt} icon="info" title={volt.text('habboretros.test.wrong_player_title')} text={volt.text('habboretros.test.wrong_player', { id: volt.state.player.get()?.userId ?? '' })}>
+                <Button variant="secondary" onClick={actions.close}>{volt.text('habboretros.close')}</Button>
+            </Notice>
+        );
     else if (shown.kind === 'result') body = <OutcomeNotice volt={volt} code={shown.answer.outcome} actions={actions} />;
     else body = <OutcomeNotice volt={volt} code={shown.code} actions={actions} />;
 

@@ -31,6 +31,14 @@ export const isVoteMessage = (data: unknown): data is { type: string; token: str
 const SESSION_ATTEMPT = 'habboretros.attempt';
 const VOTE_CHANNEL = 'habboretros.vote.';
 
+/**
+ * "Send a test vote" starts on HabboRetros, so no hotel tab opened its return page. Only an open setup window listens here:
+ * another website could send a player to the return page with a vote token too.
+ */
+const TEST_ATTEMPT = 'test';
+
+export const testChannel = () => attemptChannel(TEST_ATTEMPT);
+
 /** Version 1.0.1 and older kept attempts and tokens under these keys. */
 const OLD_KEYS = ['habboretros.attempt.', 'habboretros.token.'];
 
