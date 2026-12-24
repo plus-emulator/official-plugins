@@ -105,7 +105,7 @@ The link must start with `https://` and must not redirect to another address.
 
 ### Make the link work without Atom CMS
 
-Atom CMS (PHP and Rust) already has this link, so you can skip this part. For another website you need a PlusEMU version that has the online count, and one rule in your web server that sends the link to the emulator. The emulator listens on `127.0.0.1:8080`: see `WebServer` in its `Config/config.json`.
+Atom CMS (PHP and Rust) already has this link, so you can skip this part. For another website you need PlusEMU v1.21.0 or later, and one rule in your web server that sends the link to the emulator. The emulator listens on `127.0.0.1:8080`: see `WebServer` in its `Config/config.json`.
 
 **Do not open port 8080 to the internet.** The rule makes only this one address public.
 
