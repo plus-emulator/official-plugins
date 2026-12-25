@@ -57,6 +57,10 @@ class Batch extends Mesh<Geometry, Shader> {
         return this.sources.push(source) - 1;
     }
 
+    get changed() {
+        return this.first !== this.drawnFirst || this.count !== this.drawnCount || this.sources.some((source, index) => this.shader!.resources[SLOTS[index]] !== source);
+    }
+
     finish() {
         SLOTS.forEach((slot, index) => {
             this.shader!.resources[slot] = this.sources[index] ?? Texture.EMPTY.source;
@@ -110,6 +114,8 @@ export class LightMap {
     private readonly batches: Batch[] = [];
     private batchCount = 0;
     private spriteCount = 0;
+    /** Whether a value differs from the last map. An avatar that only breathes changes none, and then the card has nothing to do. */
+    private changed = true;
 
     /** @param sprites At least the number of sprites that will be added. */
     begin(sprites: number) {
@@ -122,39 +128,42 @@ export class LightMap {
 
         this.corners = new Float32Array(Math.ceil(sprites * 1.5) * FLOATS_PER_SPRITE);
         this.cornerBuffer.data = this.corners;
+        this.changed = true;
     }
 
     /** The light of the room itself, and the same light while a lamp is on. */
     setRoomLight(room: readonly number[], dimmed: readonly number[]) {
-        this.roomLight.set(room);
-        this.dimLight.set(dimmed);
+        for (let part = 0; part < 3; part++) {
+            this.put(this.roomLight, part, room[part]);
+            this.put(this.dimLight, part, dimmed[part]);
+        }
     }
 
     addLight(x: number, y: number, z: number, reach: number, color: readonly number[], strength: number, lampId: number) {
         const at = this.uniforms.uniforms.uLightCount++ * 4;
 
-        this.lights[at] = x;
-        this.lights[at + 1] = y;
-        this.lights[at + 2] = z * HEIGHT_UNIT;
-        this.lights[at + 3] = reach;
-        this.colors[at] = color[0] * strength;
-        this.colors[at + 1] = color[1] * strength;
-        this.colors[at + 2] = color[2] * strength;
-        this.colors[at + 3] = lampId;
+        this.put(this.lights, at, x);
+        this.put(this.lights, at + 1, y);
+        this.put(this.lights, at + 2, z * HEIGHT_UNIT);
+        this.put(this.lights, at + 3, reach);
+        this.put(this.colors, at, color[0] * strength);
+        this.put(this.colors, at + 1, color[1] * strength);
+        this.put(this.colors, at + 2, color[2] * strength);
+        this.put(this.colors, at + 3, lampId);
     }
 
     addBlocker(shape: Shape) {
         const place = this.uniforms.uniforms.uBlockerCount++ * 4;
         const size = place + MAX_BLOCKERS * 4;
 
-        this.blockers[place] = shape.x;
-        this.blockers[place + 1] = shape.y;
-        this.blockers[place + 2] = shape.z * HEIGHT_UNIT;
-        this.blockers[place + 3] = shape.kind;
-        this.blockers[size] = shape.sizeX;
-        this.blockers[size + 1] = shape.sizeY;
-        this.blockers[size + 2] = shape.sizeZ;
-        this.blockers[size + 3] = shape.id;
+        this.put(this.blockers, place, shape.x);
+        this.put(this.blockers, place + 1, shape.y);
+        this.put(this.blockers, place + 2, shape.z * HEIGHT_UNIT);
+        this.put(this.blockers, place + 3, shape.kind);
+        this.put(this.blockers, size, shape.sizeX);
+        this.put(this.blockers, size + 1, shape.sizeY);
+        this.put(this.blockers, size + 2, shape.sizeZ);
+        this.put(this.blockers, size + 3, shape.id);
     }
 
     addSprite(shape: Shape, texture: Texture, x: number, y: number, scaleX: number, scaleY: number, alpha: number, roomScale: number) {
@@ -189,10 +198,17 @@ export class LightMap {
         this.spriteCount++;
     }
 
-    /** Draws the map for a screen of this size, with the camera of the room display. */
-    draw(display: Container, width: number, height: number) {
+    /** Draws the map for a screen of this size, with the camera of the room display. `force` draws it also when no value changed. */
+    draw(display: Container, width: number, height: number, force: boolean) {
         const renderer = GetRenderer();
+        const { position, scale } = this.root;
+        let changed = this.changed || force || position.x !== display.x || position.y !== display.y || scale.x !== display.scale.x || scale.y !== display.scale.y;
 
+        for (let index = 0; index < this.batchCount; index++) changed ||= this.batches[index].changed;
+
+        if (!changed && this.root.children.length === this.batchCount) return;
+
+        this.changed = false;
         this.texture.resize(width, height, renderer.resolution);
         this.root.removeChildren();
 
@@ -221,6 +237,15 @@ export class LightMap {
     /** The drawing library ignores the position of the container it is told to draw, so the root sits in this one. */
     private readonly scene = new Container({ children: [this.root] });
 
+    private put(values: Float32Array, at: number, value: number) {
+        const rounded = Math.fround(value);
+
+        if (values[at] === rounded) return;
+
+        values[at] = rounded;
+        this.changed = true;
+    }
+
     private slotOf(source: TextureSource) {
         let batch = this.batchCount > 0 ? this.batches[this.batchCount - 1] : null;
         let slot = batch ? batch.slotOf(source) : -1;
@@ -241,21 +266,21 @@ export class LightMap {
         const { corners } = this;
         const at = this.spriteCount * FLOATS_PER_SPRITE + corner * FLOATS_PER_CORNER;
 
-        corners[at] = x;
-        corners[at + 1] = y;
-        corners[at + 2] = u;
-        corners[at + 3] = v;
-        corners[at + 4] = shape.x;
-        corners[at + 5] = shape.y;
-        corners[at + 6] = shape.z * HEIGHT_UNIT;
-        corners[at + 7] = shape.kind;
-        corners[at + 8] = shape.sizeX;
-        corners[at + 9] = shape.sizeY;
-        corners[at + 10] = shape.sizeZ;
-        corners[at + 11] = slot;
-        corners[at + 12] = alpha;
-        corners[at + 13] = shape.id;
-        corners[at + 14] = (x - shape.anchorX) / roomScale;
-        corners[at + 15] = (y - shape.anchorY) / roomScale;
+        this.put(corners, at, x);
+        this.put(corners, at + 1, y);
+        this.put(corners, at + 2, u);
+        this.put(corners, at + 3, v);
+        this.put(corners, at + 4, shape.x);
+        this.put(corners, at + 5, shape.y);
+        this.put(corners, at + 6, shape.z * HEIGHT_UNIT);
+        this.put(corners, at + 7, shape.kind);
+        this.put(corners, at + 8, shape.sizeX);
+        this.put(corners, at + 9, shape.sizeY);
+        this.put(corners, at + 10, shape.sizeZ);
+        this.put(corners, at + 11, slot);
+        this.put(corners, at + 12, alpha);
+        this.put(corners, at + 13, shape.id);
+        this.put(corners, at + 14, (x - shape.anchorX) / roomScale);
+        this.put(corners, at + 15, (y - shape.anchorY) / roomScale);
     }
 }

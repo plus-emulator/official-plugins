@@ -1,4 +1,4 @@
-import { GetRenderer, GetRoomEngine, GetStage, type IRoomObject, type IRoomRenderingCanvas, RoomObjectCategory } from 'volt-plugin-sdk/renderer';
+import { GetAvatarRenderManager, GetRenderer, GetRoomEngine, GetStage, type IRoomObject, type IRoomRenderingCanvas, RoomObjectCategory } from 'volt-plugin-sdk/renderer';
 import { Container, type Filter, Sprite, Texture } from 'pixi.js';
 import { isOn, type Light, readLight } from './lamp';
 import { LightMap } from './lightMap';
@@ -142,12 +142,14 @@ export class Glow {
 
         this.show(canvas);
 
-        if (!faded && !this.stale && !canvas.canvasUpdated) return;
+        // New avatar pictures can take the place of the old ones in the same texture.
+        const repaint = this.stale || GetAvatarRenderManager().lastCompositionFlushJobs > 0;
+
+        if (!faded && !repaint && !canvas.canvasUpdated) return;
 
         this.stale = false;
-
         this.room ??= new RoomShapes(canvas, roomId);
-        this.drawLight(this.room, canvas, roomId);
+        this.drawLight(this.room, canvas, roomId, repaint);
     }
 
     /** Moves every lamp towards on or off, and tells whether one moved. */
@@ -178,7 +180,7 @@ export class Glow {
         return moved;
     }
 
-    private drawLight(room: RoomShapes, canvas: IRoomRenderingCanvas, roomId: number) {
+    private drawLight(room: RoomShapes, canvas: IRoomRenderingCanvas, roomId: number, repaint: boolean) {
         const { map, lit } = this;
         const { brightness, reach, roomDim } = this.settings;
 
@@ -221,7 +223,7 @@ export class Glow {
         );
         room.addBlockers(map, lit, reach);
         room.addSprites(map);
-        map.draw(canvas.display, canvas.width, canvas.height);
+        map.draw(canvas.display, canvas.width, canvas.height, repaint);
     }
 
     private find(roomId: number, furniId: number): IRoomObject | null {
