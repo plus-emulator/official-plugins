@@ -31,14 +31,14 @@ const CATEGORIES = [RoomObjectCategory.FLOOR, RoomObjectCategory.WALL, RoomObjec
 /** The shapes of everything in one room. It measures a thing again only after that thing changed. */
 export class RoomShapes {
     projection!: Projection;
+    width = 0;
+    height = 0;
 
     private readonly inside: CanvasInside;
     private readonly known = new Map<number, Known>();
     private readonly planes = new Map<object, { readonly plane: RoomPlane; readonly shape: Shape }>();
     private readonly near: { shape: Shape; distance: number }[] = [];
     private geometryVersion = -1;
-    private width = 0;
-    private height = 0;
     private round = 0;
 
     constructor(
@@ -54,13 +54,16 @@ export class RoomShapes {
 
     update(isLamp: (furniId: number) => boolean) {
         const { canvas } = this;
-        const moved = canvas.geometry.updateId !== this.geometryVersion || canvas.width !== this.width || canvas.height !== this.height;
+        // The canvas counts its zoom in its size, but the screen and the place of the sprites do not change with it.
+        const width = Math.round(canvas.width / canvas.scale);
+        const height = Math.round(canvas.height / canvas.scale);
+        const moved = canvas.geometry.updateId !== this.geometryVersion || width !== this.width || height !== this.height;
 
         if (moved) {
             this.geometryVersion = canvas.geometry.updateId;
-            this.width = canvas.width;
-            this.height = canvas.height;
-            this.projection = new Projection(canvas.geometry, canvas.width, canvas.height);
+            this.width = width;
+            this.height = height;
+            this.projection = new Projection(canvas.geometry, width, height);
             this.planes.clear();
         }
 
