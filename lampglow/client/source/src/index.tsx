@@ -10,12 +10,18 @@ let glow: Glow | null = null;
 export default definePlugin({
     activate(volt) {
         const light = (glow = new Glow());
-        /** Whether a furni type is a lamp. The interaction belongs to the type, so one answer counts for every furni of it. */
-        const types = new Map<number, boolean>();
+        /** What each furni type is. The interaction belongs to the type, so one answer counts for every furni of it. */
+        const types = new Map<number, 'lamp' | 'reversed' | 'other'>();
         /** The furni of types that the server part did not tell about yet. */
         const unknown = new Map<number, number>();
         let room = 0;
         let asked = false;
+
+        const add = (id: number, typeId: number) => {
+            const type = types.get(typeId);
+
+            if (type === 'lamp' || type === 'reversed') light.addLamp(id, type === 'reversed');
+        };
 
         const ask = async () => {
             const asksFor = room;
@@ -26,15 +32,15 @@ export default definePlugin({
 
             if (!answer || room !== asksFor) return;
 
-            const lamps = new Set(answer.furni);
-
             light.configure({ brightness: answer.brightness / 100, reach: answer.reach, roomDim: answer.roomDim / 100 });
 
-            for (const [id, type] of unknown) if (lamps.has(id)) types.set(type, true);
+            for (const id of answer.lamps) if (unknown.has(id)) types.set(unknown.get(id)!, 'lamp');
+            for (const id of answer.reversedLamps) if (unknown.has(id)) types.set(unknown.get(id)!, 'reversed');
 
-            for (const [id, type] of unknown) {
-                if (types.get(type)) light.addLamp(id);
-                else types.set(type, false);
+            for (const [id, typeId] of unknown) {
+                if (!types.has(typeId)) types.set(typeId, 'other');
+
+                add(id, typeId);
             }
 
             unknown.clear();
@@ -54,11 +60,7 @@ export default definePlugin({
         volt.events.on('furni.placed', ({ id, kind, typeId }) => {
             if (kind !== 'floor') return;
 
-            const isLamp = types.get(typeId);
-
-            if (isLamp) light.addLamp(id);
-
-            if (isLamp !== undefined) return;
+            if (types.has(typeId)) return add(id, typeId);
 
             unknown.set(id, typeId);
 

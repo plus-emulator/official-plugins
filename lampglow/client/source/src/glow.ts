@@ -23,6 +23,7 @@ interface MoodLight extends Filter {
 }
 
 interface Lamp {
+    readonly reversed: boolean;
     level: number;
     state: number;
     light: Light | null;
@@ -83,10 +84,10 @@ export class Glow {
         this.refresh();
     }
 
-    addLamp(furniId: number) {
+    addLamp(furniId: number, reversed: boolean) {
         if (this.lamps.has(furniId)) return;
 
-        this.lamps.set(furniId, { level: 0, state: -1, light: null });
+        this.lamps.set(furniId, { reversed, level: 0, state: -1, light: null });
         this.refresh();
     }
 
@@ -162,7 +163,7 @@ export class Glow {
 
         for (const [id, lamp] of this.lamps) {
             const object = this.find(roomId, id);
-            const on = object ? isOn(object) : false;
+            const on = object ? isOn(object, lamp.reversed) : false;
             const level = on ? Math.min(lamp.level + step, 1) : Math.max(lamp.level - step, 0);
 
             if (level !== lamp.level) moved = true;
@@ -223,7 +224,7 @@ export class Glow {
         );
         room.addBlockers(map, lit, reach);
         room.addSprites(map);
-        map.draw(canvas.display, canvas.width, canvas.height, repaint);
+        map.draw(canvas.display, room.width, room.height, repaint);
     }
 
     private find(roomId: number, furniId: number): IRoomObject | null {

@@ -16,8 +16,8 @@ interface StatefulVisualization {
     readonly data?: { hasAnimation?(scale: number, animation: number): boolean };
 }
 
-/** A furni with only one state has no switch, so it always shines. */
-export const isOn = (lamp: IRoomObject) => lamp.getState(0) > 0 || !(lamp.visualization as unknown as StatefulVisualization).data?.hasAnimation?.(64, 1);
+/** A reversed lamp shines in state 0. A furni with only one state has no switch, so it always shines. */
+export const isOn = (lamp: IRoomObject, reversed: boolean) => lamp.getState(0) > 0 !== reversed || !(lamp.visualization as unknown as StatefulVisualization).data?.hasAnimation?.(64, 1);
 
 /** Finds the colour and the middle of the bright pixels, so a red lantern gives red light from the height of its shade. */
 export const readLight = (lamp: IRoomObject): Light => {

@@ -19,7 +19,22 @@ public sealed class LampGlowTests
 
         var answer = await hotel.RequestFromClientAsync(frank, new LampsRequest());
 
-        Assert.Equal([new FurniId(70), new FurniId(72)], answer.Furni);
+        Assert.Equal([new FurniId(70), new FurniId(72)], answer.Lamps);
+    }
+
+    [Fact]
+    public async Task ThePlayerLearnsWhichLampsAreReversed()
+    {
+        await using var hotel = await FakeHotel.StartAsync<LampGlowPlugin>();
+        var room = hotel.Rooms.AddRoom(Lounge);
+        room.Furni.AddRange([Furni(70, Lamp.Name), Furni(71, "default"), Furni(72, ReversedLamp.Name)]);
+        var frank = await hotel.LoginAsync("Frank");
+        await hotel.EnterRoomAsync(frank, Lounge);
+
+        var answer = await hotel.RequestFromClientAsync(frank, new LampsRequest());
+
+        Assert.Equal([new FurniId(70)], answer.Lamps);
+        Assert.Equal([new FurniId(72)], answer.ReversedLamps);
     }
 
     [Fact]
@@ -31,7 +46,7 @@ public sealed class LampGlowTests
 
         var answer = await hotel.RequestFromClientAsync(frank, new LampsRequest());
 
-        Assert.Empty(answer.Furni);
+        Assert.Empty(answer.Lamps);
     }
 
     [Fact]
@@ -64,14 +79,16 @@ public sealed class LampGlowTests
         Assert.Equal((sentBrightness, sentReach, sentDim), (answer.Brightness, answer.Reach, answer.RoomDim));
     }
 
-    [Fact]
-    public async Task ALampLightsUpWhenAPlayerPlacesIt()
+    [Theory]
+    [InlineData(Lamp.Name, "1")]
+    [InlineData(ReversedLamp.Name, "0")]
+    public async Task ALampLightsUpWhenAPlayerPlacesIt(string interaction, string litState)
     {
         await using var hotel = await FakeHotel.StartAsync<LampGlowPlugin>();
 
-        var actions = await hotel.PlaceInteractionAsync(new(Lounge.Id, Furni(70, Lamp.Name), new(1)));
+        var actions = await hotel.PlaceInteractionAsync(new(Lounge.Id, Furni(70, interaction), new(1)));
 
-        Assert.Equal([new RoomAction("SetState", Furni: new FurniId(70), Text: "1")], actions);
+        Assert.Equal([new RoomAction("SetState", Furni: new FurniId(70), Text: litState)], actions);
     }
 
     [Fact]

@@ -13,3 +13,12 @@ public sealed class Lamp : IFurniInteraction
 
     public void OnPlace(FurniPlacement placement, RoomActions actions) => actions.SetState(placement.Furni.Id, "1");
 }
+
+/// <summary>A lamp whose pictures are the other way around: state 0 is the lit one.</summary>
+[FurniInteraction(Name)]
+public sealed class ReversedLamp : IFurniInteraction
+{
+    public const string Name = "lampglow_lamp_reversed";
+
+    public void OnPlace(FurniPlacement placement, RoomActions actions) => actions.SetState(placement.Furni.Id, "0");
+}
