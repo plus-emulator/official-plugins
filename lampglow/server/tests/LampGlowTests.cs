@@ -42,11 +42,10 @@ public sealed class LampGlowTests
         await hotel.ChangeSettingAsync("brightness", "150");
         await hotel.ChangeSettingAsync("reach", "4");
         await hotel.ChangeSettingAsync("room_dim", "0");
-        await hotel.ChangeSettingAsync("shadows", "false");
 
         var answer = await hotel.RequestFromClientAsync(frank, new LampsRequest());
 
-        Assert.Equal((150, 4, 0, false), (answer.Brightness, answer.Reach, answer.RoomDim, answer.Shadows));
+        Assert.Equal((150, 4, 0), (answer.Brightness, answer.Reach, answer.RoomDim));
     }
 
     [Theory]

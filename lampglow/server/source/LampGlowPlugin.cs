@@ -14,8 +14,5 @@ public sealed class LampGlowSettings
     public int Reach { get; set; } = 6;
 
     /// <summary>How much darker the rest of the room gets while a lamp is on, in percent: 0 to 80.</summary>
-    public int RoomDim { get; set; } = 35;
-
-    /// <summary>Furni and avatars throw a shadow.</summary>
-    public bool Shadows { get; set; } = true;
+    public int RoomDim { get; set; } = 50;
 }

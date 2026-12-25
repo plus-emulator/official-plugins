@@ -11,5 +11,5 @@ public sealed class Lamp : IFurniInteraction
 {
     public const string Name = "lampglow_lamp";
 
-    public void OnPlace(FurniPlacement placement, RoomActions actions) => throw new NotImplementedException();
+    public void OnPlace(FurniPlacement placement, RoomActions actions) => actions.SetState(placement.Furni.Id, "1");
 }

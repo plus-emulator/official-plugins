@@ -31,10 +31,6 @@
         {
           "name": "roomDim",
           "type": "int"
-        },
-        {
-          "name": "shadows",
-          "type": "bool"
         }
       ]
     },
