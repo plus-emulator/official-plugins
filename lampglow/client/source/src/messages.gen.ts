@@ -2,6 +2,7 @@
 import { defineMessages, request } from 'volt-plugin-sdk';
 
 export interface LampsAnswer {
+    readonly room: number;
     readonly lamps: readonly number[];
     readonly reversedLamps: readonly number[];
     readonly brightness: number;

@@ -25,12 +25,12 @@ export interface Shape {
 }
 
 export interface RoomPlane {
+    readonly uniqueId: number;
     readonly type: number;
     readonly location: IVector3D;
     readonly leftSide: IVector3D;
     readonly rightSide: IVector3D;
     readonly normal: IVector3D;
-    readonly drawData?: object;
 }
 
 const LANDSCAPE_PLANE = 3;

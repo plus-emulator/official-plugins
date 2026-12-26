@@ -13,10 +13,10 @@ Lamp glow has two parts. You need both.
 
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
-| Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.0.0 | [client/README.md](client/README.md) |
+| Server part | the PlusEMU emulator | 1.1.0 | [server/README.md](server/README.md) |
+| Client part | the Volt client | 1.1.0 | [client/README.md](client/README.md) |
 
-What must match is the message version: both parts say `"messages": 1`.
+What must match is the message version: both parts say `"messages": 2`. When you update from 1.0.0, replace both parts.
 
 ## Screenshots
 
@@ -34,6 +34,6 @@ What must match is the message version: both parts say `"messages": 1`.
 
 ## Limits
 
-- Only floor furni can be lamps. The emulator does not tell plugins about wall furni. Wall furni do take light.
+- Only floor furni can be lamps. Wall furni do take light.
 - At most 8 lamps shine in one room at the same time. At most 32 things give a shadow, the ones closest to the lamps.
 - The light shows only in Volt.

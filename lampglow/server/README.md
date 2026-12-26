@@ -2,7 +2,7 @@
 
 The part of Lamp glow that runs in the PlusEMU emulator. It adds the lamp interactions, and tells the [client part](../client/README.md) which furni are lamps and how strong their light is.
 
-Version 1.0.0.
+Version 1.1.0.
 
 ## What you need
 
@@ -20,8 +20,8 @@ The steps use the folders that the PlusEMU installer makes. A hotel without the 
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-server-1.0.0.zip
-   unzip -o lampglow-server-1.0.0.zip
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-server-1.1.0.zip
+   unzip -o lampglow-server-1.1.0.zip
    sudo cp lampglow.dll /var/www/hotel/emulator/plugins/
    sudo systemctl restart plusemu
    ```
@@ -30,7 +30,7 @@ The steps use the folders that the PlusEMU installer makes. A hotel without the 
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-server-1.0.0.zip -OutFile lampglow-server.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-server-1.1.0.zip -OutFile lampglow-server.zip
    Expand-Archive lampglow-server.zip -DestinationPath lampglow-server -Force
    Copy-Item lampglow-server\lampglow.dll C:\Hotel\emulator\plugins\
    Restart-Service PlusEMU
@@ -70,7 +70,7 @@ The settings are in the table `server_settings` with the key `plugin.lampglow.<n
 |---|---|---|
 | `brightness` | 100 | How strong the light is, in percent: 10 to 300. |
 | `reach` | 6 | How many tiles away from the lamp the light ends: 2 to 12. |
-| `room_dim` | 50 | How much darker the rest of the room gets while a lamp is on, in percent: 0 to 80. |
+| `room_dim` | 50 | How much darker the rest of the room gets while a lamp is on, in percent: 0 to 80. The light shows only where the room is darker than normal. So with 0, only rooms with a mood light show it, and other rooms show only the halo around the lamp. |
 
 ## Remove
 
@@ -82,7 +82,7 @@ The settings are in the table `server_settings` with the key `plugin.lampglow.<n
 
 | Name | Direction | Content |
 |---|---|---|
-| `lampglow.lamps` | request | Empty. The answer has `lamps` and `reversedLamps` (the ids of the lamps in the room of the player), `brightness`, `reach` and `roomDim`. |
+| `lampglow.lamps` | request | Empty. The answer has `room` (the room of the player), `lamps` and `reversedLamps` (the furni types in that room that are lamps, by `sprite_id`), `brightness`, `reach` and `roomDim`. |
 
 ## Build and test from source
 

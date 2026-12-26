@@ -1,5 +1,5 @@
-import { GetRoomEngine, type IRoomObject, type IRoomObjectSprite, type IRoomRenderingCanvas, RoomObjectCategory } from 'volt-plugin-sdk/renderer';
-import type { Sprite } from 'pixi.js';
+import { GetRenderer, GetRoomEngine, type IRoomObject, type IRoomObjectSprite, type IRoomPlaneDrawData, type IRoomRenderingCanvas, RoomObjectCategory } from 'volt-plugin-sdk/renderer';
+import { Container, RenderTexture, Sprite, Texture } from 'pixi.js';
 import type { LightMap } from './lightMap';
 import { newShape, Projection, type RoomPlane, type Shape, shapeBody, shapeFloorFurni, shapePlane, shapeWallFurni } from './shapes';
 import { MAX_BLOCKERS, Surface } from './shaders';
@@ -9,7 +9,8 @@ interface DrawnSprite {
     readonly name: string;
     readonly x: number;
     readonly y: number;
-    readonly sprite: IRoomObjectSprite;
+    /** Null from the moment the thing leaves the room until the next picture of the room. */
+    readonly sprite: IRoomObjectSprite | null;
 }
 
 /** Private fields of Volt that the plugin reads. Check them after a Volt update: open access has no promise between versions. */
@@ -21,13 +22,42 @@ interface CanvasInside {
 interface Known {
     readonly shape: Shape;
     readonly category: number;
+    picture: number;
     objectVersion: number;
     spriteVersion: number;
     isLamp: boolean;
     seen: number;
 }
 
+interface KnownPlane {
+    readonly plane: RoomPlane;
+    readonly shape: Shape;
+    /** Null until it is drawn, and in a plane without openings. */
+    cutout: RenderTexture | null;
+}
+
 const CATEGORIES = [RoomObjectCategory.FLOOR, RoomObjectCategory.WALL, RoomObjectCategory.UNIT];
+
+/**
+ * One picture of where a plane is and where its openings are. The renderer draws the parts of a wall around its windows and its door from
+ * separate pictures, and a landscape only from those.
+ */
+const drawCutout = ({ width, height, direct, patches }: IRoomPlaneDrawData) => {
+    const rest = direct ? 1 : 0;
+    const cutout = RenderTexture.create({ width, height, resolution: 1, scaleMode: 'nearest' });
+    const parts = new Container();
+
+    for (const patch of patches) {
+        const { x, y } = patch;
+
+        parts.addChild(new Sprite({ texture: Texture.WHITE, x, y, width: patch.width, height: patch.height, blendMode: 'erase' }), new Sprite({ texture: patch.texture, x, y }));
+    }
+
+    GetRenderer().render({ container: parts, target: cutout, clear: true, clearColor: [rest, rest, rest, rest] });
+    parts.destroy({ children: true });
+
+    return cutout;
+};
 
 /** The shapes of everything in one room. It measures a thing again only after that thing changed. */
 export class RoomShapes {
@@ -37,8 +67,10 @@ export class RoomShapes {
 
     private readonly inside: CanvasInside;
     private readonly known = new Map<number, Known>();
-    private readonly planes = new Map<object, { readonly plane: RoomPlane; readonly shape: Shape }>();
+    private readonly planes = new Map<number, KnownPlane>();
     private readonly near: { shape: Shape; distance: number }[] = [];
+    /** The object that draws the floor, the walls and the landscape. */
+    private planeOwner = -1;
     private geometryVersion = -1;
     private round = 0;
 
@@ -65,7 +97,7 @@ export class RoomShapes {
             this.width = width;
             this.height = height;
             this.projection = new Projection(canvas.geometry, width, height);
-            this.planes.clear();
+            this.forgetPlanes();
         }
 
         this.round++;
@@ -80,8 +112,9 @@ export class RoomShapes {
 
             known.seen = this.round;
 
-            if (!moved && known.objectVersion === object.updateCounter && known.spriteVersion === visualization.updateSpriteCounter && known.isLamp === lamp) continue;
+            if (!moved && known.picture === visualization.instanceId && known.objectVersion === object.updateCounter && known.spriteVersion === visualization.updateSpriteCounter && known.isLamp === lamp) continue;
 
+            known.picture = visualization.instanceId;
             known.objectVersion = object.updateCounter;
             known.spriteVersion = visualization.updateSpriteCounter;
             known.isLamp = lamp;
@@ -93,6 +126,10 @@ export class RoomShapes {
         }
 
         for (const [id, known] of this.known) if (known.seen !== this.round) this.known.delete(id);
+    }
+
+    destroy() {
+        this.forgetPlanes();
     }
 
     shapeOf(object: IRoomObject) {
@@ -128,30 +165,40 @@ export class RoomShapes {
             const { sprite, name, x, y } = sprites[index];
             const child = children[index];
 
-            if (!child?.visible || sprite.blendMode === 'add') continue;
-
-            if (sprite.planeDrawData) {
-                const known = this.planes.get(sprite.planeDrawData);
-
-                if (known) map.addPlane(known.shape, known.plane, this.projection);
-
-                continue;
-            }
+            if (!sprite || !child?.visible || sprite.blendMode === 'add') continue;
 
             const known = this.known.get(Number(name));
             // A sprite with a Wired highlight draws another texture than its own.
             const texture = child.sourceTexture ?? child.texture;
 
-            if (!known?.category || texture.destroyed || !texture.source) continue;
+            if (!known) continue;
 
-            map.addSprite(known.shape, texture, x, y, child.scale.x, child.scale.y, child.alpha, this.projection.scale);
+            const plane = known.shape.id === this.planeOwner ? this.planes.get(sprite.id) : null;
+
+            if (plane && sprite.planeDrawData) {
+                this.addPlane(map, plane, sprite.planeDrawData, x, y);
+
+                continue;
+            }
+
+            if ((!plane && !known.category) || texture.destroyed || !texture.source) continue;
+
+            map.addSprite(plane?.shape ?? known.shape, texture, x, y, child.scale.x, child.scale.y, child.alpha, this.projection.scale);
         }
+    }
+
+    private addPlane(map: LightMap, known: KnownPlane, drawData: IRoomPlaneDrawData, x: number, y: number) {
+        const { plane, shape } = known;
+
+        if (!drawData.direct || drawData.patches.length > 0) known.cutout ??= drawCutout(drawData);
+
+        map.addPlane(shape, plane, this.projection, known.cutout ?? Texture.WHITE, x, y);
     }
 
     private meet(object: IRoomObject): Known {
         const engine = GetRoomEngine();
         const category = CATEGORIES.find((entry) => engine.getRoomObject(this.roomId, object.id, entry)?.instanceId === object.instanceId) ?? 0;
-        const known = { shape: newShape(object.instanceId), category, objectVersion: -1, spriteVersion: -1, isLamp: false, seen: 0 };
+        const known = { shape: newShape(object.instanceId), category, picture: -1, objectVersion: -1, spriteVersion: -1, isLamp: false, seen: 0 };
 
         this.known.set(object.instanceId, known);
 
@@ -163,15 +210,20 @@ export class RoomShapes {
 
         if (!planes) return;
 
-        this.planes.clear();
+        this.forgetPlanes();
+        this.planeOwner = object.instanceId;
 
         for (const plane of planes) {
-            if (!plane.drawData) continue;
-
             const shape = newShape(-1);
 
             shapePlane(shape, plane, this.projection);
-            this.planes.set(plane.drawData, { plane, shape });
+            this.planes.set(plane.uniqueId, { plane, shape, cutout: null });
         }
+    }
+
+    private forgetPlanes() {
+        for (const { cutout } of this.planes.values()) cutout?.destroy(true);
+
+        this.planes.clear();
     }
 }

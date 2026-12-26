@@ -1,21 +1,25 @@
-import { Checkbox, definePlugin } from 'volt-plugin-sdk';
+import { Checkbox, definePlugin, type PluginTimer } from 'volt-plugin-sdk';
+import { GetRoomEngine, GetRoomSessionManager, RoomObjectCategory, RoomObjectOperationType, RoomObjectVariable } from 'volt-plugin-sdk/renderer';
 import { Glow } from './glow';
 import { messages } from './messages.gen';
 
 const ASK_DELAY_MS = 250;
+const MAX_TRIES = 5;
 
 let glow: Glow | null = null;
 
-/** The client part of Lamp Glow. The server part tells which furni are lamps, and this part draws their light. */
+/** The client part of Lamp Glow. The server part tells which furni types are lamps, and this part draws their light. */
 export default definePlugin({
     activate(volt) {
         const light = (glow = new Glow());
         /** What each furni type is. The interaction belongs to the type, so one answer counts for every furni of it. */
         const types = new Map<number, 'lamp' | 'reversed' | 'other'>();
-        /** The furni of types that the server part did not tell about yet. */
-        const unknown = new Map<number, number>();
+        /** The furni of unknown types, with their types: those to ask for, and those in the request that runs now. */
+        let unknown = new Map<number, number>();
+        let asked = new Map<number, number>();
         let room = 0;
-        let asked = false;
+        let tries = 0;
+        let timer: PluginTimer | null = null;
 
         const add = (id: number, typeId: number) => {
             const type = types.get(typeId);
@@ -23,54 +27,86 @@ export default definePlugin({
             if (type === 'lamp' || type === 'reversed') light.addLamp(id, type === 'reversed');
         };
 
-        const ask = async () => {
-            const asksFor = room;
+        /** Every furni of a room comes at once, so a short wait puts them in one request. The wait grows after a request that failed. */
+        const askSoon = () => {
+            if (timer || asked.size || !unknown.size || tries === MAX_TRIES) return;
 
-            asked = false;
+            timer = volt.timers.after(ASK_DELAY_MS * 4 ** tries, () => void ask());
+        };
+
+        const ask = async () => {
+            const batch = (asked = unknown);
+
+            timer = null;
+            unknown = new Map();
 
             const answer = await volt.messages.request(messages.lamps, {}).catch(() => null);
 
-            if (!answer || room !== asksFor) return;
+            if (batch !== asked) return;
 
-            light.configure({ brightness: answer.brightness / 100, reach: answer.reach, roomDim: answer.roomDim / 100 });
+            asked = new Map();
 
-            for (const id of answer.lamps) if (unknown.has(id)) types.set(unknown.get(id)!, 'lamp');
-            for (const id of answer.reversedLamps) if (unknown.has(id)) types.set(unknown.get(id)!, 'reversed');
+            if (answer?.room === room) {
+                tries = 0;
+                light.configure({ brightness: answer.brightness / 100, reach: answer.reach, roomDim: answer.roomDim / 100 });
 
-            for (const [id, typeId] of unknown) {
-                if (!types.has(typeId)) types.set(typeId, 'other');
+                for (const typeId of answer.lamps) types.set(typeId, 'lamp');
+                for (const typeId of answer.reversedLamps) types.set(typeId, 'reversed');
 
-                add(id, typeId);
+                for (const [id, typeId] of batch) {
+                    if (!types.has(typeId)) types.set(typeId, 'other');
+
+                    add(id, typeId);
+                }
+            } else {
+                tries++;
+                unknown = new Map([...batch, ...unknown]);
             }
 
-            unknown.clear();
+            askSoon();
         };
 
-        const leave = (roomId: number) => {
+        const enter = (roomId: number) => {
+            timer?.cancel();
+            timer = null;
+            unknown = new Map();
+            asked = new Map();
             room = roomId;
-            unknown.clear();
+            tries = 0;
             light.clear();
         };
 
-        volt.events.on('room.entered', ({ roomId }) => {
-            if (roomId !== room) leave(roomId);
-        });
-        volt.events.on('room.left', () => leave(0));
-        volt.events.on('furni.removed', ({ id }) => light.removeLamp(id));
-        volt.events.on('furni.placed', ({ id, kind, typeId }) => {
-            if (kind !== 'floor') return;
-
+        const meet = (id: number, typeId: number) => {
             if (types.has(typeId)) return add(id, typeId);
 
             unknown.set(id, typeId);
+            askSoon();
+        };
 
-            if (asked) return;
-
-            asked = true;
-            volt.timers.after(ASK_DELAY_MS, () => void ask());
+        volt.events.on('room.entered', ({ roomId }) => {
+            if (roomId !== room) enter(roomId);
+        });
+        volt.events.on('room.left', () => enter(0));
+        volt.events.on('furni.removed', ({ id }) => {
+            unknown.delete(id);
+            asked.delete(id);
+            light.removeLamp(id);
+        });
+        volt.events.on('furni.placed', ({ id, kind, typeId }) => {
+            if (kind === 'floor') meet(id, typeId);
         });
 
         light.setEnabled(volt.settings.get('light', true));
+
+        // Volt can start the plugin while the player is in a room, and it does not tell about the furni that are there already.
+        room = GetRoomSessionManager().viewerSession?.roomId ?? 0;
+
+        const held = GetRoomEngine().getSelectedRoomObjectData(room);
+
+        for (const { id, model } of GetRoomEngine().getRoomObjects(room, RoomObjectCategory.FLOOR)) {
+            if (held?.operation !== RoomObjectOperationType.OBJECT_PLACE || held.id !== id) meet(id, model.getValue<number>(RoomObjectVariable.FURNITURE_TYPE_ID));
+        }
+
         volt.settings.addTab({
             id: 'lampglow.settings',
             label: 'lampglow.settings',

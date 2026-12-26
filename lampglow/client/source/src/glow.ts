@@ -1,6 +1,6 @@
 import { GetAvatarRenderManager, GetRenderer, GetRoomEngine, GetStage, type IRoomObject, type IRoomRenderingCanvas, RoomObjectCategory } from 'volt-plugin-sdk/renderer';
-import { Container, type Filter, Sprite, Texture } from 'pixi.js';
-import { isOn, type Light, readLight } from './lamp';
+import { Container, type Filter, Matrix, type RenderOptions, Sprite, Texture } from 'pixi.js';
+import { hasSettled, isOn, type Light, readLight } from './lamp';
 import { LightMap } from './lightMap';
 import { RoomShapes } from './room';
 import type { Shape } from './shapes';
@@ -58,7 +58,8 @@ const isMoodLight = (filter: Filter): filter is MoodLight => 'red' in filter && 
 export class Glow {
     private readonly map = new LightMap();
     private readonly haloTexture = haloTexture();
-    private readonly halos: Sprite[] = [];
+    private readonly mapSprite = new Sprite({ texture: this.map.texture, blendMode: 'multiply' });
+    private readonly halos = Array.from({ length: MAX_LIGHTS }, () => new Sprite({ texture: this.haloTexture, anchor: 0.5, blendMode: 'add' }));
     private readonly lamps = new Map<number, Lamp>();
     private readonly lit: Shape[] = [];
     private overlay: Container | null = null;
@@ -66,12 +67,19 @@ export class Glow {
     private mood: MoodLight | null = null;
     private settings: GlowSettings = { brightness: 1, reach: 6, roomDim: 0 };
     private enabled = true;
+    private stopped = false;
     private stale = true;
+    private refreshing = false;
     private drawing = false;
+    /** Whether a lamp is on whose colour is not known yet, because its switch animation still runs. */
+    private waiting = false;
+    /** The level of the brightest lamp. */
+    private brightest = 0;
     private lastDraw = 0;
 
     constructor() {
         GetRenderer().runners.prerender.add(this);
+        GetRenderer().runners.postrender.add(this);
     }
 
     configure(settings: GlowSettings) {
@@ -95,36 +103,69 @@ export class Glow {
         if (this.lamps.delete(furniId)) this.refresh();
     }
 
+    /** Forgets the room and its lamps. */
     clear() {
         this.lamps.clear();
         this.hide();
+        this.room?.destroy();
+        this.room = null;
     }
 
     destroy() {
+        this.stopped = true;
         GetRenderer().runners.prerender.remove(this);
+        GetRenderer().runners.postrender.remove(this);
         this.clear();
+
+        if (!this.overlay?.destroyed) this.overlay?.destroy();
+
+        for (const sprite of [this.mapSprite, ...this.halos]) sprite.destroy();
+
         this.haloTexture.destroy(true);
         this.map.destroy();
     }
 
     /** The drawing library calls this before each picture. Volt draws none while the room stands still, so a still room costs nothing. */
-    prerender({ container }: { container: Container }) {
-        if (container === GetStage()) this.draw();
+    prerender({ container }: RenderOptions) {
+        if (container === GetStage()) this.guard(() => this.drawRoom());
     }
 
-    /** Volt may not draw by itself after a change that only the plugin knows. */
+    /** The camera blur of Volt draws the room a second time, moved and without what lies over it, so that picture gets the light here. */
+    postrender({ container, target, transform }: RenderOptions) {
+        const { overlay, room } = this;
+
+        if (container !== room?.canvas.display || !overlay?.visible || !transform || transform === container.localTransform) return;
+
+        this.guard(() => GetRenderer().render({ container: overlay, target, clear: false, transform: new Matrix(1, 0, 0, 1, transform.tx - container.x, transform.ty - container.y) }));
+    }
+
+    /** Volt may not draw by itself after a change that only the plugin knows. Many changes in a row give one picture. */
     private refresh() {
         this.stale = true;
-        this.draw();
+
+        if (this.refreshing) return;
+
+        this.refreshing = true;
+        queueMicrotask(() => {
+            this.refreshing = false;
+            this.guard(() => this.drawRoom());
+        });
     }
 
-    private draw() {
-        if (this.drawing) return;
+    /** An error that reaches the drawing library stops the whole client, so an error here only ends the light. */
+    private guard(step: () => void) {
+        if (this.drawing || this.stopped) return;
 
         this.drawing = true;
 
         try {
-            this.drawRoom();
+            step();
+        } catch (error) {
+            this.stopped = true;
+            queueMicrotask(() => {
+                throw error;
+            });
+            this.hide();
         } finally {
             this.drawing = false;
         }
@@ -139,17 +180,21 @@ export class Glow {
 
         const faded = this.fade(roomId);
 
-        if (![...this.lamps.values()].some((lamp) => lamp.level > 0)) return this.hide();
+        if (this.brightest === 0) return this.hide();
 
         this.show(canvas);
 
         // New avatar pictures can take the place of the old ones in the same texture.
         const repaint = this.stale || GetAvatarRenderManager().lastCompositionFlushJobs > 0;
 
-        if (!faded && !repaint && !canvas.canvasUpdated) return;
+        if (!faded && !repaint && !this.waiting && !canvas.canvasUpdated) return;
+
+        if (this.room?.canvas !== canvas) {
+            this.room?.destroy();
+            this.room = new RoomShapes(canvas, roomId);
+        }
 
         this.stale = false;
-        this.room ??= new RoomShapes(canvas, roomId);
         this.drawLight(this.room, canvas, roomId, repaint);
     }
 
@@ -160,6 +205,7 @@ export class Glow {
         let moved = false;
 
         this.lastDraw = now;
+        this.brightest = 0;
 
         for (const [id, lamp] of this.lamps) {
             const object = this.find(roomId, id);
@@ -169,13 +215,7 @@ export class Glow {
             if (level !== lamp.level) moved = true;
 
             lamp.level = level;
-
-            // The picture of a new state is complete once the switch animation is over.
-            if (on && object && level === 1 && lamp.state !== object.getState(0)) {
-                lamp.light = readLight(object);
-                lamp.state = object.getState(0);
-                moved = true;
-            }
+            this.brightest = Math.max(this.brightest, level);
         }
 
         return moved;
@@ -188,14 +228,24 @@ export class Glow {
         room.update((furniId) => (this.lamps.get(furniId)?.level ?? 0) > 0.5);
         map.begin(room.spriteCount);
         lit.length = 0;
-
-        let brightest = 0;
+        this.waiting = false;
 
         for (const [id, lamp] of this.lamps) {
+            if (lit.length === MAX_LIGHTS) break;
+
             const object = lamp.level > 0 ? this.find(roomId, id) : null;
             const shape = object && room.shapeOf(object);
 
-            if (!shape || lit.length === MAX_LIGHTS) continue;
+            if (!shape) continue;
+
+            const state = object.getState(0);
+
+            if (lamp.level === 1 && lamp.state !== state) {
+                if (hasSettled(object)) {
+                    lamp.light = readLight(object);
+                    lamp.state = state;
+                } else this.waiting = true;
+            }
 
             const halo = this.halos[lit.length];
             const rise = lamp.light?.rise ?? 40;
@@ -204,7 +254,6 @@ export class Glow {
             const { scale } = room.projection;
 
             lit.push(shape);
-            brightest = Math.max(brightest, lamp.level);
             map.addLight(shape.x, shape.y, shape.z + Math.max(rise / 32, 0.3), reach, color, brightness * LIGHT_STRENGTH * lamp.level, shape.id);
             halo.position.set(display.x + shape.anchorX * display.scale.x, display.y + (shape.anchorY - rise * scale) * display.scale.y);
             halo.scale.set(Math.abs(display.scale.x) * scale);
@@ -220,7 +269,7 @@ export class Glow {
 
         map.setRoomLight(
             mood,
-            mood.map((part) => Math.min(part, 1 - roomDim * brightest))
+            mood.map((part) => Math.min(part, 1 - roomDim * this.brightest))
         );
         room.addBlockers(map, lit, reach);
         room.addSprites(map);
@@ -231,16 +280,13 @@ export class Glow {
         return GetRoomEngine().getRoomObject(roomId, furniId, RoomObjectCategory.FLOOR);
     }
 
-    /** Volt destroys the picture of a room with everything in it when the player leaves, so each room gets its own overlay. */
     private show({ master, display }: IRoomRenderingCanvas) {
-        if (this.overlay?.parent !== master) {
-            this.hide();
-            this.halos.length = 0;
+        // Volt destroys everything over a room when the player leaves it. The sprites are not destroyed with the overlay.
+        if (!this.overlay || this.overlay.destroyed) this.overlay = new Container({ eventMode: 'none', label: 'lampglow', visible: false, children: [this.mapSprite, ...this.halos] });
+        if (this.overlay.parent !== master) master.addChildAt(this.overlay, master.getChildIndex(display) + 1);
 
-            for (let index = 0; index < MAX_LIGHTS; index++) this.halos.push(new Sprite({ texture: this.haloTexture, anchor: 0.5, blendMode: 'add' }));
-
-            this.overlay = new Container({ eventMode: 'none', label: 'lampglow', children: [new Sprite({ texture: this.map.texture, blendMode: 'multiply' }), ...this.halos] });
-            master.addChildAt(this.overlay, master.getChildIndex(display) + 1);
+        if (!this.overlay.visible) {
+            this.overlay.visible = true;
             this.stale = true;
         }
 
@@ -255,15 +301,16 @@ export class Glow {
         master.filters = filters.filter((filter) => filter !== mood);
     }
 
+    /** Takes the light off the room and gives the mood light back to Volt. */
     private hide() {
-        const master = this.overlay?.parent;
+        const { overlay, mood } = this;
 
-        if (master && this.mood && Math.min(this.mood.red, this.mood.green, this.mood.blue) < 1) master.filters = [...((master.filters ?? []) as readonly Filter[]), this.mood];
-
-        if (!this.overlay?.destroyed) this.overlay?.destroy({ children: true });
-
-        this.overlay = null;
-        this.room = null;
         this.mood = null;
+
+        if (!overlay?.visible || !overlay.parent) return;
+
+        overlay.visible = false;
+
+        if (mood && Math.min(mood.red, mood.green, mood.blue) < 1) overlay.parent.filters = [...((overlay.parent.filters ?? []) as readonly Filter[]), mood];
     }
 }
