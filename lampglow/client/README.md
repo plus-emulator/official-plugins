@@ -43,11 +43,6 @@ The steps use the folders that the PlusEMU installer makes. A hotel without the 
 
 3. Load the hotel page again. As staff, type `:clientplugins` in the chat of any room. The line `Lamp Glow` must have the state "running".
 
-4. Restart the camera service, so photos show the light too. It reads `plugins.enabled` only when it starts.
-
-   - Linux: `sudo systemctl restart plusemu-camera`
-   - Windows, in PowerShell as Administrator: `Restart-Service PlusEMUCamera`
-
 ## Remove
 
 1. Remove `"lampglow"` from `plugins.enabled`.
