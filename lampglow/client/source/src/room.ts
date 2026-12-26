@@ -23,6 +23,7 @@ interface Known {
     readonly category: number;
     objectVersion: number;
     spriteVersion: number;
+    isLamp: boolean;
     seen: number;
 }
 
@@ -75,15 +76,17 @@ export class RoomShapes {
             if (!visualization) continue;
 
             const known = this.known.get(object.instanceId) ?? this.meet(object);
+            const lamp = known.category === RoomObjectCategory.FLOOR && isLamp(object.id);
 
             known.seen = this.round;
 
-            if (!moved && known.objectVersion === object.updateCounter && known.spriteVersion === visualization.updateSpriteCounter) continue;
+            if (!moved && known.objectVersion === object.updateCounter && known.spriteVersion === visualization.updateSpriteCounter && known.isLamp === lamp) continue;
 
             known.objectVersion = object.updateCounter;
             known.spriteVersion = visualization.updateSpriteCounter;
+            known.isLamp = lamp;
 
-            if (known.category === RoomObjectCategory.FLOOR) shapeFloorFurni(known.shape, object, isLamp(object.id), this.projection);
+            if (known.category === RoomObjectCategory.FLOOR) shapeFloorFurni(known.shape, object, lamp, this.projection);
             else if (known.category === RoomObjectCategory.WALL) shapeWallFurni(known.shape, object, this.projection);
             else if (known.category === RoomObjectCategory.UNIT) shapeBody(known.shape, object, this.projection);
             else this.readPlanes(object);
@@ -148,7 +151,7 @@ export class RoomShapes {
     private meet(object: IRoomObject): Known {
         const engine = GetRoomEngine();
         const category = CATEGORIES.find((entry) => engine.getRoomObject(this.roomId, object.id, entry)?.instanceId === object.instanceId) ?? 0;
-        const known = { shape: newShape(object.instanceId), category, objectVersion: -1, spriteVersion: -1, seen: 0 };
+        const known = { shape: newShape(object.instanceId), category, objectVersion: -1, spriteVersion: -1, isLamp: false, seen: 0 };
 
         this.known.set(object.instanceId, known);
 
