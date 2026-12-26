@@ -1,0 +1,8 @@
+{
+  "id": "lampglow",
+  "name": "Lamp Glow",
+  "version": "1.0.0",
+  "authors": ["Plus"],
+  "sdk": "1.8",
+  "messages": 1
+}
