@@ -25,11 +25,16 @@ interface MoodLight extends Filter {
 interface Lamp {
     readonly reversed: boolean;
     level: number;
+    /** When the switch animation was last seen. */
+    switched: number;
+    /** The state that `light` was read from. */
     state: number;
     light: Light | null;
 }
 
 const FADE_MS = 350;
+/** The picture of a state follows this long after its switch animation, also on a slow computer. */
+const SETTLE_MS = 250;
 const LIGHT_STRENGTH = 3;
 const HALO_PIXELS = 72;
 const HALO_STRENGTH = 0.34;
@@ -63,6 +68,8 @@ export class Glow {
     private readonly lamps = new Map<number, Lamp>();
     private readonly lit: Shape[] = [];
     private overlay: Container | null = null;
+    /** Everything that Volt draws of the room. The overlay is in it. */
+    private master: Container | null = null;
     private room: RoomShapes | null = null;
     private mood: MoodLight | null = null;
     private settings: GlowSettings = { brightness: 1, reach: 6, roomDim: 0 };
@@ -95,7 +102,7 @@ export class Glow {
     addLamp(furniId: number, reversed: boolean) {
         if (this.lamps.has(furniId)) return;
 
-        this.lamps.set(furniId, { reversed, level: 0, state: -1, light: null });
+        this.lamps.set(furniId, { reversed, level: 0, switched: 0, state: -1, light: null });
         this.refresh();
     }
 
@@ -132,11 +139,14 @@ export class Glow {
 
     /** The camera blur of Volt draws the room a second time, moved and without what lies over it, so that picture gets the light here. */
     postrender({ container, target, transform }: RenderOptions) {
-        const { overlay, room } = this;
+        if (container !== this.room?.canvas.display || !transform || transform === container.localTransform) return;
 
-        if (container !== room?.canvas.display || !overlay?.visible || !transform || transform === container.localTransform) return;
+        this.guard(() => {
+            // The camera can have moved the room after the last light map.
+            this.drawRoom();
 
-        this.guard(() => GetRenderer().render({ container: overlay, target, clear: false, transform: new Matrix(1, 0, 0, 1, transform.tx - container.x, transform.ty - container.y) }));
+            if (this.overlay?.visible) GetRenderer().render({ container: this.overlay, target, clear: false, transform: new Matrix(1, 0, 0, 1, transform.tx - container.x, transform.ty - container.y) });
+        });
     }
 
     /** Volt may not draw by itself after a change that only the plugin knows. Many changes in a row give one picture. */
@@ -241,7 +251,9 @@ export class Glow {
             const state = object.getState(0);
 
             if (lamp.level === 1 && lamp.state !== state) {
-                if (hasSettled(object)) {
+                if (!hasSettled(object)) lamp.switched = this.lastDraw;
+
+                if (this.lastDraw - lamp.switched > SETTLE_MS) {
                     lamp.light = readLight(object);
                     lamp.state = state;
                 } else this.waiting = true;
@@ -283,6 +295,8 @@ export class Glow {
     private show({ master, display }: IRoomRenderingCanvas) {
         // Volt destroys everything over a room when the player leaves it. The sprites are not destroyed with the overlay.
         if (!this.overlay || this.overlay.destroyed) this.overlay = new Container({ eventMode: 'none', label: 'lampglow', visible: false, children: [this.mapSprite, ...this.halos] });
+        this.master = master;
+
         if (this.overlay.parent !== master) master.addChildAt(this.overlay, master.getChildIndex(display) + 1);
 
         if (!this.overlay.visible) {
@@ -303,14 +317,15 @@ export class Glow {
 
     /** Takes the light off the room and gives the mood light back to Volt. */
     private hide() {
-        const { overlay, mood } = this;
+        const { overlay, master, mood } = this;
 
         this.mood = null;
+        this.master = null;
 
-        if (!overlay?.visible || !overlay.parent) return;
+        if (!overlay || overlay.destroyed || !master) return;
 
         overlay.visible = false;
 
-        if (mood && Math.min(mood.red, mood.green, mood.blue) < 1) overlay.parent.filters = [...((overlay.parent.filters ?? []) as readonly Filter[]), mood];
+        if (mood && Math.min(mood.red, mood.green, mood.blue) < 1) master.filters = [...((master.filters ?? []) as readonly Filter[]), mood];
     }
 }

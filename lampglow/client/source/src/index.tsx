@@ -4,7 +4,10 @@ import { Glow } from './glow';
 import { messages } from './messages.gen';
 
 const ASK_DELAY_MS = 250;
-const MAX_TRIES = 5;
+const LONGEST_WAIT_STEPS = 4;
+/** The ids of furni that Wired copies for a moment. The server part does not see those, so it cannot tell what they are. */
+const FIRST_COPY = 2147401728;
+const LAST_COPY = 2147418111;
 
 let glow: Glow | null = null;
 
@@ -21,17 +24,11 @@ export default definePlugin({
         let tries = 0;
         let timer: PluginTimer | null = null;
 
-        const add = (id: number, typeId: number) => {
-            const type = types.get(typeId);
-
-            if (type === 'lamp' || type === 'reversed') light.addLamp(id, type === 'reversed');
-        };
-
         /** Every furni of a room comes at once, so a short wait puts them in one request. The wait grows after a request that failed. */
         const askSoon = () => {
-            if (timer || asked.size || !unknown.size || tries === MAX_TRIES) return;
+            if (timer || asked.size || !unknown.size) return;
 
-            timer = volt.timers.after(ASK_DELAY_MS * 4 ** tries, () => void ask());
+            timer = volt.timers.after(ASK_DELAY_MS * 4 ** Math.min(tries, LONGEST_WAIT_STEPS), () => void ask());
         };
 
         const ask = async () => {
@@ -53,17 +50,33 @@ export default definePlugin({
                 for (const typeId of answer.lamps) types.set(typeId, 'lamp');
                 for (const typeId of answer.reversedLamps) types.set(typeId, 'reversed');
 
-                for (const [id, typeId] of batch) {
-                    if (!types.has(typeId)) types.set(typeId, 'other');
+                for (const typeId of batch.values()) if (!types.has(typeId)) types.set(typeId, 'other');
 
-                    add(id, typeId);
-                }
+                meetAll();
             } else {
                 tries++;
                 unknown = new Map([...batch, ...unknown]);
             }
 
             askSoon();
+        };
+
+        const meet = (id: number, typeId: number) => {
+            const type = types.get(typeId);
+
+            if (type === 'lamp' || type === 'reversed') return light.addLamp(id, type === 'reversed');
+            if (type || (id >= FIRST_COPY && id <= LAST_COPY)) return;
+
+            unknown.set(id, typeId);
+            askSoon();
+        };
+
+        const meetAll = () => {
+            const held = GetRoomEngine().getSelectedRoomObjectData(room);
+
+            for (const { id, model } of GetRoomEngine().getRoomObjects(room, RoomObjectCategory.FLOOR)) {
+                if (held?.operation !== RoomObjectOperationType.OBJECT_PLACE || held.id !== id) meet(id, model.getValue<number>(RoomObjectVariable.FURNITURE_TYPE_ID));
+            }
         };
 
         const enter = (roomId: number) => {
@@ -76,18 +89,13 @@ export default definePlugin({
             light.clear();
         };
 
-        const meet = (id: number, typeId: number) => {
-            if (types.has(typeId)) return add(id, typeId);
-
-            unknown.set(id, typeId);
-            askSoon();
-        };
-
         volt.events.on('room.entered', ({ roomId }) => {
             if (roomId !== room) enter(roomId);
         });
         volt.events.on('room.left', () => enter(0));
-        volt.events.on('furni.removed', ({ id }) => {
+        volt.events.on('furni.removed', ({ id, kind }) => {
+            if (kind !== 'floor') return;
+
             unknown.delete(id);
             asked.delete(id);
             light.removeLamp(id);
@@ -100,12 +108,7 @@ export default definePlugin({
 
         // Volt can start the plugin while the player is in a room, and it does not tell about the furni that are there already.
         room = GetRoomSessionManager().viewerSession?.roomId ?? 0;
-
-        const held = GetRoomEngine().getSelectedRoomObjectData(room);
-
-        for (const { id, model } of GetRoomEngine().getRoomObjects(room, RoomObjectCategory.FLOOR)) {
-            if (held?.operation !== RoomObjectOperationType.OBJECT_PLACE || held.id !== id) meet(id, model.getValue<number>(RoomObjectVariable.FURNITURE_TYPE_ID));
-        }
+        meetAll();
 
         volt.settings.addTab({
             id: 'lampglow.settings',

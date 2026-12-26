@@ -26,6 +26,8 @@ export interface Shape {
 
 export interface RoomPlane {
     readonly uniqueId: number;
+    /** Changes when its windows or its door change. */
+    readonly patchLayoutId: number;
     readonly type: number;
     readonly location: IVector3D;
     readonly leftSide: IVector3D;

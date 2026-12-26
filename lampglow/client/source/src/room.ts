@@ -32,6 +32,7 @@ interface Known {
 interface KnownPlane {
     readonly plane: RoomPlane;
     readonly shape: Shape;
+    readonly layout: number;
     /** Null until it is drawn, and in a plane without openings. */
     cutout: RenderTexture | null;
 }
@@ -210,15 +211,24 @@ export class RoomShapes {
 
         if (!planes) return;
 
-        this.forgetPlanes();
+        const before = new Map(this.planes);
+
+        this.planes.clear();
         this.planeOwner = object.instanceId;
 
         for (const plane of planes) {
             const shape = newShape(-1);
+            const layout = plane.patchLayoutId;
+            const old = before.get(plane.uniqueId);
+            const cutout = old?.layout === layout ? old.cutout : null;
 
             shapePlane(shape, plane, this.projection);
-            this.planes.set(plane.uniqueId, { plane, shape, cutout: null });
+            this.planes.set(plane.uniqueId, { plane, shape, layout, cutout });
+
+            if (cutout) before.delete(plane.uniqueId);
         }
+
+        for (const { cutout } of before.values()) cutout?.destroy(true);
     }
 
     private forgetPlanes() {
