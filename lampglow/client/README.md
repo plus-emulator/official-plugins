@@ -2,7 +2,7 @@
 
 The part of Lamp glow that runs in the Volt client. It draws the light of the lamps on the room.
 
-Version 1.1.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.2.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -19,15 +19,15 @@ The steps use the folders that the PlusEMU installer makes. A hotel without the 
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.1.0.zip
-   sudo unzip -o lampglow-client-1.1.0.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.2.0.zip
+   sudo unzip -o lampglow-client-1.2.0.zip -d /var/www/hotel/client/plugins/
    ```
 
    Windows, in PowerShell as Administrator:
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.1.0.zip -OutFile lampglow-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.2.0.zip -OutFile lampglow-client.zip
    Expand-Archive lampglow-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 
@@ -42,6 +42,11 @@ The steps use the folders that the PlusEMU installer makes. A hotel without the 
    When the list has other plugins already, add it with a comma: `["buildtool", "lampglow"]`.
 
 3. Load the hotel page again. As staff, type `:clientplugins` in the chat of any room. The line `Lamp Glow` must have the state "running".
+
+4. Restart the camera service, so photos show the light too. It reads `plugins.enabled` only when it starts.
+
+   - Linux: `sudo systemctl restart plusemu-camera`
+   - Windows, in PowerShell as Administrator: `Restart-Service PlusEMUCamera`
 
 ## Remove
 
@@ -63,13 +68,14 @@ The plugin draws one picture over the room, the light map. Volt multiplies the r
 - The plugin measures a thing in the room again only after that thing changed.
 - The graphics card draws the light map again only when a value in it changed.
 - With no lamp on, the plugin hides the light map and does no work for it.
+- The camera service draws the light in photos with the file `src/photo.ts`.
 - When the plugin gets an error while it draws, it takes its light off the room. The room goes on without it.
 
 The plugin reads private fields of the Volt renderer: `_sortableSprites`, `_container` and `_planes` (see `src/room.ts` in `source/`), and `_animationData` (see `src/lamp.ts`). Check them after a Volt update.
 
 ## Build from source
 
-You need Node.js 22 or later, and version 1.8 of the plugin SDK. When npm does not have that version yet, build it from `packages/plugin-sdk` of the [Volt](https://github.com/plus-emulator/Volt) repository.
+You need Node.js 22 or later, and version 1.10 of the plugin SDK. When npm does not have that version yet, build it from `packages/plugin-sdk` of the [Volt](https://github.com/plus-emulator/Volt) repository.
 
 ```bash
 cd source
