@@ -5,7 +5,7 @@
     "authors": [
         "Plus"
     ],
-    "api": "1.5",
+    "api": "1.8",
     "texts": {
         "en": "texts/en.json",
         "de": "texts/de.json",

@@ -6,18 +6,34 @@ Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: 
 
 ## What you need
 
-- Volt with plugin API 1.5 or later.
+- Volt v1.15.0 or later.
 - The [server part](../server/README.md) of Lamp glow in the emulator.
 
 ## Install
 
-1. Copy the folder `dist/lampglow` into the `plugins` folder of the client:
-   - Linux: `sudo cp -r lampglow /var/www/hotel/client/plugins/`
-   - Windows: `Copy-Item lampglow C:\Hotel\client\plugins\ -Recurse`
+The steps use the folders that the PlusEMU installer makes. A hotel without the installer: the `plugins` folder is in the Volt folder of the hotel, next to `index.html`. `ui-config.json` is in its `configuration` folder.
+
+1. Download the client part and unpack it into the `plugins` folder of the client.
+
+   Linux, in a terminal on the server:
+
+   ```bash
+   cd /tmp
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.0.0.zip
+   sudo unzip -o lampglow-client-1.0.0.zip -d /var/www/hotel/client/plugins/
+   ```
+
+   Windows, in PowerShell as Administrator:
+
+   ```powershell
+   cd $env:TEMP
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.0.0.zip -OutFile lampglow-client.zip
+   Expand-Archive lampglow-client.zip -DestinationPath C:\Hotel\client\plugins -Force
+   ```
 
    The folder name must stay `lampglow`, because it is the id of the plugin.
 
-2. Add `"lampglow"` to `plugins.enabled` in `configuration/ui-config.json` of the client:
+2. Add `"lampglow"` to `plugins.enabled` in `ui-config.json`. The file is `/var/www/hotel/client/configuration/ui-config.json` on Linux and `C:\Hotel\client\configuration\ui-config.json` on Windows:
 
    ```json
    "plugins.enabled": ["lampglow"],
@@ -52,7 +68,7 @@ The plugin reads the private fields `_sortableSprites`, `_container` and `_plane
 
 ## Build from source
 
-You need Node.js 22 or later, and `volt-plugin-sdk` 1.8.
+You need Node.js 22 or later, and version 1.8 of the plugin SDK. When npm does not have that version yet, build it from `packages/plugin-sdk` of the [Volt](https://github.com/plus-emulator/Volt) repository.
 
 ```bash
 cd source

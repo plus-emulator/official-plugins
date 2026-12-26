@@ -6,18 +6,37 @@ Version 1.0.0.
 
 ## What you need
 
-- PlusEMU with plugin SDK 1.8 or later.
+- PlusEMU v1.19.0 or later, which has plugin SDK 1.8.
 - The [client part](../client/README.md) of Lamp glow in Volt.
+- Access to the server: SSH on Linux, Remote Desktop on Windows.
 
 ## Install
 
-1. Copy `dist/lampglow.dll` into the `plugins` folder of the emulator:
-   - Linux: `sudo cp lampglow.dll /var/www/hotel/emulator/plugins/`
-   - Windows: `Copy-Item lampglow.dll C:\Hotel\emulator\plugins\`
-2. Restart the emulator. Players are disconnected for a few seconds:
-   - Linux: `sudo systemctl restart plusemu`
-   - Windows: `Restart-Service PlusEMU`
-3. Type `:plugins list` in the chat of any room, as staff. The line `lampglow` must show the state `Active`.
+The steps use the folders that the PlusEMU installer makes. A hotel without the installer: the `plugins` folder is next to `Plus Emulator.dll`. Make the folder when it is not there.
+
+1. Download the server part, copy it into the `plugins` folder of the emulator, and restart the emulator. Players are disconnected for a few seconds.
+
+   Linux, in a terminal on the server:
+
+   ```bash
+   cd /tmp
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-server-1.0.0.zip
+   unzip -o lampglow-server-1.0.0.zip
+   sudo cp lampglow.dll /var/www/hotel/emulator/plugins/
+   sudo systemctl restart plusemu
+   ```
+
+   Windows, in PowerShell as Administrator:
+
+   ```powershell
+   cd $env:TEMP
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-server-1.0.0.zip -OutFile lampglow-server.zip
+   Expand-Archive lampglow-server.zip -DestinationPath lampglow-server -Force
+   Copy-Item lampglow-server\lampglow.dll C:\Hotel\emulator\plugins\
+   Restart-Service PlusEMU
+   ```
+
+2. Type `:plugins list` in the chat of any room, as staff. The line `lampglow` must show the state `Active`.
 
 ## Choose the lamps
 

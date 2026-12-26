@@ -3,6 +3,6 @@
     "name": "Lamp Glow",
     "version": "1.0.0",
     "authors": ["Plus"],
-    "api": "1.5",
+    "api": "1.8",
     "texts": { "en": "texts/en.json", "de": "texts/de.json", "nl": "texts/nl.json" }
 }
