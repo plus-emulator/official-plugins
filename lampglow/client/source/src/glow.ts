@@ -163,7 +163,7 @@ export class Glow {
 
         for (const [id, lamp] of this.lamps) {
             const object = this.find(roomId, id);
-            const on = object ? isOn(object, lamp.reversed) : false;
+            const on = object?.isReady ? isOn(object, lamp.reversed) : false;
             const level = on ? Math.min(lamp.level + step, 1) : Math.max(lamp.level - step, 0);
 
             if (level !== lamp.level) moved = true;
@@ -171,7 +171,7 @@ export class Glow {
             lamp.level = level;
 
             // The picture of a new state is complete once the switch animation is over.
-            if (object && on && level === 1 && lamp.state !== object.getState(0)) {
+            if (on && object && level === 1 && lamp.state !== object.getState(0)) {
                 lamp.light = readLight(object);
                 lamp.state = object.getState(0);
                 moved = true;

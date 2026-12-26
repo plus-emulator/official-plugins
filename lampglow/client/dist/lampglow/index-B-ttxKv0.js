@@ -504,8 +504,8 @@ Y = [
 		for (let t of this.inside._container.objects.values()) {
 			let { visualization: n } = t;
 			if (!n) continue;
-			let r = this.known.get(t.instanceId) ?? this.meet(t);
-			r.seen = this.round, (i || r.objectVersion !== t.updateCounter || r.spriteVersion !== n.updateSpriteCounter) && (r.objectVersion = t.updateCounter, r.spriteVersion = n.updateSpriteCounter, r.category === s.FLOOR ? R(r.shape, t, e(t.id), this.projection) : r.category === s.WALL ? z(r.shape, t, this.projection) : r.category === s.UNIT ? B(r.shape, t, this.projection) : this.readPlanes(t));
+			let r = this.known.get(t.instanceId) ?? this.meet(t), a = r.category === s.FLOOR && e(t.id);
+			r.seen = this.round, (i || r.objectVersion !== t.updateCounter || r.spriteVersion !== n.updateSpriteCounter || r.isLamp !== a) && (r.objectVersion = t.updateCounter, r.spriteVersion = n.updateSpriteCounter, r.isLamp = a, r.category === s.FLOOR ? R(r.shape, t, a, this.projection) : r.category === s.WALL ? z(r.shape, t, this.projection) : r.category === s.UNIT ? B(r.shape, t, this.projection) : this.readPlanes(t));
 		}
 		for (let [e, t] of this.known) t.seen !== this.round && this.known.delete(e);
 	}
@@ -547,6 +547,7 @@ Y = [
 			category: n,
 			objectVersion: -1,
 			spriteVersion: -1,
+			isLamp: !1,
 			seen: 0
 		};
 		return this.known.set(e.instanceId, r), r;
@@ -650,8 +651,8 @@ re = 350, ie = 3, ae = .34, Z = [
 		let t = performance.now(), n = Math.min((t - this.lastDraw) / re, .2), r = !1;
 		this.lastDraw = t;
 		for (let [t, i] of this.lamps) {
-			let a = this.find(e, t), o = a ? D(a, i.reversed) : !1, s = o ? Math.min(i.level + n, 1) : Math.max(i.level - n, 0);
-			s !== i.level && (r = !0), i.level = s, a && o && s === 1 && i.state !== a.getState(0) && (i.light = ee(a), i.state = a.getState(0), r = !0);
+			let a = this.find(e, t), o = a?.isReady ? D(a, i.reversed) : !1, s = o ? Math.min(i.level + n, 1) : Math.max(i.level - n, 0);
+			s !== i.level && (r = !0), i.level = s, o && a && s === 1 && i.state !== a.getState(0) && (i.light = ee(a), i.state = a.getState(0), r = !0);
 		}
 		return r;
 	}
