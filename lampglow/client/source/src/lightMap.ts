@@ -21,6 +21,7 @@ class Batch extends Mesh<Geometry, Shader> {
     readonly sources: TextureSource[] = [];
     first = 0;
     count = 0;
+    private drawnSources: readonly TextureSource[] = [];
     private drawnFirst = 0;
     private drawnCount = 0;
 
@@ -58,12 +59,12 @@ class Batch extends Mesh<Geometry, Shader> {
     }
 
     get changed() {
-        return this.first !== this.drawnFirst || this.count !== this.drawnCount || this.sources.some((source, index) => this.shader!.resources[SLOTS[index]] !== source);
+        return this.first !== this.drawnFirst || this.count !== this.drawnCount || this.sources.length !== this.drawnSources.length || this.sources.some((source, index) => source !== this.drawnSources[index]);
     }
 
     finish() {
-        SLOTS.forEach((slot, index) => {
-            this.shader!.resources[slot] = this.sources[index] ?? Texture.EMPTY.source;
+        this.sources.forEach((source, slot) => {
+            this.shader!.resources[SLOTS[slot]] = source;
         });
 
         if (this.first === this.drawnFirst && this.count === this.drawnCount) return;
@@ -79,6 +80,14 @@ class Batch extends Mesh<Geometry, Shader> {
         this.geometry.indexBuffer.data = indices;
         this.drawnFirst = this.first;
         this.drawnCount = this.count;
+    }
+
+    /** Lets go of the pictures after the draw, because Volt may destroy them at any time. */
+    release() {
+        this.drawnSources = [...this.sources];
+        this.sources.forEach((_, slot) => {
+            this.shader!.resources[SLOTS[slot]] = Texture.EMPTY.source;
+        });
     }
 
     override destroy() {
@@ -114,6 +123,8 @@ export class LightMap {
     private readonly batches: Batch[] = [];
     private batchCount = 0;
     private spriteCount = 0;
+    private drawnLights = 0;
+    private drawnBlockers = 0;
     /** Whether a value differs from the last map. An avatar that only breathes changes none, and then the card has nothing to do. */
     private changed = true;
 
@@ -181,19 +192,27 @@ export class LightMap {
         this.spriteCount++;
     }
 
-    addPlane(shape: Shape, { location, leftSide, rightSide }: RoomPlane, projection: Projection) {
-        const slot = this.slotOf(Texture.WHITE.source);
+    /** Draws the next map also when no value changed, for a new picture in an old texture. */
+    invalidate() {
+        this.changed = true;
+    }
+
+    /** @param cutout The openings of the plane, as a picture of the whole plane with its corner at this pixel. */
+    addPlane(shape: Shape, { location, leftSide, rightSide }: RoomPlane, projection: Projection, cutout: Texture, cutoutX: number, cutoutY: number) {
+        const slot = this.slotOf(cutout.source);
         const x = (left: number, right: number) => projection.x(location.x + leftSide.x * left + rightSide.x * right, location.y + leftSide.y * left + rightSide.y * right, location.z + leftSide.z * left + rightSide.z * right);
         const y = (left: number, right: number) => projection.y(location.x + leftSide.x * left + rightSide.x * right, location.y + leftSide.y * left + rightSide.y * right, location.z + leftSide.z * left + rightSide.z * right);
         const middleX = x(0.5, 0.5);
         const middleY = y(0.5, 0.5);
 
-        CORNERS.forEach(([left, right], corner) => {
-            const cornerX = x(left, right);
-            const cornerY = y(left, right);
-
+        CORNERS.forEach(([alongLeft, alongRight], corner) => {
+            const edgeX = x(alongLeft, alongRight);
+            const edgeY = y(alongLeft, alongRight);
             // The drawn plane covers whole pixels, so it is up to a pixel larger than its shape.
-            this.writeCorner(corner, cornerX + Math.sign(cornerX - middleX), cornerY + Math.sign(cornerY - middleY), 0.5, 0.5, shape, slot, 1, projection.scale);
+            const cornerX = edgeX + Math.sign(edgeX - middleX);
+            const cornerY = edgeY + Math.sign(edgeY - middleY);
+
+            this.writeCorner(corner, cornerX, cornerY, (cornerX - cutoutX) / cutout.width, (cornerY - cutoutY) / cutout.height, shape, slot, 1, projection.scale);
         });
         this.spriteCount++;
     }
@@ -202,13 +221,16 @@ export class LightMap {
     draw(display: Container, width: number, height: number, force: boolean) {
         const renderer = GetRenderer();
         const { position, scale } = this.root;
-        let changed = this.changed || force || position.x !== display.x || position.y !== display.y || scale.x !== display.scale.x || scale.y !== display.scale.y;
+        const { uLightCount, uBlockerCount } = this.uniforms.uniforms;
+        let changed = this.changed || force || uLightCount !== this.drawnLights || uBlockerCount !== this.drawnBlockers || position.x !== display.x || position.y !== display.y || scale.x !== display.scale.x || scale.y !== display.scale.y;
 
         for (let index = 0; index < this.batchCount; index++) changed ||= this.batches[index].changed;
 
         if (!changed && this.root.children.length === this.batchCount) return;
 
         this.changed = false;
+        this.drawnLights = uLightCount;
+        this.drawnBlockers = uBlockerCount;
         this.texture.resize(width, height, renderer.resolution);
         this.root.removeChildren();
 
@@ -223,6 +245,8 @@ export class LightMap {
         this.blockerSource.update();
         this.uniforms.update();
         renderer.render({ container: this.scene, target: this.texture, clear: true, clearColor: [this.roomLight[0], this.roomLight[1], this.roomLight[2], 1] });
+
+        for (let index = 0; index < this.batchCount; index++) this.batches[index].release();
     }
 
     destroy() {

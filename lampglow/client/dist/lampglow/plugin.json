@@ -1,7 +1,7 @@
 {
     "id": "lampglow",
     "name": "Lamp Glow",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "authors": [
         "Plus"
     ],
@@ -11,6 +11,6 @@
         "de": "texts/de.json",
         "nl": "texts/nl.json"
     },
-    "messages": 1,
-    "entry": "index-B-ttxKv0.js"
+    "messages": 2,
+    "entry": "index-D65cPsSh.js"
 }

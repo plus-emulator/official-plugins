@@ -2,7 +2,7 @@
   "$comment": "Written by the build from the [Message] records. Do not edit.",
   "format": 1,
   "plugin": "lampglow",
-  "messages": 1,
+  "messages": 2,
   "toClient": [],
   "fromClient": [],
   "requests": [
@@ -17,12 +17,16 @@
       "kind": "record",
       "fields": [
         {
+          "name": "room",
+          "type": "int"
+        },
+        {
           "name": "lamps",
-          "type": "FurniId[]"
+          "type": "int[]"
         },
         {
           "name": "reversedLamps",
-          "type": "FurniId[]"
+          "type": "int[]"
         },
         {
           "name": "brightness",

@@ -2,7 +2,7 @@
 
 The part of Lamp glow that runs in the Volt client. It draws the light of the lamps on the room.
 
-Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.1.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -19,15 +19,15 @@ The steps use the folders that the PlusEMU installer makes. A hotel without the 
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.0.0.zip
-   sudo unzip -o lampglow-client-1.0.0.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.1.0.zip
+   sudo unzip -o lampglow-client-1.1.0.zip -d /var/www/hotel/client/plugins/
    ```
 
    Windows, in PowerShell as Administrator:
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.0.0.zip -OutFile lampglow-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/lampglow-client-1.1.0.zip -OutFile lampglow-client.zip
    Expand-Archive lampglow-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 
@@ -62,9 +62,10 @@ The plugin draws one picture over the room, the light map. Volt multiplies the r
 
 - The plugin measures a thing in the room again only after that thing changed.
 - The graphics card draws the light map again only when a value in it changed.
-- With no lamp on, the plugin removes the light map from the room.
+- With no lamp on, the plugin hides the light map and does no work for it.
+- When the plugin gets an error while it draws, it takes its light off the room. The room goes on without it.
 
-The plugin reads the private fields `_sortableSprites`, `_container` and `_planes` of the Volt renderer (see `src/room.ts` in `source/`). Check them after a Volt update.
+The plugin reads private fields of the Volt renderer: `_sortableSprites`, `_container` and `_planes` (see `src/room.ts` in `source/`), and `_animationData` (see `src/lamp.ts`). Check them after a Volt update.
 
 ## Build from source
 

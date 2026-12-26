@@ -14,10 +14,17 @@ const PLAIN: Light = { rise: 40, color: BULB };
 
 interface StatefulVisualization {
     readonly data?: { hasAnimation?(scale: number, animation: number): boolean };
+    readonly _animationData?: { readonly animationId: number };
 }
+
+/** The renderer gives the animations between two states an id from here up. */
+const FIRST_SWITCH_ANIMATION = 1000000;
 
 /** A reversed lamp shines in state 0. A furni with only one state has no switch, so it always shines. */
 export const isOn = (lamp: IRoomObject, reversed: boolean) => lamp.getState(0) > 0 !== reversed || !(lamp.visualization as unknown as StatefulVisualization).data?.hasAnimation?.(64, 1);
+
+/** Whether the lamp shows the picture of its state, and not the animation of the switch. */
+export const hasSettled = (lamp: IRoomObject) => ((lamp.visualization as unknown as StatefulVisualization)._animationData?.animationId ?? 0) < FIRST_SWITCH_ANIMATION;
 
 /** Finds the colour and the middle of the bright pixels, so a red lantern gives red light from the height of its shade. */
 export const readLight = (lamp: IRoomObject): Light => {
