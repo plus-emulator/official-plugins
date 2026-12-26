@@ -84,7 +84,8 @@ export class Glow {
     private brightest = 0;
     private lastDraw = 0;
 
-    constructor() {
+    /** @param fades False for a photo: a lamp that is on shines at once. */
+    constructor(private readonly fades = true) {
         GetRenderer().runners.prerender.add(this);
         GetRenderer().runners.postrender.add(this);
     }
@@ -116,6 +117,12 @@ export class Glow {
         this.hide();
         this.room?.destroy();
         this.room = null;
+    }
+
+    /** Draws the light of now, for a picture that the drawing library does not announce. */
+    draw() {
+        this.stale = true;
+        this.guard(() => this.drawRoom());
     }
 
     destroy() {
@@ -216,7 +223,7 @@ export class Glow {
     /** Moves every lamp towards on or off, and tells whether one moved. */
     private fade(roomId: number) {
         const now = performance.now();
-        const step = Math.min((now - this.lastDraw) / FADE_MS, 0.2);
+        const step = this.fades ? Math.min((now - this.lastDraw) / FADE_MS, 0.2) : 1;
         let moved = false;
 
         this.lastDraw = now;
