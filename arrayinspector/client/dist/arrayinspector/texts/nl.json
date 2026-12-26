@@ -1,0 +1,23 @@
+{
+    "arrayinspector.open": "Inhoud",
+    "arrayinspector.title": "Inhoud van de array",
+    "arrayinspector.variable": "Variabele: %name%",
+    "arrayinspector.refresh": "Vernieuwen",
+    "arrayinspector.owner.furni": "Meubel-id",
+    "arrayinspector.owner.user": "Gebruikers-id",
+    "arrayinspector.load": "Laden",
+    "arrayinspector.no_answer": "Het hotel stuurde geen inhoud voor deze array.",
+    "arrayinspector.not_array": "Deze variabele is geen array, of deze eigenaar heeft er nog geen waarde voor.",
+    "arrayinspector.empty": "Deze array is nog leeg.",
+    "arrayinspector.summary": "%filled% van %length% indexen gevuld",
+    "arrayinspector.index": "Index",
+    "arrayinspector.value": "Waarde",
+    "arrayinspector.edit": "Index %index%",
+    "arrayinspector.save": "Opslaan",
+    "arrayinspector.set.NotWritable": "Deze array kan niet worden gewijzigd.",
+    "arrayinspector.set.NotFound": "Deze index staat niet meer in de array.",
+    "arrayinspector.set.BadValue": "De array neemt deze waarde niet aan.",
+    "arrayinspector.previous": "Vorige",
+    "arrayinspector.next": "Volgende",
+    "arrayinspector.page": "Pagina %page% van %pages%"
+}

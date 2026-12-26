@@ -1,0 +1,18 @@
+{
+    "id": "arrayinspector",
+    "name": "Array Inspector",
+    "version": "1.0.0",
+    "authors": [
+        "Plus"
+    ],
+    "api": "1.9",
+    "texts": {
+        "en": "texts/en.json",
+        "de": "texts/de.json",
+        "nl": "texts/nl.json"
+    },
+    "entry": "index-z_hfV-MB.js",
+    "styles": [
+        "style-D-U-rz2D.css"
+    ]
+}
