@@ -32,9 +32,10 @@ interface Known {
 interface KnownPlane {
     readonly plane: RoomPlane;
     readonly shape: Shape;
-    readonly layout: number;
     /** Null until it is drawn, and in a plane without openings. */
     cutout: RenderTexture | null;
+    /** Whether the plane changed after its cutout was drawn. */
+    stale: boolean;
 }
 
 const CATEGORIES = [RoomObjectCategory.FLOOR, RoomObjectCategory.WALL, RoomObjectCategory.UNIT];
@@ -43,10 +44,12 @@ const CATEGORIES = [RoomObjectCategory.FLOOR, RoomObjectCategory.WALL, RoomObjec
  * One picture of where a plane is and where its openings are. The renderer draws the parts of a wall around its windows and its door from
  * separate pictures, and a landscape only from those.
  */
-const drawCutout = ({ width, height, direct, patches }: IRoomPlaneDrawData) => {
+const drawCutout = ({ width, height, direct, patches }: IRoomPlaneDrawData, old: RenderTexture | null) => {
     const rest = direct ? 1 : 0;
-    const cutout = RenderTexture.create({ width, height, resolution: 1, scaleMode: 'nearest' });
+    const cutout = old ?? RenderTexture.create({ width, height, resolution: 1, scaleMode: 'nearest' });
     const parts = new Container();
+
+    cutout.resize(width, height);
 
     for (const patch of patches) {
         const { x, y } = patch;
@@ -191,9 +194,15 @@ export class RoomShapes {
     private addPlane(map: LightMap, known: KnownPlane, drawData: IRoomPlaneDrawData, x: number, y: number) {
         const { plane, shape } = known;
 
-        if (!drawData.direct || drawData.patches.length > 0) known.cutout ??= drawCutout(drawData);
+        const hasOpenings = !drawData.direct || drawData.patches.length > 0;
 
-        map.addPlane(shape, plane, this.projection, known.cutout ?? Texture.WHITE, x, y);
+        if (hasOpenings && known.stale) {
+            known.cutout = drawCutout(drawData, known.cutout);
+            known.stale = false;
+            map.invalidate();
+        }
+
+        map.addPlane(shape, plane, this.projection, (hasOpenings && known.cutout) || Texture.WHITE, x, y);
     }
 
     private meet(object: IRoomObject): Known {
@@ -218,14 +227,11 @@ export class RoomShapes {
 
         for (const plane of planes) {
             const shape = newShape(-1);
-            const layout = plane.patchLayoutId;
-            const old = before.get(plane.uniqueId);
-            const cutout = old?.layout === layout ? old.cutout : null;
+            const cutout = before.get(plane.uniqueId)?.cutout ?? null;
 
             shapePlane(shape, plane, this.projection);
-            this.planes.set(plane.uniqueId, { plane, shape, layout, cutout });
-
-            if (cutout) before.delete(plane.uniqueId);
+            this.planes.set(plane.uniqueId, { plane, shape, cutout, stale: true });
+            before.delete(plane.uniqueId);
         }
 
         for (const { cutout } of before.values()) cutout?.destroy(true);

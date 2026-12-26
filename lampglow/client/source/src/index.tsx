@@ -5,9 +5,8 @@ import { messages } from './messages.gen';
 
 const ASK_DELAY_MS = 250;
 const LONGEST_WAIT_STEPS = 4;
-/** The ids of furni that Wired copies for a moment. The server part does not see those, so it cannot tell what they are. */
-const FIRST_COPY = 2147401728;
-const LAST_COPY = 2147418111;
+/** Whether Wired made this furni as a copy for a moment. The server part sees no copies, so it only knows the type when the real furni is in the room too. */
+const isCopy = (furniId: number) => furniId >= 2147401728 && furniId <= 2147418111;
 
 let glow: Glow | null = null;
 
@@ -20,6 +19,8 @@ export default definePlugin({
         /** The furni of unknown types, with their types: those to ask for, and those in the request that runs now. */
         let unknown = new Map<number, number>();
         let asked = new Map<number, number>();
+        /** The types of the copies that this room was asked about. */
+        const askedCopies = new Set<number>();
         let room = 0;
         let tries = 0;
         let timer: PluginTimer | null = null;
@@ -50,7 +51,7 @@ export default definePlugin({
                 for (const typeId of answer.lamps) types.set(typeId, 'lamp');
                 for (const typeId of answer.reversedLamps) types.set(typeId, 'reversed');
 
-                for (const typeId of batch.values()) if (!types.has(typeId)) types.set(typeId, 'other');
+                for (const [id, typeId] of batch) if (!types.has(typeId) && !isCopy(id)) types.set(typeId, 'other');
 
                 meetAll();
             } else {
@@ -65,7 +66,8 @@ export default definePlugin({
             const type = types.get(typeId);
 
             if (type === 'lamp' || type === 'reversed') return light.addLamp(id, type === 'reversed');
-            if (type || (id >= FIRST_COPY && id <= LAST_COPY)) return;
+            if (type || (isCopy(id) && askedCopies.has(typeId))) return;
+            if (isCopy(id)) askedCopies.add(typeId);
 
             unknown.set(id, typeId);
             askSoon();
@@ -84,6 +86,7 @@ export default definePlugin({
             timer = null;
             unknown = new Map();
             asked = new Map();
+            askedCopies.clear();
             room = roomId;
             tries = 0;
             light.clear();

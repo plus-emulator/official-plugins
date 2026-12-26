@@ -2,7 +2,7 @@ var f = globalThis.__voltSharedModules["volt-plugin-sdk"].Checkbox,
 // ../../../../../final-wireds/Volt/packages/plugin-sdk/standins/renderer.js
 e = globalThis.__voltSharedModules["@volt/renderer"], t = (e, t) => e[t], p = /* @__PURE__ */ t(e, "GetAvatarRenderManager"), i = /* @__PURE__ */ t(e, "GetRenderer"), a = /* @__PURE__ */ t(e, "GetRoomEngine"), o = /* @__PURE__ */ t(e, "GetRoomSessionManager"), s = /* @__PURE__ */ t(e, "GetStage"), c = /* @__PURE__ */ t(e, "RoomObjectCategory"), l = /* @__PURE__ */ t(e, "RoomObjectOperationType"), u = /* @__PURE__ */ t(e, "RoomObjectVariable"), d = /* @__PURE__ */ t(e, "Vector3d"), 
 // ../../../../../final-wireds/Volt/packages/plugin-sdk/standins/pixi.js
-n = globalThis.__voltSharedModules["pixi.js"], r = (e, t) => e[t], m = /* @__PURE__ */ r(n, "Buffer"), h = /* @__PURE__ */ r(n, "BufferImageSource"), g = /* @__PURE__ */ r(n, "BufferUsage"), _ = /* @__PURE__ */ r(n, "Container"), v = /* @__PURE__ */ r(n, "Geometry"), y = /* @__PURE__ */ r(n, "GlProgram"), b = /* @__PURE__ */ r(n, "Matrix"), x = /* @__PURE__ */ r(n, "Mesh"), S = /* @__PURE__ */ r(n, "RenderTexture"), ee = /* @__PURE__ */ r(n, "Shader"), C = /* @__PURE__ */ r(n, "Sprite"), w = /* @__PURE__ */ r(n, "State"), T = /* @__PURE__ */ r(n, "Texture"), E = /* @__PURE__ */ r(n, "UniformGroup"), 
+n = globalThis.__voltSharedModules["pixi.js"], r = (e, t) => e[t], m = /* @__PURE__ */ r(n, "Buffer"), h = /* @__PURE__ */ r(n, "BufferImageSource"), g = /* @__PURE__ */ r(n, "BufferUsage"), _ = /* @__PURE__ */ r(n, "Container"), v = /* @__PURE__ */ r(n, "Geometry"), y = /* @__PURE__ */ r(n, "GlProgram"), b = /* @__PURE__ */ r(n, "Matrix"), x = /* @__PURE__ */ r(n, "Mesh"), S = /* @__PURE__ */ r(n, "RenderTexture"), C = /* @__PURE__ */ r(n, "Shader"), w = /* @__PURE__ */ r(n, "Sprite"), ee = /* @__PURE__ */ r(n, "State"), T = /* @__PURE__ */ r(n, "Texture"), E = /* @__PURE__ */ r(n, "UniformGroup"), 
 // src/lamp.ts
 D = [
 	1,
@@ -11,11 +11,11 @@ D = [
 ], O = {
 	rise: 40,
 	color: D
-}, k = 1e6, A = (e, t) => e.getState(0) > 0 !== t || !e.visualization.data?.hasAnimation?.(64, 1), te = (e) => (e.visualization._animationData?.animationId ?? 0) < k, j = (e) => {
+}, te = 1e6, ne = (e, t) => e.getState(0) > 0 !== t || !e.visualization.data?.hasAnimation?.(64, 1), re = (e) => (e.visualization._animationData?.animationId ?? 0) < te, ie = (e) => {
 	let t = new _();
 	for (let n of e.visualization.sprites) {
 		if (!n.visible || !n.texture) continue;
-		let e = new C({
+		let e = new w({
 			texture: n.texture,
 			x: n.offsetX,
 			y: n.offsetY,
@@ -50,13 +50,13 @@ D = [
 			d[2] / f
 		]
 	};
-}, M = {
+}, k = {
 	flat: 0,
 	box: 1,
 	body: 2,
 	unlit: 3,
 	lamp: 4
-}, N = Array.from({ length: 8 }, (e, t) => t), P = `#version 300 es
+}, A = Array.from({ length: 8 }, (e, t) => t), j = `#version 300 es
 precision highp float;
 
 in vec2 vUV;
@@ -67,7 +67,7 @@ flat in vec3 vSprite;
 
 out vec4 finalColor;
 
-${N.map((e) => `uniform sampler2D uTexture${e};`).join("\n")}
+${A.map((e) => `uniform sampler2D uTexture${e};`).join("\n")}
 uniform highp sampler2D uBlockers;
 uniform float uLightCount;
 uniform float uBlockerCount;
@@ -85,7 +85,7 @@ const float HEIGHT = 39.19;
 float spriteAlpha()
 {
     int slot = int(vSprite.x + 0.5);
-${N.map((e) => `    if(slot == ${e}) return textureLod(uTexture${e}, vUV, 0.0).a;`).join("\n")}
+${A.map((e) => `    if(slot == ${e}) return textureLod(uTexture${e}, vUV, 0.0).a;`).join("\n")}
 
     return 1.0;
 }
@@ -147,9 +147,9 @@ void main(void)
 
     int kind = int(vSurface.w + 0.5);
 
-    if(kind >= ${M.unlit})
+    if(kind >= ${k.unlit})
     {
-        finalColor = vec4((kind == ${M.lamp}) ? vec3(1.0) : uRoomLight, 1.0);
+        finalColor = vec4((kind == ${k.lamp}) ? vec3(1.0) : uRoomLight, 1.0);
 
         return;
     }
@@ -158,7 +158,7 @@ void main(void)
     vec3 point;
     vec3 normal;
 
-    if(kind == ${M.box})
+    if(kind == ${k.box})
     {
         vec3 low = vec3(-vShape.xy, 0.0);
         vec3 high = vShape;
@@ -173,7 +173,7 @@ void main(void)
 
         normal = normalize((rounded * rounded * rounded * rounded * rounded) + (VIEW * 0.12));
     }
-    else if(kind == ${M.body})
+    else if(kind == ${k.body})
     {
         float across = clamp(vLocal.x / (TILE * vShape.x), -1.0, 1.0);
         float forward = sqrt(1.0 - (across * across));
@@ -220,7 +220,7 @@ void main(void)
     finalColor = vec4(uDimLight + (max(lit - (uDimLight * lit), 0.0)) + (grain / 255.0), 1.0);
 }`, 
 // src/shapes.ts
-F = .8165, I = 32, L = .2, R = .3, z = 3, B = class {
+M = .8165, N = 32, P = .2, F = .3, I = 3, L = class {
 	width;
 	height;
 	scale;
@@ -239,13 +239,13 @@ F = .8165, I = 32, L = .2, R = .3, z = 3, B = class {
 	y(e, t, n) {
 		return Math.trunc(this.height / 2) + this.origin.y + this.stepX.y * e + this.stepY.y * t + this.stepZ.y * n;
 	}
-}, V = (e, t, n, r, i) => {
+}, R = (e, t, n, r, i) => {
 	e.x = n, e.y = r, e.z = i, e.anchorX = t.x(n, r, i), e.anchorY = t.y(n, r, i);
-}, H = (e, t, n, r) => {
+}, z = (e, t, n, r) => {
 	e.sizeX = t, e.sizeY = n, e.sizeZ = r;
-}, U = (e) => ({
+}, B = (e) => ({
 	id: e,
-	kind: M.unlit,
+	kind: k.unlit,
 	x: 0,
 	y: 0,
 	z: 0,
@@ -254,35 +254,35 @@ F = .8165, I = 32, L = .2, R = .3, z = 3, B = class {
 	sizeZ: 0,
 	anchorX: 0,
 	anchorY: 0
-}), W = (e, t, n, r) => {
+}), V = (e, t, n, r) => {
 	let { x: i, y: a, z: o } = t.getLocation(), s = t.getDirection().x % 180 == 90, c = t.model.getValue(u.FURNITURE_SIZE_X) || 1, l = t.model.getValue(u.FURNITURE_SIZE_Y) || 1, d = s ? l : c, f = s ? c : l;
-	V(e, r, i + (d - 1) / 2, a + (f - 1) / 2, o);
+	R(e, r, i + (d - 1) / 2, a + (f - 1) / 2, o);
 	let p = 0, m = 0, h = 0;
 	for (let e of t.visualization.sprites) {
 		if (!e.visible || !e.texture || e.alpha < 128 || e.blendMode === "add") continue;
 		let t = e.flipH ? -e.offsetX - e.width : e.offsetX;
 		p = Math.min(p, t), m = Math.max(m, t + e.width), h = Math.min(h, e.offsetY);
 	}
-	let g = r.scale * 16 * (d + f), _ = (e.anchorY - r.y(i, a, o) - h - g / 2) / (r.scale * I), v = Math.min(Math.max((m - p) / (g * 2), .25), .94) / 2;
-	e.kind = n ? M.lamp : _ < L ? M.flat : M.box, e.kind === M.box ? H(e, d * v, f * v, _ * F) : H(e, 0, 0, 1);
-}, G = (e, t, n) => {
+	let g = r.scale * 16 * (d + f), _ = (e.anchorY - r.y(i, a, o) - h - g / 2) / (r.scale * N), v = Math.min(Math.max((m - p) / (g * 2), .25), .94) / 2;
+	e.kind = n ? k.lamp : _ < P ? k.flat : k.box, e.kind === k.box ? z(e, d * v, f * v, _ * M) : z(e, 0, 0, 1);
+}, H = (e, t, n) => {
 	let { x: r, y: i, z: a } = t.getLocation(), o = t.getDirection().x % 360 == 90;
-	V(e, n, r, i, a), H(e, +!!o, +!o, 0), e.kind = M.flat;
-}, K = (e, t, n) => {
+	R(e, n, r, i, a), z(e, +!!o, +!o, 0), e.kind = k.flat;
+}, U = (e, t, n) => {
 	let { x: r, y: i, z: a } = t.getLocation(), o = 0;
 	for (let e of t.visualization.sprites) e.visible && e.alpha === 255 && (o = Math.min(o, e.offsetY));
-	V(e, n, r, i, a), H(e, R, R, Math.min(Math.max(-o / (n.scale * I), .5), 3) * F), e.kind = M.body;
-}, q = (e, t, n) => {
+	R(e, n, r, i, a), z(e, F, F, Math.min(Math.max(-o / (n.scale * N), .5), 3) * M), e.kind = k.body;
+}, W = (e, t, n) => {
 	let { location: r, normal: i } = t, a = Math.hypot(i.x, i.y, i.z) * (i.x + i.y + i.z < 0 ? -1 : 1) || 1;
-	V(e, n, r.x, r.y, r.z), H(e, i.x / a, i.y / a, i.z / a), e.kind = t.type === z ? M.unlit : M.flat;
+	R(e, n, r.x, r.y, r.z), z(e, i.x / a, i.y / a, i.z / a), e.kind = t.type === I ? k.unlit : k.flat;
 }, 
 // src/lightMap.ts
-J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), ne = [
+G = 16, K = 64, q = 4, J = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), Y = [
 	[0, 0],
 	[1, 0],
 	[1, 1],
 	[0, 1]
-], re = class extends x {
+], ae = class extends x {
 	sources = [];
 	first = 0;
 	count = 0;
@@ -294,7 +294,7 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 			buffer: e,
 			format: t,
 			stride: 64,
-			offset: n * X
+			offset: n * q
 		}), a = new v({
 			attributes: {
 				aPosition: i("float32x2", 0),
@@ -305,16 +305,16 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 				aLocal: i("float32x2", 14)
 			},
 			indexBuffer: /* @__PURE__ */ new Uint32Array()
-		}), o = w.for2d();
+		}), o = ee.for2d();
 		o.blend = !1, super({
 			geometry: a,
 			state: o,
-			shader: new ee({
+			shader: new C({
 				glProgram: t,
 				resources: {
 					uniforms: n,
 					uBlockers: r,
-					...Object.fromEntries(Z.map((e) => [e, T.EMPTY.source]))
+					...Object.fromEntries(J.map((e) => [e, T.EMPTY.source]))
 				}
 			})
 		});
@@ -331,7 +331,7 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 	}
 	finish() {
 		if (this.sources.forEach((e, t) => {
-			this.shader.resources[Z[t]] = e;
+			this.shader.resources[J[t]] = e;
 		}), this.first === this.drawnFirst && this.count === this.drawnCount) return;
 		let e = new Uint32Array(this.count * 6);
 		for (let t = 0; t < this.count; t++) {
@@ -349,13 +349,13 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 	}
 	release() {
 		this.drawnSources = [...this.sources], this.sources.forEach((e, t) => {
-			this.shader.resources[Z[t]] = T.EMPTY.source;
+			this.shader.resources[J[t]] = T.EMPTY.source;
 		});
 	}
 	destroy() {
 		this.geometry.destroy(), this.shader?.destroy(), super.destroy();
 	}
-}, ie = class {
+}, oe = class {
 	texture = S.create({
 		width: 1,
 		height: 1,
@@ -363,7 +363,7 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 		dynamic: !0
 	});
 	root = new _();
-	corners = new Float32Array(Y * 512);
+	corners = new Float32Array(K * 512);
 	cornerBuffer = new m({
 		data: this.corners,
 		usage: g.VERTEX | g.COPY_DST
@@ -379,7 +379,7 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 	});
 	program = y.from({
 		vertex: "#version 300 es\nin vec2 aPosition;\nin vec2 aUV;\nin vec4 aSurface;\nin vec3 aShape;\nin vec3 aSprite;\nin vec2 aLocal;\n\nout vec2 vUV;\nout vec2 vLocal;\nflat out vec4 vSurface;\nflat out vec3 vShape;\nflat out vec3 vSprite;\n\nuniform mat3 uProjectionMatrix;\nuniform mat3 uWorldTransformMatrix;\nuniform mat3 uTransformMatrix;\n\nvoid main(void)\n{\n    gl_Position = vec4((uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0)).xy, 0.0, 1.0);\n\n    vUV = aUV;\n    vLocal = aLocal;\n    vSurface = aSurface;\n    vShape = aShape;\n    vSprite = aSprite;\n}",
-		fragment: P,
+		fragment: j,
 		name: "lampglow",
 		preferredFragmentPrecision: "highp"
 	});
@@ -422,26 +422,29 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 	drawnBlockers = 0;
 	changed = !0;
 	begin(e) {
-		this.batchCount = 0, this.spriteCount = 0, this.uniforms.uniforms.uLightCount = 0, this.uniforms.uniforms.uBlockerCount = 0, this.corners.length >= e * Y || (this.corners = new Float32Array(Math.ceil(e * 1.5) * Y), this.cornerBuffer.data = this.corners, this.changed = !0);
+		this.batchCount = 0, this.spriteCount = 0, this.uniforms.uniforms.uLightCount = 0, this.uniforms.uniforms.uBlockerCount = 0, this.corners.length >= e * K || (this.corners = new Float32Array(Math.ceil(e * 1.5) * K), this.cornerBuffer.data = this.corners, this.changed = !0);
 	}
 	setRoomLight(e, t) {
 		for (let n = 0; n < 3; n++) this.put(this.roomLight, n, e[n]), this.put(this.dimLight, n, t[n]);
 	}
 	addLight(e, t, n, r, i, a, o) {
 		let s = this.uniforms.uniforms.uLightCount++ * 4;
-		this.put(this.lights, s, e), this.put(this.lights, s + 1, t), this.put(this.lights, s + 2, n * F), this.put(this.lights, s + 3, r), this.put(this.colors, s, i[0] * a), this.put(this.colors, s + 1, i[1] * a), this.put(this.colors, s + 2, i[2] * a), this.put(this.colors, s + 3, o);
+		this.put(this.lights, s, e), this.put(this.lights, s + 1, t), this.put(this.lights, s + 2, n * M), this.put(this.lights, s + 3, r), this.put(this.colors, s, i[0] * a), this.put(this.colors, s + 1, i[1] * a), this.put(this.colors, s + 2, i[2] * a), this.put(this.colors, s + 3, o);
 	}
 	addBlocker(e) {
 		let t = this.uniforms.uniforms.uBlockerCount++ * 4, n = t + 128;
-		this.put(this.blockers, t, e.x), this.put(this.blockers, t + 1, e.y), this.put(this.blockers, t + 2, e.z * F), this.put(this.blockers, t + 3, e.kind), this.put(this.blockers, n, e.sizeX), this.put(this.blockers, n + 1, e.sizeY), this.put(this.blockers, n + 2, e.sizeZ), this.put(this.blockers, n + 3, e.id);
+		this.put(this.blockers, t, e.x), this.put(this.blockers, t + 1, e.y), this.put(this.blockers, t + 2, e.z * M), this.put(this.blockers, t + 3, e.kind), this.put(this.blockers, n, e.sizeX), this.put(this.blockers, n + 1, e.sizeY), this.put(this.blockers, n + 2, e.sizeZ), this.put(this.blockers, n + 3, e.id);
 	}
 	addSprite(e, t, n, r, i, a, o, s) {
 		let { uvs: c, trim: l, orig: u } = t, d = n + (l?.x ?? 0) * i, f = r + (l?.y ?? 0) * a, p = d + (l?.width ?? u.width) * i, m = f + (l?.height ?? u.height) * a, h = this.slotOf(t.source);
 		this.writeCorner(0, d, f, c.x0, c.y0, e, h, o, s), this.writeCorner(1, p, f, c.x1, c.y1, e, h, o, s), this.writeCorner(2, p, m, c.x2, c.y2, e, h, o, s), this.writeCorner(3, d, m, c.x3, c.y3, e, h, o, s), this.spriteCount++;
 	}
+	invalidate() {
+		this.changed = !0;
+	}
 	addPlane(e, { location: t, leftSide: n, rightSide: r }, i, a, o, s) {
 		let c = this.slotOf(a.source), l = (e, a) => i.x(t.x + n.x * e + r.x * a, t.y + n.y * e + r.y * a, t.z + n.z * e + r.z * a), u = (e, a) => i.y(t.x + n.x * e + r.x * a, t.y + n.y * e + r.y * a, t.z + n.z * e + r.z * a), d = l(.5, .5), f = u(.5, .5);
-		ne.forEach(([t, n], r) => {
+		Y.forEach(([t, n], r) => {
 			let p = l(t, n), m = u(t, n), h = p + Math.sign(p - d), g = m + Math.sign(m - f);
 			this.writeCorner(r, h, g, (h - o) / a.width, (g - s) / a.height, e, c, 1, i.scale);
 		}), this.spriteCount++;
@@ -452,7 +455,7 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 		if (u || this.root.children.length !== this.batchCount) {
 			this.changed = !1, this.drawnLights = c, this.drawnBlockers = l, this.texture.resize(t, n, a.resolution), this.root.removeChildren();
 			for (let e = 0; e < this.batchCount; e++) this.batches[e].finish(), this.root.addChild(this.batches[e]);
-			this.root.position.copyFrom(e.position), this.root.scale.copyFrom(e.scale), this.cornerBuffer.update(this.spriteCount * Y * X), this.blockerSource.update(), this.uniforms.update(), a.render({
+			this.root.position.copyFrom(e.position), this.root.scale.copyFrom(e.scale), this.cornerBuffer.update(this.spriteCount * K * q), this.blockerSource.update(), this.uniforms.update(), a.render({
 				container: this.scene,
 				target: this.texture,
 				clear: !0,
@@ -477,52 +480,53 @@ J = 16, Y = 64, X = 4, Z = Array.from({ length: 8 }, (e, t) => `uTexture${t}`), 
 	}
 	slotOf(e) {
 		let t = this.batchCount > 0 ? this.batches[this.batchCount - 1] : null, n = t ? t.slotOf(e) : -1;
-		return (!t || n < 0) && ((t = this.batches[this.batchCount] ??= new re(this.cornerBuffer, this.program, this.uniforms, this.blockerSource)).start(this.spriteCount), this.batchCount++, n = t.slotOf(e)), t.count++, n;
+		return (!t || n < 0) && ((t = this.batches[this.batchCount] ??= new ae(this.cornerBuffer, this.program, this.uniforms, this.blockerSource)).start(this.spriteCount), this.batchCount++, n = t.slotOf(e)), t.count++, n;
 	}
 	writeCorner(e, t, n, r, i, a, o, s, c) {
-		let { corners: l } = this, u = this.spriteCount * Y + e * J;
-		this.put(l, u, t), this.put(l, u + 1, n), this.put(l, u + 2, r), this.put(l, u + 3, i), this.put(l, u + 4, a.x), this.put(l, u + 5, a.y), this.put(l, u + 6, a.z * F), this.put(l, u + 7, a.kind), this.put(l, u + 8, a.sizeX), this.put(l, u + 9, a.sizeY), this.put(l, u + 10, a.sizeZ), this.put(l, u + 11, o), this.put(l, u + 12, s), this.put(l, u + 13, a.id), this.put(l, u + 14, (t - a.anchorX) / c), this.put(l, u + 15, (n - a.anchorY) / c);
+		let { corners: l } = this, u = this.spriteCount * K + e * G;
+		this.put(l, u, t), this.put(l, u + 1, n), this.put(l, u + 2, r), this.put(l, u + 3, i), this.put(l, u + 4, a.x), this.put(l, u + 5, a.y), this.put(l, u + 6, a.z * M), this.put(l, u + 7, a.kind), this.put(l, u + 8, a.sizeX), this.put(l, u + 9, a.sizeY), this.put(l, u + 10, a.sizeZ), this.put(l, u + 11, o), this.put(l, u + 12, s), this.put(l, u + 13, a.id), this.put(l, u + 14, (t - a.anchorX) / c), this.put(l, u + 15, (n - a.anchorY) / c);
 	}
 }, 
 // src/room.ts
-ae = [
+se = [
 	c.FLOOR,
 	c.WALL,
 	c.UNIT
-], oe = ({ width: e, height: t, direct: n, patches: r }) => {
-	let a = +!!n, o = S.create({
+], ce = ({ width: e, height: t, direct: n, patches: r }, a) => {
+	let o = +!!n, s = a ?? S.create({
 		width: e,
 		height: t,
 		resolution: 1,
 		scaleMode: "nearest"
-	}), s = new _();
+	}), c = new _();
+	s.resize(e, t);
 	for (let e of r) {
 		let { x: t, y: n } = e;
-		s.addChild(new C({
+		c.addChild(new w({
 			texture: T.WHITE,
 			x: t,
 			y: n,
 			width: e.width,
 			height: e.height,
 			blendMode: "erase"
-		}), new C({
+		}), new w({
 			texture: e.texture,
 			x: t,
 			y: n
 		}));
 	}
 	return i().render({
-		container: s,
-		target: o,
+		container: c,
+		target: s,
 		clear: !0,
 		clearColor: [
-			a,
-			a,
-			a,
-			a
+			o,
+			o,
+			o,
+			o
 		]
-	}), s.destroy({ children: !0 }), o;
-}, se = class {
+	}), c.destroy({ children: !0 }), s;
+}, le = class {
 	canvas;
 	roomId;
 	projection;
@@ -543,12 +547,12 @@ ae = [
 	}
 	update(e) {
 		let { canvas: t } = this, n = Math.round(t.width / t.scale), r = Math.round(t.height / t.scale), i = t.geometry.updateId !== this.geometryVersion || n !== this.width || r !== this.height;
-		i && (this.geometryVersion = t.geometry.updateId, this.width = n, this.height = r, this.projection = new B(t.geometry, n, r), this.forgetPlanes()), this.round++;
+		i && (this.geometryVersion = t.geometry.updateId, this.width = n, this.height = r, this.projection = new L(t.geometry, n, r), this.forgetPlanes()), this.round++;
 		for (let t of this.inside._container.objects.values()) {
 			let { visualization: n } = t;
 			if (!n) continue;
 			let r = this.known.get(t.instanceId) ?? this.meet(t), a = r.category === c.FLOOR && e(t.id);
-			r.seen = this.round, (i || r.picture !== n.instanceId || r.objectVersion !== t.updateCounter || r.spriteVersion !== n.updateSpriteCounter || r.isLamp !== a) && (r.picture = n.instanceId, r.objectVersion = t.updateCounter, r.spriteVersion = n.updateSpriteCounter, r.isLamp = a, r.category === c.FLOOR ? W(r.shape, t, a, this.projection) : r.category === c.WALL ? G(r.shape, t, this.projection) : r.category === c.UNIT ? K(r.shape, t, this.projection) : this.readPlanes(t));
+			r.seen = this.round, (i || r.picture !== n.instanceId || r.objectVersion !== t.updateCounter || r.spriteVersion !== n.updateSpriteCounter || r.isLamp !== a) && (r.picture = n.instanceId, r.objectVersion = t.updateCounter, r.spriteVersion = n.updateSpriteCounter, r.isLamp = a, r.category === c.FLOOR ? V(r.shape, t, a, this.projection) : r.category === c.WALL ? H(r.shape, t, this.projection) : r.category === c.UNIT ? U(r.shape, t, this.projection) : this.readPlanes(t));
 		}
 		for (let [e, t] of this.known) t.seen !== this.round && this.known.delete(e);
 	}
@@ -562,7 +566,7 @@ ae = [
 		let { near: r } = this;
 		r.length = 0;
 		for (let { shape: e } of this.known.values()) {
-			if (e.kind !== M.box && e.kind !== M.body) continue;
+			if (e.kind !== k.box && e.kind !== k.body) continue;
 			let i = 1e400;
 			for (let n of t) i = Math.min(i, Math.hypot(n.x - e.x, n.y - e.y));
 			i < n && r.push({
@@ -585,12 +589,12 @@ ae = [
 		}
 	}
 	addPlane(e, t, n, r, i) {
-		let { plane: a, shape: o } = t;
-		(!n.direct || n.patches.length > 0) && (t.cutout ??= oe(n)), e.addPlane(o, a, this.projection, t.cutout ?? T.WHITE, r, i);
+		let { plane: a, shape: o } = t, s = !n.direct || n.patches.length > 0;
+		s && t.stale && (t.cutout = ce(n, t.cutout), t.stale = !1, e.invalidate()), e.addPlane(o, a, this.projection, s && t.cutout || T.WHITE, r, i);
 	}
 	meet(e) {
-		let t = a(), n = ae.find((n) => t.getRoomObject(this.roomId, e.id, n)?.instanceId === e.instanceId) ?? 0, r = {
-			shape: U(e.instanceId),
+		let t = a(), n = se.find((n) => t.getRoomObject(this.roomId, e.id, n)?.instanceId === e.instanceId) ?? 0, r = {
+			shape: B(e.instanceId),
 			category: n,
 			picture: -1,
 			objectVersion: -1,
@@ -606,13 +610,13 @@ ae = [
 		let n = new Map(this.planes);
 		this.planes.clear(), this.planeOwner = e.instanceId;
 		for (let e of t) {
-			let t = U(-1), r = e.patchLayoutId, i = n.get(e.uniqueId), a = i?.layout === r ? i.cutout : null;
-			q(t, e, this.projection), this.planes.set(e.uniqueId, {
+			let t = B(-1), r = n.get(e.uniqueId)?.cutout ?? null;
+			W(t, e, this.projection), this.planes.set(e.uniqueId, {
 				plane: e,
 				shape: t,
-				layout: r,
-				cutout: a
-			}), a && n.delete(e.uniqueId);
+				cutout: r,
+				stale: !0
+			}), n.delete(e.uniqueId);
 		}
 		for (let { cutout: e } of n.values()) e?.destroy(!0);
 	}
@@ -622,24 +626,24 @@ ae = [
 	}
 }, 
 // src/glow.ts
-ce = 350, le = 250, ue = 3, de = .34, Q = [
+ue = 350, de = 250, et = 3, tt = .34, X = [
 	1,
 	1,
 	1
-], et = () => {
+], nt = () => {
 	let e = document.createElement("canvas");
 	e.width = e.height = 144;
 	let t = e.getContext("2d"), n = t.createRadialGradient(72, 72, 0, 72, 72, 72);
 	for (let e = 0; e <= 8; e++) n.addColorStop(e / 8, `rgba(255, 255, 255, ${(1 - e / 8) ** 3})`);
 	return t.fillStyle = n, t.fillRect(0, 0, 144, 144), T.from(e);
-}, tt = (e) => "red" in e && "green" in e && "blue" in e, nt = class {
-	map = new ie();
-	haloTexture = et();
-	mapSprite = new C({
+}, rt = (e) => "red" in e && "green" in e && "blue" in e, Z = class {
+	map = new oe();
+	haloTexture = nt();
+	mapSprite = new w({
 		texture: this.map.texture,
 		blendMode: "multiply"
 	});
-	halos = Array.from({ length: 8 }, () => new C({
+	halos = Array.from({ length: 8 }, () => new w({
 		texture: this.haloTexture,
 		anchor: .5,
 		blendMode: "add"
@@ -697,11 +701,13 @@ ce = 350, le = 250, ue = 3, de = .34, Q = [
 	}
 	postrender({ container: e, target: t, transform: n }) {
 		e === this.room?.canvas.display && n && n !== e.localTransform && this.guard(() => {
-			this.drawRoom(), this.overlay?.visible && i().render({
+			if (this.drawRoom(), !this.overlay?.visible) return;
+			let { position: r, scale: a } = e, o = new b(a.x, 0, 0, a.y, r.x, r.y);
+			i().render({
 				container: this.overlay,
 				target: t,
 				clear: !1,
-				transform: new b(1, 0, 0, 1, n.tx - e.x, n.ty - e.y)
+				transform: n.clone().append(o.invert())
 			});
 		});
 	}
@@ -731,14 +737,14 @@ ce = 350, le = 250, ue = 3, de = .34, Q = [
 		if (this.brightest === 0) return this.hide();
 		this.show(n);
 		let i = this.stale || p().lastCompositionFlushJobs > 0;
-		(r || i || this.waiting || n.canvasUpdated) && (this.room?.canvas !== n && (this.room?.destroy(), this.room = new se(n, t)), this.stale = !1, this.drawLight(this.room, n, t, i));
+		(r || i || this.waiting || n.canvasUpdated) && (this.room?.canvas !== n && (this.room?.destroy(), this.room = new le(n, t)), this.stale = !1, this.drawLight(this.room, n, t, i));
 	}
 	fade(e) {
-		let t = performance.now(), n = Math.min((t - this.lastDraw) / ce, .2), r = !1;
+		let t = performance.now(), n = Math.min((t - this.lastDraw) / ue, .2), r = !1;
 		this.lastDraw = t, this.brightest = 0;
-		for (let [t, i] of this.lamps) {
-			let a = this.find(e, t), o = a?.isReady && A(a, i.reversed) ? Math.min(i.level + n, 1) : Math.max(i.level - n, 0);
-			o !== i.level && (r = !0), i.level = o, this.brightest = Math.max(this.brightest, o);
+		for (let [i, a] of this.lamps) {
+			let o = this.find(e, i), s = o?.isReady && ne(o, a.reversed) ? Math.min(a.level + n, 1) : Math.max(a.level - n, 0);
+			s !== a.level && (r = !0), o && !re(o) && (a.switched = t), a.level = s, this.brightest = Math.max(this.brightest, s);
 		}
 		return r;
 	}
@@ -750,9 +756,9 @@ ce = 350, le = 250, ue = 3, de = .34, Q = [
 			let l = c.level > 0 ? this.find(n, r) : null, u = l && e.shapeOf(l);
 			if (!u) continue;
 			let d = l.getState(0);
-			c.level === 1 && c.state !== d && (te(l) || (c.switched = this.lastDraw), this.lastDraw - c.switched > le ? (c.light = j(l), c.state = d) : this.waiting = !0);
-			let f = this.halos[a.length], p = c.light?.rise ?? 40, m = c.light?.color ?? Q, { display: h } = t, { scale: g } = e.projection;
-			a.push(u), i.addLight(u.x, u.y, u.z + Math.max(p / 32, .3), s, m, o * ue * c.level, u.id), f.position.set(h.x + u.anchorX * h.scale.x, h.y + (u.anchorY - p * g) * h.scale.y), f.scale.set(Math.abs(h.scale.x) * g), f.tint = m, f.alpha = Math.min(de * o, 1) * c.level;
+			c.level === 1 && c.state !== d && (this.lastDraw - c.switched > de ? (c.light = ie(l), c.state = d) : this.waiting = !0);
+			let f = this.halos[a.length], p = c.light?.rise ?? 40, m = c.light?.color ?? X, { display: h } = t, { scale: g } = e.projection;
+			a.push(u), i.addLight(u.x, u.y, u.z + Math.max(p / 32, .3), s, m, o * et * c.level, u.id), f.position.set(h.x + u.anchorX * h.scale.x, h.y + (u.anchorY - p * g) * h.scale.y), f.scale.set(Math.abs(h.scale.x) * g), f.tint = m, f.alpha = Math.min(tt * o, 1) * c.level;
 		}
 		this.halos.forEach((e, t) => {
 			e.visible = t < a.length;
@@ -761,8 +767,8 @@ ce = 350, le = 250, ue = 3, de = .34, Q = [
 			this.mood.red,
 			this.mood.green,
 			this.mood.blue
-		] : Q;
-		i.setRoomLight(l, l.map((e) => Math.min(e, 1 - c * this.brightest))), e.addBlockers(i, a, s), e.addSprites(i), i.draw(t.display, e.width, e.height, r);
+		] : X;
+		i.setRoomLight(l, l.map((e) => Math.min(e, 1 - c * this.brightest))), e.addBlockers(i, a, s), e.addSprites(i), i.draw(t.display, e.width, e.height, r || this.waiting);
 	}
 	find(e, t) {
 		return a().getRoomObject(e, t, c.FLOOR);
@@ -774,7 +780,7 @@ ce = 350, le = 250, ue = 3, de = .34, Q = [
 			visible: !1,
 			children: [this.mapSprite, ...this.halos]
 		})), this.master = e, this.overlay.parent !== e && e.addChildAt(this.overlay, e.getChildIndex(t) + 1), this.overlay.visible || (this.overlay.visible = !0, this.stale = !0);
-		let n = e.filters ?? [], r = n.find(tt);
+		let n = e.filters ?? [], r = n.find(rt);
 		r && (this.mood = r, this.stale = !0, e.filters = n.filter((e) => e !== r));
 	}
 	hide() {
@@ -783,53 +789,53 @@ ce = 350, le = 250, ue = 3, de = .34, Q = [
 	}
 }, 
 // src/messages.gen.ts
-rt = ((e) => Object.freeze({ ...e }))({ lamps: Object.freeze({
+it = ((e) => Object.freeze({ ...e }))({ lamps: Object.freeze({
 	kind: "request",
 	name: "lampglow.lamps"
-}) }), it = /* @__PURE__ */ ((e, t) => e[t])(globalThis.__voltSharedModules["react/jsx-runtime"], "jsx"), 
+}) }), at = /* @__PURE__ */ ((e, t) => e[t])(globalThis.__voltSharedModules["react/jsx-runtime"], "jsx"), 
 // src/index.tsx
-at = 250, ot = 4, st = 0x7ffec000, ct = 0x7ffeffff, $ = null, lt = {
+ot = 250, st = 4, Q = (e) => e >= 0x7ffec000 && e <= 0x7ffeffff, $ = null, ct = {
 	activate(e) {
-		let t = $ = new nt(), n = /* @__PURE__ */ new Map(), r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Map(), s = 0, d = 0, p = null, m = () => {
-			p || i.size || !r.size || (p = e.timers.after(at * 4 ** Math.min(d, ot), () => void h()));
-		}, h = async () => {
+		let t = $ = new Z(), n = /* @__PURE__ */ new Map(), r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Map(), s = /* @__PURE__ */ new Set(), d = 0, p = 0, m = null, h = () => {
+			m || i.size || !r.size || (m = e.timers.after(ot * 4 ** Math.min(p, st), () => void g()));
+		}, g = async () => {
 			let a = i = r;
-			p = null, r = /* @__PURE__ */ new Map();
-			let o = await e.messages.request(rt.lamps, {}).catch(() => null);
+			m = null, r = /* @__PURE__ */ new Map();
+			let o = await e.messages.request(it.lamps, {}).catch(() => null);
 			if (a === i) {
-				if (i = /* @__PURE__ */ new Map(), o?.room === s) {
-					d = 0, t.configure({
+				if (i = /* @__PURE__ */ new Map(), o?.room === d) {
+					p = 0, t.configure({
 						brightness: o.brightness / 100,
 						reach: o.reach,
 						roomDim: o.roomDim / 100
 					});
 					for (let e of o.lamps) n.set(e, "lamp");
 					for (let e of o.reversedLamps) n.set(e, "reversed");
-					for (let e of a.values()) n.has(e) || n.set(e, "other");
-					_();
-				} else d++, r = new Map([...a, ...r]);
-				m();
+					for (let [e, t] of a) !n.has(t) && !Q(e) && n.set(t, "other");
+					v();
+				} else p++, r = new Map([...a, ...r]);
+				h();
 			}
-		}, g = (e, i) => {
+		}, _ = (e, i) => {
 			let a = n.get(i);
 			if (a === "lamp" || a === "reversed") return t.addLamp(e, a === "reversed");
-			a || e >= st && e <= ct || (r.set(e, i), m());
-		}, _ = () => {
-			let e = a().getSelectedRoomObjectData(s);
-			for (let { id: t, model: n } of a().getRoomObjects(s, c.FLOOR)) (e?.operation !== l.OBJECT_PLACE || e.id !== t) && g(t, n.getValue(u.FURNITURE_TYPE_ID));
-		}, v = (e) => {
-			p?.cancel(), p = null, r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Map(), s = e, d = 0, t.clear();
+			a || Q(e) && s.has(i) || (Q(e) && s.add(i), r.set(e, i), h());
+		}, v = () => {
+			let e = a().getSelectedRoomObjectData(d);
+			for (let { id: t, model: n } of a().getRoomObjects(d, c.FLOOR)) (e?.operation !== l.OBJECT_PLACE || e.id !== t) && _(t, n.getValue(u.FURNITURE_TYPE_ID));
+		}, y = (e) => {
+			m?.cancel(), m = null, r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Map(), s.clear(), d = e, p = 0, t.clear();
 		};
 		e.events.on("room.entered", ({ roomId: e }) => {
-			e !== s && v(e);
-		}), e.events.on("room.left", () => v(0)), e.events.on("furni.removed", ({ id: e, kind: n }) => {
+			e !== d && y(e);
+		}), e.events.on("room.left", () => y(0)), e.events.on("furni.removed", ({ id: e, kind: n }) => {
 			n === "floor" && (r.delete(e), i.delete(e), t.removeLamp(e));
 		}), e.events.on("furni.placed", ({ id: e, kind: t, typeId: n }) => {
-			t === "floor" && g(e, n);
-		}), t.setEnabled(e.settings.get("light", !0)), s = o().viewerSession?.roomId ?? 0, _(), e.settings.addTab({
+			t === "floor" && _(e, n);
+		}), t.setEnabled(e.settings.get("light", !0)), d = o().viewerSession?.roomId ?? 0, v(), e.settings.addTab({
 			id: "lampglow.settings",
 			label: "lampglow.settings",
-			component: () => /* @__PURE__ */ it(f, {
+			component: () => /* @__PURE__ */ at(f, {
 				checked: e.settings.use("light", !0),
 				label: e.text("lampglow.settings.light"),
 				onChange: (n) => {
@@ -842,4 +848,4 @@ at = 250, ot = 4, st = 0x7ffec000, ct = 0x7ffeffff, $ = null, lt = {
 		$?.destroy(), $ = null;
 	}
 };
-export { lt as default };
+export { ct as default };

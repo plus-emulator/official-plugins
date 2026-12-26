@@ -192,6 +192,11 @@ export class LightMap {
         this.spriteCount++;
     }
 
+    /** Draws the next map also when no value changed, for a new picture in an old texture. */
+    invalidate() {
+        this.changed = true;
+    }
+
     /** @param cutout The openings of the plane, as a picture of the whole plane with its corner at this pixel. */
     addPlane(shape: Shape, { location, leftSide, rightSide }: RoomPlane, projection: Projection, cutout: Texture, cutoutX: number, cutoutY: number) {
         const slot = this.slotOf(cutout.source);

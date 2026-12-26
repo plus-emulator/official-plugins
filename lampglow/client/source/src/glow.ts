@@ -145,7 +145,12 @@ export class Glow {
             // The camera can have moved the room after the last light map.
             this.drawRoom();
 
-            if (this.overlay?.visible) GetRenderer().render({ container: this.overlay, target, clear: false, transform: new Matrix(1, 0, 0, 1, transform.tx - container.x, transform.ty - container.y) });
+            if (!this.overlay?.visible) return;
+
+            const { position, scale } = container;
+            const camera = new Matrix(scale.x, 0, 0, scale.y, position.x, position.y);
+
+            GetRenderer().render({ container: this.overlay, target, clear: false, transform: transform.clone().append(camera.invert()) });
         });
     }
 
@@ -223,6 +228,7 @@ export class Glow {
             const level = on ? Math.min(lamp.level + step, 1) : Math.max(lamp.level - step, 0);
 
             if (level !== lamp.level) moved = true;
+            if (object && !hasSettled(object)) lamp.switched = now;
 
             lamp.level = level;
             this.brightest = Math.max(this.brightest, level);
@@ -251,8 +257,6 @@ export class Glow {
             const state = object.getState(0);
 
             if (lamp.level === 1 && lamp.state !== state) {
-                if (!hasSettled(object)) lamp.switched = this.lastDraw;
-
                 if (this.lastDraw - lamp.switched > SETTLE_MS) {
                     lamp.light = readLight(object);
                     lamp.state = state;
@@ -285,7 +289,8 @@ export class Glow {
         );
         room.addBlockers(map, lit, reach);
         room.addSprites(map);
-        map.draw(canvas.display, room.width, room.height, repaint);
+        // Volt stops drawing a still room, but not while the light map changes.
+        map.draw(canvas.display, room.width, room.height, repaint || this.waiting);
     }
 
     private find(roomId: number, furniId: number): IRoomObject | null {
