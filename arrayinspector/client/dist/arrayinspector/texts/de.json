@@ -1,0 +1,23 @@
+{
+    "arrayinspector.open": "Inhalt",
+    "arrayinspector.title": "Array-Inhalt",
+    "arrayinspector.variable": "Variable: %name%",
+    "arrayinspector.refresh": "Aktualisieren",
+    "arrayinspector.owner.furni": "Möbel-ID",
+    "arrayinspector.owner.user": "Benutzer-ID",
+    "arrayinspector.load": "Laden",
+    "arrayinspector.no_answer": "Das Hotel hat keinen Inhalt für dieses Array gesendet.",
+    "arrayinspector.not_array": "Diese Variable ist kein Array, oder dieser Besitzer hat noch keinen Wert dafür.",
+    "arrayinspector.empty": "Dieses Array ist noch leer.",
+    "arrayinspector.summary": "%filled% von %length% Indizes belegt",
+    "arrayinspector.index": "Index",
+    "arrayinspector.value": "Wert",
+    "arrayinspector.edit": "Index %index%",
+    "arrayinspector.save": "Speichern",
+    "arrayinspector.set.NotWritable": "Dieses Array kann nicht geändert werden.",
+    "arrayinspector.set.NotFound": "Dieser Index ist nicht mehr im Array.",
+    "arrayinspector.set.BadValue": "Das Array nimmt diesen Wert nicht an.",
+    "arrayinspector.previous": "Zurück",
+    "arrayinspector.next": "Weiter",
+    "arrayinspector.page": "Seite %page% von %pages%"
+}

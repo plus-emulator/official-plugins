@@ -6,6 +6,7 @@ Plugins for hotels that run the [PlusEMU](https://github.com/plus-emulator/PlusE
 
 | Plugin | What it does | Server part | Client part |
 |---|---|---|---|
+| [Array inspector](arrayinspector/README.md) | Shows what a Wired array variable holds, from the Variables tab of the Wired tools. | none yet | 1.0.0 |
 | [Battle pass](battlepass/README.md) | A season with a free and a gold reward track. Players earn points by playing and claim rewards per tier. | 2.2.0 | 2.1.0 |
 | [Build bar](buildbar/README.md) | Builders attach Builders Club furni to a bar with nine slots and place them with a click. They name build profiles and swap them on the bar. Idea by Rustbbo. | 1.0.0 | 1.0.0 |
 | [Build tool](buildtool/README.md) | Builders select furni in a room, then move, copy, raise, turn or pick them up at once, with undo and redo. | 1.1.0 | 1.1.2 |
