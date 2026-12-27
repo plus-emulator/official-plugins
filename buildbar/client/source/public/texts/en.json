@@ -31,6 +31,7 @@
     "buildbar.none": "No Builders Club furni found.",
     "buildbar.unavailable": "The Builders Club warehouse did not answer. Try again later.",
     "buildbar.only.builders": "Only Builders Club furni go on the build bar. This one is not from the Builders Club warehouse.",
+    "buildbar.no.permission": "You don't have permission to use the build bar in this room.",
     "buildbar.status.limit": "You have placed all the Builders Club furni that you may place.",
     "buildbar.status.rights": "You can place Builders Club furni only in your own room, or in a group room where you are an admin.",
     "buildbar.status.group": "Builders Club furni are not allowed in this group room.",

@@ -15,7 +15,7 @@ The build bar has two parts. You need both.
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
 | Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | 1.0.0 | [client/README.md](client/README.md) |
+| Client part | the Volt client | 1.0.1 | [client/README.md](client/README.md) |
 
 What must match is the message version: both parts say `"messages": 1`.
 
@@ -65,7 +65,7 @@ The bar shows for a player who may place Builders Club furni in the room: the ow
 | Swap profiles | Use the arrows, or click the name of the profile and choose one from the list. |
 | Delete a profile | Click the name of the profile, then the cross behind the profile. The furni in the room stay. |
 | Move the bar | Drag the dots at the left. A double-click on them puts the bar back. |
-| Hide the bar | Click the build bar button in the room tools. |
+| Hide or show the bar | Click the build bar button in the room tools. In a room where you may not use the bar, a whisper says so. |
 
 | Keys | What they do |
 |---|---|

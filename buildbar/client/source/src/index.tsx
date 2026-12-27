@@ -1,11 +1,19 @@
 import { definePlugin } from 'volt-plugin-sdk';
-import { Bar } from './Bar';
+import { GetEventDispatcher, GetRoomSessionManager, RoomSessionChatEvent } from 'volt-plugin-sdk/renderer';
+import { Bar, mayUse } from './Bar';
 import { createCatalogue } from './catalogue';
 import { createPlacing, type Height } from './placing';
 import { createProfiles } from './profiles';
 import './style.css';
 
 let dispose: (() => void) | null = null;
+
+/** Shows the player a whisper that no one else gets. */
+const whisper = (text: string) => {
+    const session = GetRoomSessionManager().viewerSession;
+
+    if (session) GetEventDispatcher().dispatchEvent(new RoomSessionChatEvent(RoomSessionChatEvent.CHAT_EVENT, session, session.ownRoomIndex, text, RoomSessionChatEvent.CHAT_TYPE_WHISPER));
+};
 
 /** The client part of the build bar: slots with Builders Club furni that a player places with one click each. */
 export default definePlugin({
@@ -26,6 +34,8 @@ export default definePlugin({
             icon: volt.asset('img/icon.png'),
             label: 'buildbar.title',
             onClick: () => {
+                if (!mayUse(volt.state.room.get())) return whisper(volt.text('buildbar.no.permission'));
+
                 shown.set(!shown.get());
                 volt.storage.set('shown', shown.get());
             }

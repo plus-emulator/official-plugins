@@ -1,5 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PluginStore, VoltPluginApi } from 'volt-plugin-sdk';
+import type { PluginStore, RoomState, VoltPluginApi } from 'volt-plugin-sdk';
 import { GetRoomEngine } from 'volt-plugin-sdk/renderer';
 import { IsTouchLayout, useCatalogActions, useVoltLayout } from 'volt-plugin-sdk/volt';
 import type { Catalogue, Offer } from './catalogue';
@@ -44,12 +44,10 @@ const dragged = () => {
     return data?.operation === 'OBJECT_PLACE' ? data : null;
 };
 
-/** Only a player who may place Builders Club furni in this room sees the bar. */
-export const Bar = (props: BarProps) => {
-    const room = props.volt.state.room.use();
+export const mayUse = (room: RoomState | null) => !!room && (room.isOwner || room.controllerLevel >= GROUP_ADMIN);
 
-    return room && (room.isOwner || room.controllerLevel >= GROUP_ADMIN) ? <OpenBar {...props} /> : null;
-};
+/** Only a player who may place Builders Club furni in this room sees the bar. */
+export const Bar = (props: BarProps) => (mayUse(props.volt.state.room.use()) ? <OpenBar {...props} /> : null);
 
 const OpenBar = ({ volt, profiles, placing, height, catalogue }: BarProps) => {
     const answer = profiles.bar.use();
