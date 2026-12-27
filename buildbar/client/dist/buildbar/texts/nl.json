@@ -31,6 +31,7 @@
     "buildbar.none": "Geen Builders Club meubi gevonden.",
     "buildbar.unavailable": "Het Builders Club magazijn gaf geen antwoord. Probeer het later nog eens.",
     "buildbar.only.builders": "Alleen Builders Club meubi kunnen op de bouwbalk. Deze komt niet uit het Builders Club magazijn.",
+    "buildbar.no.permission": "Je hebt geen toestemming om de bouwbalk in deze kamer te gebruiken.",
     "buildbar.status.limit": "Je hebt alle Builders Club meubi geplaatst die je mag plaatsen.",
     "buildbar.status.rights": "Je kunt Builders Club meubi alleen in je eigen kamer plaatsen, of in een groepskamer waar je admin bent.",
     "buildbar.status.group": "In deze groepskamer zijn Builders Club meubi niet toegestaan.",

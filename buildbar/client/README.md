@@ -2,7 +2,7 @@
 
 The part of the build bar that runs in the Volt client. It draws the bar with its slots and profiles, lets the player choose furni from the Builders Club warehouse, and places them with a click.
 
-Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
+Version 1.0.1. It needs the [server part](../server/README.md) in the emulator: without it, Volt does not start the client part.
 
 ## What you need
 
@@ -24,8 +24,8 @@ Type these commands in a terminal on the server.
 
    ```bash
    cd /tmp
-   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/buildbar-client-1.0.0.zip
-   sudo unzip -o buildbar-client-1.0.0.zip -d /var/www/hotel/client/plugins/
+   curl -fLO https://github.com/plus-emulator/official-plugins/releases/latest/download/buildbar-client-1.0.1.zip
+   sudo unzip -o buildbar-client-1.0.1.zip -d /var/www/hotel/client/plugins/
    ```
 
    When the server says `unzip: command not found`, install it first with `sudo apt install unzip`.
@@ -48,7 +48,7 @@ Type these commands in PowerShell as Administrator on the server.
 
    ```powershell
    cd $env:TEMP
-   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/buildbar-client-1.0.0.zip -OutFile buildbar-client.zip
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/releases/latest/download/buildbar-client-1.0.1.zip -OutFile buildbar-client.zip
    Expand-Archive buildbar-client.zip -DestinationPath C:\Hotel\client\plugins -Force
    ```
 

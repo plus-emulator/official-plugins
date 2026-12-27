@@ -31,6 +31,7 @@
     "buildbar.none": "Keine Builders Club Möbel gefunden.",
     "buildbar.unavailable": "Das Builders Club Lager antwortet nicht. Versuche es später noch einmal.",
     "buildbar.only.builders": "Auf die Bauleiste kommen nur Builders Club Möbel. Dieses ist nicht aus dem Builders Club Lager.",
+    "buildbar.no.permission": "Du hast keine Berechtigung, die Bauleiste in diesem Raum zu benutzen.",
     "buildbar.status.limit": "Du hast alle Builders Club Möbel platziert, die du platzieren darfst.",
     "buildbar.status.rights": "Du kannst Builders Club Möbel nur in deinem eigenen Raum platzieren oder in einem Gruppenraum, in dem du Admin bist.",
     "buildbar.status.group": "In diesem Gruppenraum sind keine Builders Club Möbel erlaubt.",
