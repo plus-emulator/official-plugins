@@ -1,0 +1,68 @@
+{
+    "id": "buildbar",
+    "name": "Build Bar",
+    "version": "1.0.0",
+    "authors": [
+        "Plus"
+    ],
+    "api": "1.10",
+    "texts": {
+        "en": "texts/en.json",
+        "de": "texts/de.json",
+        "nl": "texts/nl.json"
+    },
+    "values": {
+        "--buildbar-surface": {
+            "default": "var(--lg-glass-solid, rgba(43, 43, 43, 0.96))",
+            "description": "The background of the bar and its panels."
+        },
+        "--buildbar-text": {
+            "default": "var(--lg-text, #ffffff)",
+            "description": "The text on the bar and its panels."
+        },
+        "--buildbar-muted": {
+            "default": "var(--lg-text-muted, #a5a5a5)",
+            "description": "Slot numbers, hints and quiet marks."
+        },
+        "--buildbar-line": {
+            "default": "var(--lg-hairline-strong, #5a5a5a)",
+            "description": "The edges of slots, fields and buttons."
+        },
+        "--buildbar-slot": {
+            "default": "var(--lg-card-soft, #1f1f1f)",
+            "description": "The inside of a slot and of a field."
+        },
+        "--buildbar-hover": {
+            "default": "var(--lg-select-soft, #3d3d3d)",
+            "description": "A slot or a button under the pointer."
+        },
+        "--buildbar-accent": {
+            "default": "var(--lg-select, #4db8ee)",
+            "description": "The edge of the slot that places furni."
+        },
+        "--buildbar-accent-soft": {
+            "default": "var(--lg-select-soft, #1d4a63)",
+            "description": "The inside of the slot that places furni."
+        },
+        "--buildbar-lock": {
+            "default": "var(--lg-select, #f2b430)",
+            "description": "The height button while the height is set."
+        },
+        "--buildbar-menu": {
+            "default": "var(--lg-card, #1f1f1f)",
+            "description": "The open list of warehouse pages."
+        },
+        "--buildbar-corner": {
+            "default": "var(--lg-radius-sm, 3px)",
+            "description": "The corner radius of slots, fields and buttons."
+        },
+        "--buildbar-corner-large": {
+            "default": "var(--lg-radius-card, 5px)",
+            "description": "The corner radius of the bar and its panels."
+        },
+        "--buildbar-shadow": {
+            "default": "var(--lg-edge, inset 0 0 0 1px #5a5a5a), var(--lg-shadow-bar, 0 0 0 1px #000000)",
+            "description": "The edge and the shadow of the bar and its panels."
+        }
+    }
+}
