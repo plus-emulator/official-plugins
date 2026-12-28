@@ -32,6 +32,7 @@ public sealed class Translations(
 
     // The key of each running call, with the deliveries that wait for its answer.
     private readonly Dictionary<LineKey, List<Delivery>> _underWay = [];
+    private readonly RareWarning _filterWarning = new(clock, log);
     private Connection? _connection;
     private string? _languagesFrom;
 
@@ -200,7 +201,17 @@ public sealed class Translations(
             return;
         }
 
-        var filtered = await filter.CheckAsync(translation.Text, chat.Kind == ChatKind.Whisper ? null : chat.RoomId);
+        FilteredText filtered;
+
+        try {
+            filtered = await filter.CheckAsync(translation.Text, chat.Kind == ChatKind.Whisper ? null : chat.RoomId);
+        }
+        catch (PluginCallException) {
+            _filterWarning.Write($"The word filter could not check a translation to {delivery.Key.Language}, so nobody got it. The log shows this at most once a minute.");
+
+            return;
+        }
+
         var text = LineText.Clean(filtered.Text);
 
         if (filtered.HasBannedWord || text == "") {
