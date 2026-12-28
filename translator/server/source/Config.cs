@@ -84,21 +84,22 @@ public sealed record Config
     {
         var (key, region) = (settings.AzureKey.Trim(), settings.AzureRegion.Trim());
 
-        if (Endpoint(settings.AzureEndpoint) is not { } endpoint) {
-            return (Setup.EndpointRefused, null);
-        }
-
         if (key == "") {
             return (Setup.NoKey, null);
         }
 
-        return IsHeaderText(key) && IsHeaderText(region) ? (Setup.Ready, new Connection(endpoint, key, region)) : (Setup.BadKey, null);
+        if (Endpoint(settings.AzureEndpoint.Trim()) is not { } endpoint) {
+            return (Setup.EndpointRefused, null);
+        }
+
+        return IsPlainAscii(key) && IsPlainAscii(region) ? (Setup.Ready, new Connection(endpoint, key, region)) : (Setup.BadKey, null);
     }
 
     /// <summary>The key goes to this address, so only an address of Azure or of this machine is taken.</summary>
     private static string? Endpoint(string address)
     {
-        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) || uri.UserInfo != "") {
+        // Uri folds other letters into ASCII ones, so the address itself is checked and not the host that Uri reads.
+        if (!IsPlainAscii(address) || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.UserInfo != "") {
             return null;
         }
 
@@ -109,7 +110,7 @@ public sealed record Config
         return azure || local ? uri.GetLeftPart(UriPartial.Path).TrimEnd('/') : null;
     }
 
-    private static bool IsHeaderText(string text) => text.All(character => character is > ' ' and < '\u007f');
+    private static bool IsPlainAscii(string text) => text.All(character => character is > ' ' and < '\u007f');
 }
 
 /// <summary>Gives the config that belongs to the settings of this moment. Only code on the plugin's queue uses it.</summary>
