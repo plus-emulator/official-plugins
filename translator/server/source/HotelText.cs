@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Translator;
@@ -8,6 +10,11 @@ public static partial class HotelText
 {
     public const int LongestSource = 4000;
 
+    private const int LongestTranslation = 8000;
+
+    /// <summary>A translation in one message must stay well below the largest message to a client.</summary>
+    private const int LargestTranslation = 40_000;
+
     /// <summary>False for a text that the client uses as a value, such as an address, and for a text whose tags are not safe to tell from its words.</summary>
     public static bool CanTranslate(string text)
     {
@@ -15,9 +22,67 @@ public static partial class HotelText
             return false;
         }
 
-        var words = Tag().Split(text);
+        var (tags, words) = Split(text);
 
-        return !IsCode(string.Concat(words).Trim()) && !words.Any(OpenTag().IsMatch) && Tag().Matches(text).Count(tag => Link().IsMatch(tag.Value)) < 2;
+        return !IsCode(string.Concat(words).Trim()) && !words.Any(OpenTag().IsMatch) && tags.Count(Link().IsMatch) < 2;
+    }
+
+    /// <summary>The text as HTML for Azure, with its parameters marked so that they stay as they are.</summary>
+    public static string Prepare(string text)
+    {
+        var (tags, words) = Split(text);
+
+        if (tags.Count == 0) {
+            text = text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+        }
+
+        return tags.Count == 0 ? Protect(text) : string.Concat(words.Select((part, index) => Protect(part) + (index < tags.Count ? tags[index] : "")));
+    }
+
+    /// <summary>The translation in an answer of Azure to a prepared text, or null when the client cannot show it in the place of the source.</summary>
+    public static string? Read(string source, string answer)
+    {
+        if (!IsSameSet(ProtectedNames(Prepare(source)), ProtectedNames(answer))) {
+            return null;
+        }
+
+        var (sourceTags, _) = Split(source);
+        var plain = Protected().Replace(answer, "$1");
+        var text = LineText.WithoutHidden(sourceTags.Count == 0 ? WebUtility.HtmlDecode(plain) : plain);
+        var (tags, words) = Split(text);
+        var usable = text != source
+            && LineText.IsVisible(WebUtility.HtmlDecode(string.Concat(words)))
+            && text.Length <= Math.Min(LongestTranslation, 5 * source.Length + 40)
+            && JsonBytes(text) <= LargestTranslation
+            && !IsAddress(text)
+            && tags.SequenceEqual(sourceTags)
+            && !words.Any(OpenTag().IsMatch)
+            && IsSameSet(Names(source), Names(text))
+            && LineBreak().Count(text) <= LineBreak().Count(source);
+
+        return usable ? text : null;
+    }
+
+    /// <summary>The size of the text in a message to a client.</summary>
+    public static int JsonBytes(string text) => JsonSerializer.SerializeToUtf8Bytes(text).Length;
+
+    private static (List<string> Tags, string[] Words) Split(string text) => (Tag().Matches(text).Select(tag => tag.Value).ToList(), Tag().Split(text));
+
+    private static string Protect(string words) => Parameter().Replace(words, "<span class=\"notranslate\">$0</span>");
+
+    private static IEnumerable<string> ProtectedNames(string html) => Protected().Matches(html).Select(match => match.Groups[1].Value);
+
+    private static IEnumerable<string> Names(string text) => ParameterStart().Matches(text).Select(match => match.Groups[1].Value);
+
+    private static bool IsSameSet(IEnumerable<string> one, IEnumerable<string> other) =>
+        one.Order(StringComparer.Ordinal).SequenceEqual(other.Order(StringComparer.Ordinal));
+
+    /// <summary>True for a text that the client or a browser can read as an address or a command.</summary>
+    private static bool IsAddress(string text)
+    {
+        var seen = UnseenStart().Replace(text, "");
+
+        return Logic().IsMatch(seen) || Address().IsMatch(seen) || Scheme().IsMatch(seen.Replace("\t", "").Replace("\r", "").Replace("\n", ""));
     }
 
     /// <summary>A path, a file name or a code.</summary>
@@ -37,4 +102,30 @@ public static partial class HotelText
     /// <summary>Two links in one text could trade their words, so that a link says something else than it does.</summary>
     [GeneratedRegex(@"^<[aA][\s>]")]
     private static partial Regex Link();
+
+    [GeneratedRegex(@"%[a-zA-Z0-9_.-]+%")]
+    private static partial Regex Parameter();
+
+    /// <summary>Two parameters can share a <c>%</c>, so each <c>%</c> that starts a name counts.</summary>
+    [GeneratedRegex(@"%(?=([a-zA-Z0-9_.-]+)%)")]
+    private static partial Regex ParameterStart();
+
+    [GeneratedRegex(@"<span class=""notranslate"">(%[a-zA-Z0-9_.-]+%)</span>")]
+    private static partial Regex Protected();
+
+    /// <summary>Signs at the start that show nothing.</summary>
+    [GeneratedRegex(@"^[\s\p{C}\p{M}]+")]
+    private static partial Regex UnseenStart();
+
+    /// <summary>A scheme with no space after it, a host name or a network path.</summary>
+    [GeneratedRegex(@"^(?:[a-z][a-z0-9+.-]*:\S|www\.|\\\\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Address();
+
+    /// <summary>A browser removes tabs and line breaks from an address, so these are looked for in a text without them.</summary>
+    [GeneratedRegex("^(?:javascript|vbscript|data|event|https?|file|blob):", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Scheme();
+
+    /// <summary>Some windows of the client also read a backslash and a letter, or a character reference, as a line break.</summary>
+    [GeneratedRegex(@"\r\n|[\r\n\v\f\u0085\u2028\u2029]|\\[rn]|&(?:#0*1[03]|#x0*[ad]|newline);?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LineBreak();
 }

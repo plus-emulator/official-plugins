@@ -31,7 +31,9 @@ public static partial class LineText
     public static bool HasWords(string line) => !line.StartsWith(':') && line.EnumerateRunes().Count(Rune.IsLetter) >= FewestLetters;
 
     /// <summary>One line of plain text without spaces around it and without hidden characters, short enough for a chat bubble.</summary>
-    public static string Clean(string text) => Cut(Breaks().Replace(Hidden().Replace(text, ""), " ").Trim(), LongestTranslation).TrimEnd();
+    public static string Clean(string text) => Cut(Breaks().Replace(WithoutHidden(text), " ").Trim(), LongestTranslation).TrimEnd();
+
+    public static string WithoutHidden(string text) => Hidden().Replace(text, "");
 
     /// <summary>False for a text that shows as nothing, such as joiners or blank letters alone.</summary>
     public static bool IsVisible(string text) => text.EnumerateRunes().Any(rune =>
