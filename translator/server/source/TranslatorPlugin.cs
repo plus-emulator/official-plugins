@@ -18,11 +18,19 @@ public class TranslatorPlugin : PluginBase
     public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
     {
         var translations = context.Services.GetRequiredService<Translations>();
+        var known = context.Services.GetRequiredService<KnownTexts>();
         var queue = context.Services.GetRequiredService<IPluginQueue>();
         _budget = context.Services.GetRequiredService<Budget>();
         await _budget.LoadAsync();
-        await translations.RefreshAsync();
-        context.Services.GetRequiredService<ISettings<TranslatorSettings>>().Changed += () => queue.Post(_ => translations.RefreshAsync());
+        await FollowSettingsAsync();
+        context.Services.GetRequiredService<ISettings<TranslatorSettings>>().Changed += () => queue.Post(_ => FollowSettingsAsync());
+
+        ValueTask FollowSettingsAsync()
+        {
+            known.Refresh();
+
+            return translations.RefreshAsync();
+        }
     }
 
     public override ValueTask StopAsync(CancellationToken cancellation) => _budget?.SaveAsync() ?? ValueTask.CompletedTask;

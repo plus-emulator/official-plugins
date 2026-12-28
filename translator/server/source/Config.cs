@@ -48,11 +48,17 @@ public sealed record Config
     public required int CacheLines { get; init; }
     public required TimeSpan CacheTime { get; init; }
 
+    /// <summary>Every address of the setting, also those that the plugin does not read.</summary>
+    public required IReadOnlyList<TextFile> TextFiles { get; init; }
+
     /// <summary>The Azure that translates, or null when nothing is translated.</summary>
     public Connection? ServiceConnection => Mode == TranslatorMode.Off ? null : Connection;
 
     /// <summary>Where chat goes for translation, or null when chat is not translated.</summary>
     public Connection? ChatConnection => Mode is TranslatorMode.Chat or TranslatorMode.Both ? Connection : null;
+
+    /// <summary>Where hotel texts go for translation, or null when they are not translated.</summary>
+    public Connection? TextConnection => Mode is TranslatorMode.Ui or TranslatorMode.Both ? Connection : null;
 
     /// <param name="valid">The codes that Azure knows, or null when they are not known.</param>
     public static Config From(TranslatorSettings settings, IReadOnlySet<string>? valid)
@@ -80,6 +86,7 @@ public sealed record Config
             Timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 300, (int)LongestTimeout.TotalMilliseconds)),
             CacheLines = Math.Clamp(settings.CacheLines, 0, 200_000),
             CacheTime = TimeSpan.FromMinutes(Math.Max(settings.CacheMinutes, 0)),
+            TextFiles = TextFile.ListOf(settings.TextFiles),
         };
     }
 
