@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Plus.Plugin;
 using Plus.Plugin.Testing;
 using Xunit;
@@ -34,7 +35,7 @@ public sealed class ServiceTests
         await using var hotel = await Hotels.StartAsync(azure);
         var (frank, hans) = await TalkersAsync(hotel);
         await hotel.ChatAsync(frank, "Hello");
-        await hotel.ChangeAsync("timeout_ms", "300");
+        await hotel.ChangeAsync("timeout_ms", "2000");
         azure.Hold();
 
         await hotel.ChatAsync(frank, "Slow line");
@@ -50,18 +51,16 @@ public sealed class ServiceTests
         Assert.Equal(["[de] Hello", "[de] Next line"], hans.Translated());
     }
 
-    [Fact]
-    public async Task ATimeoutBelowTheLowestValueIsRaised()
+    // Reads the config, because a real answer within 300 ms cannot be relied on.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(299)]
+    public void ATimeoutBelowTheLowestValueIsRaised(int timeout)
     {
-        await using var azure = new FakeAzure();
-        await using var hotel = await Hotels.StartAsync(azure);
-        var (frank, hans) = await TalkersAsync(hotel);
-        await hotel.ChatAsync(frank, "Hello");
-        await hotel.ChangeAsync("timeout_ms", "0");
+        var config = Config.From(new TranslatorSettings { TimeoutMs = timeout }, null);
 
-        await hotel.ChatAsync(frank, "Good morning");
-
-        Assert.Equal(["[de] Hello", "[de] Good morning"], hans.Translated());
+        Assert.Equal(TimeSpan.FromMilliseconds(300), config.Timeout);
     }
 
     [Fact]
@@ -387,5 +386,313 @@ public sealed class ServiceTests
         azure.RawBody = null;
         await hotel.ChatAsync(frank, "Good morning");
         Assert.Equal(["[de] Good morning"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData("2147483647")]
+    [InlineData("Fri, 31 Dec 9999 23:59:59 GMT")]
+    public async Task AVeryLongRetryAfterPausesForOneHourAtMost(string retryAfter)
+    {
+        await using var azure = new FakeAzure { RetryAfter = retryAfter };
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        azure.FailWith = 429;
+        await hotel.ChatAsync(frank, "One");
+        azure.FailWith = null;
+
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(59));
+        await hotel.ChatAsync(frank, "Two");
+        Assert.Single(azure.TranslateCalls);
+
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(61));
+        await hotel.ChatAsync(frank, "Three");
+
+        Assert.Equal(["[de] Three"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("Mon, 01 Jan 2024 00:00:00 GMT")]
+    public async Task ARetryAfterThatIsOverStillPausesForASecond(string retryAfter)
+    {
+        await using var azure = new FakeAzure { RetryAfter = retryAfter };
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        azure.FailWith = 429;
+        await hotel.ChatAsync(frank, "One");
+        azure.FailWith = null;
+
+        await hotel.ChatAsync(frank, "Two");
+        Assert.Single(azure.TranslateCalls);
+
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(2));
+        await hotel.ChatAsync(frank, "Three");
+
+        Assert.Equal(["[de] Three"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task APauseDoesNotFollowAWallClockThatIsSet(int hours)
+    {
+        await using var azure = new FakeAzure { RetryAfter = "30" };
+        await using var hotel = await Hotels.StartAsync<PluginWithShiftedClock>(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        azure.FailWith = 429;
+        await hotel.ChatAsync(frank, "One");
+        azure.FailWith = null;
+
+        ((ShiftedClock)hotel.Services.GetRequiredService<TimeProvider>()).Shift = TimeSpan.FromHours(hours);
+        await hotel.ChatAsync(frank, "Two");
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(29));
+        await hotel.ChatAsync(frank, "Three");
+        Assert.Single(azure.TranslateCalls);
+
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(2));
+        await hotel.ChatAsync(frank, "Four");
+
+        Assert.Equal(["[de] Four"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task AFailedLanguagesCallIsTriedAgainAndItsAnswerIsUsed()
+    {
+        await using var azure = new FakeAzure { FailLanguagesWith = 500 };
+        await using var hotel = await Hotels.StartAsync(azure, ("languages", "en,xx,de"));
+        var (frank, _) = await TalkersAsync(hotel);
+        Assert.Equal(["en", "xx", "de"], frank.State().Languages);
+        azure.FailLanguagesWith = null;
+
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(90));
+        await hotel.SettleAsync();
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Equal(2, azure.LanguageCalls.Count);
+        Assert.Equal(["en", "de"], frank.State().Languages);
+
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(5));
+        await hotel.ChatAsync(frank, "Good morning");
+        Assert.Equal(2, azure.LanguageCalls.Count);
+    }
+
+    [Fact]
+    public async Task AFailingLanguagesCallIsMadeAtMostOnceAMinute()
+    {
+        await using var azure = new FakeAzure { FailLanguagesWith = 500 };
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, _) = await TalkersAsync(hotel);
+
+        for (var i = 0; i < 5; i++) {
+            await hotel.ChatAsync(frank, $"Line {i}");
+        }
+
+        Assert.Single(azure.LanguageCalls);
+
+        for (var i = 0; i < 15; i++) {
+            await hotel.AdvanceAsync(TimeSpan.FromSeconds(20));
+            await hotel.SettleAsync();
+            await hotel.ChatAsync(frank, $"Later {i}");
+        }
+
+        Assert.InRange(azure.LanguageCalls.Count, 2, 6);
+    }
+
+    [Fact]
+    public async Task A400ForSeveralLanguagesIsNotRemembered()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        var luca = await hotel.JoinAsync("Luca", "it");
+        azure.FailWith = 400;
+        await hotel.ChatAsync(frank, "One");
+        azure.FailWith = null;
+
+        await hotel.ChatAsync(frank, "One");
+
+        Assert.Equal(2, azure.TranslateCalls.Count);
+        Assert.Equal(["[de] One"], hans.Translated());
+        Assert.Equal(["[it] One"], luca.Translated());
+    }
+
+    /// <summary>Says a line, lets the hotel's time pass while Azure holds the answer, then lets the answer arrive.</summary>
+    private static async Task AnswerAfterAsync(FakeHotel hotel, FakeAzure azure, FakePlayer sender, string line, TimeSpan time)
+    {
+        azure.Hold();
+        await hotel.SayAsync(sender, line);
+        await azure.WaitForTranslateCallsAsync(1);
+        await hotel.AdvanceAsync(time);
+        azure.Release();
+        await hotel.SettleAsync();
+    }
+
+    [Fact]
+    public async Task AnAnswerThatArrivesTooLateIsNotSentButIsRemembered()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+
+        // The timeout is 5 seconds, so a line is too late after 6.
+        await AnswerAfterAsync(hotel, azure, frank, "Hello", TimeSpan.FromSeconds(6.5));
+        Assert.Empty(hans.Lines());
+
+        await hotel.ChatAsync(frank, "Hello");
+        Assert.Equal(["[de] Hello"], hans.Translated());
+        Assert.Single(azure.TranslateCalls);
+    }
+
+    [Fact]
+    public async Task AnAnswerWithinTheTimeoutAndOneSecondIsSent()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+
+        await AnswerAfterAsync(hotel, azure, frank, "Hello", TimeSpan.FromSeconds(5.5));
+
+        Assert.Equal(["[de] Hello"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task TheAgeOfEachLineThatWaitsForOneCallCountsFromItsOwnChat()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        var bob = await hotel.JoinAsync("Bob", "en");
+        azure.Hold();
+        await hotel.SayAsync(frank, "Hello");
+        await azure.WaitForTranslateCallsAsync(1);
+
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(4));
+        await hotel.SayAsync(bob, "Hello");
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(3));
+        azure.Release();
+        await hotel.SettleAsync();
+
+        Assert.Equal([bob.Id], hans.Lines().Select(line => line.Sender));
+    }
+
+    [Fact]
+    public async Task AChangeOfTheKeyEndsARunningPause()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        azure.FailWith = 403;
+        await hotel.ChatAsync(frank, "One");
+        azure.FailWith = null;
+        await hotel.ChatAsync(frank, "Two");
+        Assert.Single(azure.TranslateCalls);
+
+        azure.ExpectedKey = "second-key";
+        await hotel.ChangeAsync("azure_key", "second-key");
+        await hotel.ChatAsync(frank, "Three");
+
+        Assert.Equal(["[de] Three"], hans.Translated());
+    }
+
+    /// <summary>Says a line with the first key and changes the key while the call runs.</summary>
+    private static async Task ChangeKeyDuringACallAsync(FakeHotel hotel, FakeAzure azure, FakePlayer sender)
+    {
+        azure.Hold();
+        await hotel.SayAsync(sender, "Old");
+        await azure.WaitForTranslateCallsAsync(1);
+        azure.ExpectedKey = "second-key";
+        await hotel.ChangeSettingAsync("azure_key", "second-key");
+        azure.Release();
+        await hotel.SettleAsync();
+    }
+
+    [Fact]
+    public async Task ARefusalOfTheOldKeyDoesNotPauseTheNewKey()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        await ChangeKeyDuringACallAsync(hotel, azure, frank);
+
+        await hotel.ChatAsync(frank, "New");
+
+        Assert.Equal(["[de] New"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task AFailureOfTheOldKeyDoesNotCountAgainstTheNewKey()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        azure.FailWith = 500;
+        await ChangeKeyDuringACallAsync(hotel, azure, frank);
+
+        for (var i = 0; i < 4; i++) {
+            await hotel.ChatAsync(frank, $"Fails {i}");
+        }
+
+        azure.FailWith = null;
+        await hotel.ChatAsync(frank, "Works");
+
+        Assert.Equal(["[de] Works"], hans.Translated());
+    }
+
+    private static async Task WaitForPauseAsync(FakeHotel hotel, FakePlayer staff)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        while (!(await hotel.StatusAsync(staff)).Contains("paused", StringComparison.OrdinalIgnoreCase)) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The calls were not paused.");
+            await Task.Delay(10);
+            await hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
+        }
+    }
+
+    [Fact]
+    public async Task AShortPauseDoesNotEndALongerOneThatRuns()
+    {
+        await using var azure = new FakeAzure { RetryAfter = "1" };
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        var staff = await hotel.StaffAsync();
+        var first = azure.Hold();
+        await hotel.SayAsync(frank, "One");
+        await azure.WaitForTranslateCallsAsync(1);
+        var second = azure.Hold();
+        await hotel.SayAsync(frank, "Two");
+        await azure.WaitForTranslateCallsAsync(2);
+
+        azure.FailWith = 403;
+        first.SetResult();
+        await WaitForPauseAsync(hotel, staff);
+        azure.FailWith = 429;
+        second.SetResult();
+        await hotel.SettleAsync();
+        azure.FailWith = null;
+        azure.Release();
+
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await hotel.ChatAsync(frank, "Three");
+        Assert.Equal(2, azure.TranslateCalls.Count);
+
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(60));
+        await hotel.ChatAsync(frank, "Four");
+        Assert.Equal(["[de] Four"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task AnAnswerLargerThanOneMegabyteGivesNoMessageAndNoFailure()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+        azure.RawBody = $$"""[{"detectedLanguage":{"language":"en"},"translations":[{"text":"{{new string('a', 2_000_000)}}","to":"de"}]}]""";
+
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.Empty(hans.Lines());
+        Assert.Empty(hotel.Failures);
     }
 }

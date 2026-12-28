@@ -29,6 +29,32 @@ internal static class Hotels
         return hotel;
     }
 
+    /// <summary>A hotel that runs a plugin class of a test, which replaces a part of the hotel or adds rows before the start.</summary>
+    public static Task<FakeHotel> StartAsync<TPlugin>(FakeAzure azure, params (string Name, string Value)[] settings) where TPlugin : TranslatorPlugin, new() =>
+        StartAsync<TPlugin>(azure, null, true, settings);
+
+    public static Task<FakeHotel> StartAsync<TPlugin>(FakeAzure azure, DateTimeOffset startsAt, params (string Name, string Value)[] settings) where TPlugin : TranslatorPlugin, new() =>
+        StartAsync<TPlugin>(azure, startsAt, true, settings);
+
+    /// <summary>A failure of plugin code is only listed in <see cref="FakeHotel.Failures"/>, so a test can assert on what still happened.</summary>
+    public static Task<FakeHotel> StartRecordingFailuresAsync<TPlugin>(FakeAzure azure, params (string Name, string Value)[] settings) where TPlugin : TranslatorPlugin, new() =>
+        StartAsync<TPlugin>(azure, null, false, settings);
+
+    private static async Task<FakeHotel> StartAsync<TPlugin>(FakeAzure azure, DateTimeOffset? startsAt, bool throwFailures, (string Name, string Value)[] settings) where TPlugin : TranslatorPlugin, new()
+    {
+        var hotel = await FakeHotel.StartAsync<TPlugin>(options =>
+        {
+            options.PluginId = "translator";
+            options.Classes = typeof(TranslatorPlugin).Assembly.GetTypes().Where(type => type != typeof(TranslatorPlugin)).ToList();
+            options.ThrowFailures = throwFailures;
+            options.StartsAt = startsAt ?? options.StartsAt;
+            Set(options, azure, settings);
+        });
+        await hotel.SettleAsync();
+
+        return hotel;
+    }
+
     public static void Set(FakeHotelOptions options, FakeAzure azure, params (string Name, string Value)[] settings)
     {
         options.Settings["azure_key"] = FakeAzure.Key;

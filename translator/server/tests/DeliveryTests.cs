@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Plus.Plugin;
 using Xunit;
 
@@ -15,7 +16,7 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello");
 
-        Assert.Equal([new LineMessage(frank.Id, default, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, "Hello", "[de] Hello", "en")], hans.Lines());
         Assert.Empty(frank.Lines());
     }
 
@@ -77,7 +78,7 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello", ChatKind.Shout);
 
-        Assert.Equal([new LineMessage(frank.Id, default, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, "Hello", "[de] Hello", "en")], hans.Lines());
     }
 
     [Fact]
@@ -93,7 +94,7 @@ public sealed class DeliveryTests
         await hotel.WhisperAsync(frank, hans, "A secret");
         await hotel.SettleAsync();
 
-        Assert.Equal([new LineMessage(frank.Id, default, "A secret", "[de] A secret", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, "A secret", "[de] A secret", "en")], hans.Lines());
         Assert.Empty(greta.Lines());
         Assert.Empty(luca.Lines());
         Assert.Empty(frank.Lines());
@@ -191,5 +192,81 @@ public sealed class DeliveryTests
 
         Assert.Equal(["[de] Hello", "[de] Good morning"], hans.Translated());
         Assert.Equal("second-key", azure.TranslateCalls[^1].Headers["Ocp-Apim-Subscription-Key"]);
+    }
+
+    [Fact]
+    public async Task ALineCarriesTheRoomItWasSaidInAlsoFromMemory()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.ChatAsync(frank, "Hello");
+
+        await hotel.EnterRoomAsync(frank, Hotels.Garden);
+        await hotel.EnterRoomAsync(hans, Hotels.Garden);
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Equal([Hotels.Lobby.Id, Hotels.Garden.Id], hans.Lines().Select(line => line.Room));
+    }
+
+    [Fact]
+    public async Task OneListenerWhoCannotBeReachedDoesNotStopTheOthers()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartRecordingFailuresAsync<PluginWithUnreachablePlayers>(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        var luca = await hotel.JoinAsync("Luca", "it");
+        ((UnreachableClients)hotel.Services.GetRequiredService<IClientMessages>()).Unreachable.Add(hans.Id);
+
+        await hotel.ChatAsync(frank, "Hello");
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Equal(["[de] Hello", "[de] Hello"], greta.Translated());
+        Assert.Equal(["[it] Hello", "[it] Hello"], luca.Translated());
+        Assert.Empty(hans.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task AListenerWhoPicksAnotherLanguageWhileTheCallRunsGetsNoLineInTheOldOne()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        azure.Hold();
+
+        await hotel.SayAsync(frank, "Hello");
+        await azure.WaitForTranslateCallsAsync(1);
+        await hotel.SendFromClientAsync(hans, new PickMessage("it", true));
+        azure.Release();
+        await hotel.SettleAsync();
+
+        Assert.Empty(hans.Lines());
+        Assert.Equal(["[de] Hello"], greta.Translated());
+    }
+
+    [Theory]
+    [InlineData("Off")]
+    [InlineData("Ui")]
+    public async Task NothingIsSentAfterChatTranslationIsSwitchedOffWhileTheCallRuns(string mode)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        azure.Hold();
+
+        await hotel.SayAsync(frank, "Hello");
+        await azure.WaitForTranslateCallsAsync(1);
+        await hotel.ChangeSettingAsync("mode", mode);
+        azure.Release();
+        await hotel.SettleAsync();
+
+        Assert.Empty(hans.Lines());
     }
 }

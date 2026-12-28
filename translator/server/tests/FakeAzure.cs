@@ -65,6 +65,15 @@ public sealed class FakeAzure : IAsyncDisposable
 
     public string? MeteredUsage { get; set; }
 
+    /// <summary>The translations of an answer are in the opposite order of the asked languages.</summary>
+    public bool ReverseOrder { get; set; }
+
+    /// <summary>For an asked code, the code that the answer writes in <c>to</c>.</summary>
+    public Dictionary<string, string> AnswerTo { get; } = [];
+
+    /// <summary>Asked codes that an answer leaves out.</summary>
+    public HashSet<string> Omit { get; } = [];
+
     /// <summary>When set, every call answers 302 to the same path at this address.</summary>
     public string? RedirectTo { get; set; }
 
@@ -82,8 +91,11 @@ public sealed class FakeAzure : IAsyncDisposable
 
     public void Translate(string text, string to, string translation) => _translations[(text, to)] = translation;
 
-    /// <summary>Holds the answers of translate until <see cref="Release"/>.</summary>
-    public void Hold() => _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>
+    /// Holds the answers of translate until <see cref="Release"/>. The calls that arrive from now on also wait for the returned source,
+    /// so a test with two holds can answer them one at a time.
+    /// </summary>
+    public TaskCompletionSource Hold() => _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Refuses every connection until <see cref="GoOnline"/>.</summary>
     public async Task GoOfflineAsync()
@@ -241,8 +253,9 @@ public sealed class FakeAzure : IAsyncDisposable
                 result["detectedLanguage"] = new JsonObject { ["language"] = DetectedLanguage, ["score"] = 1.0 };
             }
 
-            result["translations"] = new JsonArray(call.To
-                .Select(to => (JsonNode)new JsonObject { ["text"] = _translations.GetValueOrDefault((text, to), $"[{to}] {text}"), ["to"] = to })
+            var asked = call.To.Where(to => !Omit.Contains(to));
+            result["translations"] = new JsonArray((ReverseOrder ? asked.Reverse() : asked)
+                .Select(to => (JsonNode)new JsonObject { ["text"] = _translations.GetValueOrDefault((text, to), $"[{to}] {text}"), ["to"] = AnswerTo.GetValueOrDefault(to, to) })
                 .ToArray());
 
             return (JsonNode)result;
