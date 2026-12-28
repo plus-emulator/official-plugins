@@ -1,6 +1,11 @@
 # Translator
 
-Translates room chat while players talk. Each player has a language. When somebody says a line in another language, the hotel sends the translation with the original line, so the player can read the chat in their own language. The translations come from Azure Translator, a service of Microsoft.
+Translates room chat while players talk, and the texts of the hotel itself. Each player has a language.
+
+- **Chat:** when somebody says a line in another language, the hotel sends the translation with the original line.
+- **Hotel texts:** the interface, the furni names and the catalogue show in the language of the player.
+
+The setting `mode` turns each of the two on or off. A new install translates only chat. The translations come from Azure Translator, a service of Microsoft.
 
 **The client part is not released yet.** You can install and test the server part now, but players see no translations until the client part is there.
 
@@ -8,13 +13,15 @@ Translates room chat while players talk. Each player has a language. When somebo
 - A player gets a translation only for a line that the hotel sent to them. This respects tents, the chat distance of the room, Wired rules and ignore lists.
 - The hotel sends a line to Azure once, also when many players need it. It remembers translations, so a line that comes again needs no new call and arrives at once.
 - The chat never waits for Azure. When Azure is slow or does not answer, the chat goes on without the translation.
+- The hotel translates each of its own texts once per language and saves the translation. After that, the text costs nothing. See [Hotel texts](server/README.md#hotel-texts).
 - Limits for each player, minute, day and month keep the free plan of Azure from running out by surprise. You can change every limit.
-- Players who are idle get no translation, so they cost nothing.
-- The word filter of the hotel checks each translation before a player sees it. For a talk or a shout, the word filter of the room does too.
+- Players who are idle get no translation of chat, so their chat costs nothing.
+- The word filter of the hotel checks each translation of chat before a player sees it. For a talk or a shout, the word filter of the room does too.
 
 ## Before you turn it on
 
 - **Chat lines go to Microsoft.** When a player hears a line and reads another language than the speaker, the hotel sends the text of the line to Azure for translation, whispers too. It does not send names or player ids. Tell your players, for example in the privacy text of your website. To keep whispers in the hotel, set `translate_whispers` to `false`.
+- **Hotel texts go to Microsoft too**, when `mode` is `Ui` or `Both`. Only the text itself goes there. Nothing about the player who reads it goes with it.
 - **Players cannot keep their own lines from Azure.** A player can turn translations off, but then they only stop getting them. Their own lines still go to Azure when a player who hears them needs a translation.
 - **The Azure key is plain text in the database**, in the table `server_settings`. Everybody who can read that table can use your key. The plugin never shows the key in the log, in the chat or in the client.
 
