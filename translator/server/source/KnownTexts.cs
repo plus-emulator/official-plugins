@@ -10,6 +10,7 @@ namespace Translator;
 public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQueue queue, TimeProvider clock, IPluginLog log) : IScheduledJob
 {
     private const int MostFiles = 20;
+    private static readonly TimeSpan FileLife = TimeSpan.FromDays(1);
     private static readonly TimeSpan FileRetry = TimeSpan.FromMinutes(10);
 
     private sealed record FailedFile(TextFile File, string Reason);
@@ -28,7 +29,9 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     private IReadOnlyList<TextFile>? _files;
     private Loaded _loaded = Loaded.Nothing;
     private CancellationTokenSource? _loading;
+    private long _filesReadAt;
     private long _filesTriedAt;
+    private bool _isFull;
     private bool _isCatalogueMissing;
 
     /// <summary>A text that is not found now can still come.</summary>
@@ -36,11 +39,13 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
     public int Count => _loaded.Texts.Count;
 
-    /// <summary>The number of files whose texts are known, when no load runs.</summary>
-    public int FileCount => (_files ?? []).Count(file => file.Address != null) - _loaded.Failed.Count;
+    /// <summary>The number of files whose texts are known.</summary>
+    public int FileCount => _loaded.Texts.Parts.Count(part => part.File != null);
 
     /// <summary>The files that are refused or that failed, as <see cref="TextFile.Shown"/>.</summary>
     public IEnumerable<string> UnreadFiles => (_files ?? []).Where(file => file.Address == null || _loaded.Failed.Any(failed => failed.File == file)).Select(file => file.Shown);
+
+    private List<TextFile> ReadableFiles => (_files ?? []).Where(file => file.Address != null).ToList();
 
     /// <summary>Ends when the load that runs beside the plugin's queue is done and has handed its result to it.</summary>
     public Task IdleAsync() => _loads.IdleAsync();
@@ -58,7 +63,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
 
         _loading?.Cancel();
-        (_files, _loaded, _loading) = (files, Loaded.Nothing, null);
+        (_files, _loaded, _loading, _isFull) = (files, Loaded.Nothing, null, false);
 
         if (files == null) {
             return;
@@ -72,10 +77,10 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             log.Warning($"The setting text_files has an address that is not read: {file.Shown}. It must start with https://, or with http:// for this server itself, and have no user or password.");
         }
 
-        Load(files.Where(file => file.Address != null).ToList());
+        Load(ReadableFiles);
     }
 
-    /// <summary>Reads the catalogue again when the hotel loaded a new one, and tries the failed files again.</summary>
+    /// <summary>Reads the catalogue again when the hotel loaded a new one, reads the files again after a day, and tries the failed files again.</summary>
     public async ValueTask RunAsync(CancellationToken cancellation)
     {
         if (_files == null || IsLoading) {
@@ -83,48 +88,59 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
 
         var isNewCatalogue = await RevisionAsync() is { } revision && revision != _loaded.Revision;
-        var failed = clock.GetElapsedTime(_filesTriedAt) >= FileRetry ? _loaded.Failed.Select(failed => failed.File).ToList() : [];
+        var files = clock.GetElapsedTime(_filesReadAt) >= FileLife ? ReadableFiles
+            : clock.GetElapsedTime(_filesTriedAt) >= FileRetry ? _loaded.Failed.Select(failed => failed.File).ToList()
+            : [];
 
-        if (isNewCatalogue || failed.Count > 0) {
-            Load(failed);
+        if (isNewCatalogue || files.Count > 0) {
+            Load(files);
         }
     }
 
     private void Load(IReadOnlyList<TextFile> files)
     {
-        var (before, loading) = (_loaded, new CancellationTokenSource());
+        var (loaded, loading) = (_loaded, new CancellationTokenSource());
         _loading = loading;
         _loads.Run(async () =>
         {
-            var loaded = await LoadAsync(before, files, loading.Token);
-            queue.Post(_ =>
-            {
-                Finish(loading, loaded, files.Count > 0);
+            // The queue takes over each file at once, so that the memory never has the old and the new texts of all files together.
+            foreach (var file in files) {
+                loaded = await ReadAsync(loaded, file, loading.Token);
+                Post(loaded, null);
+            }
 
-                return ValueTask.CompletedTask;
-            });
+            // The catalogue has only the texts that no file has, so it is read again after the files.
+            Post(await ReadCatalogueAsync(loaded), files);
+        });
+
+        void Post(Loaded next, IReadOnlyList<TextFile>? done) => queue.Post(_ =>
+        {
+            Take(loading, next, done);
+
+            return ValueTask.CompletedTask;
         });
     }
 
-    /// <summary>Reads these files and the catalogue. The catalogue has only the texts that no file has, so it is read again after each new file.</summary>
-    private async Task<Loaded> LoadAsync(Loaded before, IReadOnlyList<TextFile> files, CancellationToken cancellation)
+    /// <summary>Reads the file again. Its earlier texts stay only when it fails.</summary>
+    private static async Task<Loaded> ReadAsync(Loaded before, TextFile file, CancellationToken cancellation)
     {
-        var texts = new TextCollection(before.Texts.Parts.SkipLast(1));
-        var failed = before.Failed.Where(earlier => !files.Contains(earlier.File)).ToList();
+        var parts = before.Texts.Parts.SkipLast(1).ToList();
+        var texts = new TextCollection(parts.Where(part => part.File != file));
+        var failed = before.Failed.Where(earlier => earlier.File != file).ToList();
+        texts.Start(file);
 
-        foreach (var file in files) {
-            texts.Start();
-
-            if (await file.ReadAsync(texts.Add, cancellation) is { } reason) {
-                texts.Drop();
-                failed.Add(new FailedFile(file, reason));
-            }
+        if (await file.ReadAsync(texts.Add, cancellation) is { } reason) {
+            texts = new TextCollection(parts);
+            failed.Add(new FailedFile(file, reason));
         }
 
-        return new Loaded(texts, await AddCatalogueAsync(texts, before.Texts.Parts[^1]), failed);
+        texts.Keep(before.Texts.Parts[^1]);
+
+        return new Loaded(texts, before.Revision, failed);
     }
 
-    private void Finish(CancellationTokenSource loading, Loaded loaded, bool triedFiles)
+    /// <param name="done">The files that the load read, or null when it still goes on.</param>
+    private void Take(CancellationTokenSource loading, Loaded loaded, IReadOnlyList<TextFile>? done)
     {
         // The owner can change the settings while a load runs.
         if (loading != _loading) {
@@ -135,15 +151,26 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             log.Warning($"The text file {failed.File.Shown} could not be read: {failed.Reason}. The plugin tries it again about every {FileRetry.TotalMinutes} minutes.");
         }
 
-        if (loaded.Texts.IsFull && !_loaded.Texts.IsFull) {
+        if (loaded.Texts.IsFull && !_isFull) {
+            _isFull = true;
             log.Warning($"The hotel has more texts than the plugin can hold. The limit is {TextCollection.MostTexts} texts with {TextCollection.MostCharacters} characters. The other texts are not translated.");
         }
 
-        if (triedFiles) {
+        _loaded = loaded;
+
+        if (done == null) {
+            return;
+        }
+
+        _loading = null;
+
+        if (done.Count > 0) {
             _filesTriedAt = clock.GetTimestamp();
         }
 
-        (_loaded, _loading) = (loaded, null);
+        if (done.Count == ReadableFiles.Count) {
+            _filesReadAt = clock.GetTimestamp();
+        }
     }
 
     private async Task<int?> RevisionAsync()
@@ -164,28 +191,26 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
     }
 
-    /// <summary>Adds the part of the catalogue and returns its revision, or null when it must be read again.</summary>
-    /// <param name="before">The part that stays when the catalogue cannot be read.</param>
-    private async Task<int?> AddCatalogueAsync(TextCollection texts, TextIndex before)
+    /// <summary>Reads the catalogue again. Its earlier texts stay only when it cannot be read.</summary>
+    private async Task<Loaded> ReadCatalogueAsync(Loaded before)
     {
         int? revision = null;
 
         try {
             revision = await catalog.RevisionAsync();
             var pages = await catalog.PagesAsync();
-            texts.Start();
+            var texts = new TextCollection(before.Texts.Parts.SkipLast(1));
+            texts.Start(null);
 
             foreach (var text in pages.Pages.SelectMany(page => page.Texts.Prepend(page.Caption))) {
                 texts.Add(text);
             }
 
-            return pages.Revision;
+            return before with { Texts = texts, Revision = pages.Revision };
         }
         catch (Exception e) {
-            texts.Keep(before);
-
             // A page that is too large stays too large until the hotel loads another catalogue.
-            return e is PluginCallException { Error: CallError.Invalid } ? revision : null;
+            return before with { Revision = e is PluginCallException { Error: CallError.Invalid } ? revision : null };
         }
     }
 }

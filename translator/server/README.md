@@ -131,7 +131,7 @@ The state does not show the limits of a minute, because they end by themselves.
 
 When hotel texts are not off, the last line also shows:
 
-- how many texts the plugin knows, and from how many files. After a start or a change of `text_files`, it can say `The texts are being read` for a moment.
+- how many texts the plugin knows, and from how many files. While the plugin reads the files or the catalogue, it says `The texts are being read` for a moment.
 - the characters of hotel texts of this day, with the limit in `ui_daily_characters`.
 - `Not read:` with the address of each file that the plugin could not read or does not accept. See [When a file fails](#when-a-file-fails).
 
@@ -199,7 +199,7 @@ Hotel texts are the texts that your hotel has itself: the interface, the names a
 
 The catalogue needs no address. The plugin gets it from the emulator, and reads it again within about a minute after you update it.
 
-The plugin reads each file when it starts, and when `text_files` changes. After you change a text in a file, restart the emulator.
+The plugin reads the files when it starts, and then again once a day. It also reads them at once when you change `text_files` or turn hotel texts on, and type `:update settings`. So a text that you change in a file is known after a day at the latest. To use it at once, restart the emulator.
 
 ### Rules for the addresses
 
@@ -213,7 +213,7 @@ The plugin holds at most 300,000 texts with 16,000,000 characters together. When
 
 ### When a file fails
 
-The log has one warning with the address and the reason, such as `status 404`. The last line of `:translator` names the file after `Not read:`. The texts of the other files work. The plugin tries a failed file again about every 10 minutes. It does not try an address that breaks a rule. Correct that one in `text_files`.
+The log has one warning with the address and the reason, such as `status 404`. The last line of `:translator` names the file after `Not read:`. The texts of the other files work. When the plugin read the file before, the texts from that time work too. The plugin tries a failed file again about every 10 minutes. It does not try an address that breaks a rule. Correct that one in `text_files`.
 
 ### Texts that stay as they are
 

@@ -20,7 +20,8 @@ public sealed class TextCollection(IEnumerable<TextIndex> parts)
     public int Count => _parts.Sum(part => part.Count);
 
     /// <summary>Starts the part that gets the next texts.</summary>
-    public void Start() => Keep(new TextIndex());
+    /// <param name="file">The file that has them, or null for the catalogue.</param>
+    public void Start(TextFile? file) => Keep(new TextIndex { File = file });
 
     /// <summary>Takes over a part that is known already.</summary>
     public void Keep(TextIndex part) => _parts.Add(part);
@@ -43,13 +44,6 @@ public sealed class TextCollection(IEnumerable<TextIndex> parts)
         else {
             _parts[^1].Add(hash, text);
         }
-    }
-
-    /// <summary>Forgets the part of this moment, because its file could not be read to the end.</summary>
-    public void Drop()
-    {
-        _parts.RemoveAt(_parts.Count - 1);
-        IsFull = false;
     }
 
     /// <summary>The text with this hash, or null when there is none or when different texts share the hash.</summary>

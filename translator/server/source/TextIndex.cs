@@ -22,6 +22,9 @@ public sealed class TextIndex
         }
     }
 
+    /// <summary>The file that has these texts, or null for the catalogue.</summary>
+    public TextFile? File { get; init; }
+
     /// <summary>The number of texts that can be found.</summary>
     public int Count { get; private set; }
 
