@@ -8,6 +8,8 @@
     <AssemblyName>translator</AssemblyName>
     <RootNamespace>Translator</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- The released DLL must not hold the path of the build folder. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
