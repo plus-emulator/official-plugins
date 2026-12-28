@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Plus.Plugin;
 using Plus.Plugin.Testing;
@@ -329,10 +330,9 @@ public sealed class CostTests
         var hans = await hotel.JoinAsync("Hans", "de");
         await hotel.JoinAsync("Luca", "it");
 
-        await hotel.ChatAsync(frank, "Hello");
-        Assert.Empty(azure.TranslateCalls);
-
         await hotel.ChatAsync(frank, "Hi");
+        await hotel.ChatAsync(frank, "Hello");
+        Assert.Single(azure.TranslateCalls);
         Assert.Equal(["[de] Hi"], hans.Translated());
     }
 
@@ -400,8 +400,8 @@ public sealed class CostTests
         var frank = await hotel.JoinAsync("Frank", "en");
         var hans = await hotel.JoinAsync("Hans", "de");
 
-        await hotel.ChatAsync(frank, "Hello");
         await hotel.ChatAsync(frank, "Hi");
+        await hotel.ChatAsync(frank, "Hello");
         await hotel.StopAsync();
 
         Assert.Equal(["[de] Hi"], hans.Translated());
@@ -551,10 +551,9 @@ public sealed class CostTests
         var (frank, hans) = await TalkersAsync(hotel);
         await hotel.JoinAsync("Luca", "it");
 
-        await hotel.ChatAsync(frank, "Hello");
-        Assert.Empty(azure.TranslateCalls);
-
         await hotel.ChatAsync(frank, "Hi");
+        await hotel.ChatAsync(frank, "Hello");
+        Assert.Single(azure.TranslateCalls);
         Assert.Equal(["[de] Hi"], hans.Translated());
     }
 
@@ -579,8 +578,8 @@ public sealed class CostTests
         await using var hotel = await Hotels.StartAsync<PluginWithUsedDay>(azure, ("daily_characters", "99999"));
         var (frank, hans) = await TalkersAsync(hotel);
 
-        await hotel.ChatAsync(frank, "Hello");
         await hotel.ChatAsync(frank, "Hi");
+        await hotel.ChatAsync(frank, "Hello");
         await hotel.StopAsync();
 
         Assert.Equal(["[de] Hi"], hans.Translated());
@@ -594,8 +593,8 @@ public sealed class CostTests
         await using var hotel = await Hotels.StartAsync<PluginWithUsedDay>(azure);
         var (frank, hans) = await TalkersAsync(hotel);
 
-        await hotel.ChatAsync(frank, "Hello");
         await hotel.ChatAsync(frank, "Hi");
+        await hotel.ChatAsync(frank, "Hello");
 
         Assert.Equal(["[de] Hi"], hans.Translated());
     }
@@ -937,6 +936,161 @@ public sealed class CostTests
         await hotel.ChatAsync(frank, "Again");
 
         Assert.Equal(["[de] Hello", "[de] World"], hans.Translated());
+    }
+
+    private static readonly string FirstLine = new('a', 60), RefusedLine = new('b', 60), ShortLine = new('c', 10);
+
+    /// <summary>With a limit of 100, the first line is translated and the second is refused, although the short line would still fit.</summary>
+    private static async Task RefuseALineAsync(FakeHotel hotel, FakePlayer speaker)
+    {
+        await hotel.ChatAsync(speaker, FirstLine);
+        await hotel.ChatAsync(speaker, RefusedLine);
+    }
+
+    private static async Task<string> StateLineAsync(FakeHotel hotel, FakePlayer staff) => (await hotel.StatusAsync(staff)).Split('\n')[0];
+
+    [Theory]
+    [InlineData("daily_characters")]
+    [InlineData("monthly_characters")]
+    public async Task AfterALineIsRefusedForALimitOnlyLinesFromMemoryAreTranslated(string setting)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "100"));
+        var (frank, hans) = await TalkersAsync(hotel);
+        var bob = await hotel.JoinAsync("Bob", "en");
+        await RefuseALineAsync(hotel, frank);
+
+        await hotel.ChatAsync(bob, ShortLine);
+        await hotel.ChatAsync(bob, FirstLine);
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.Equal([$"[de] {FirstLine}", $"[de] {FirstLine}"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData("daily_characters", "day|daily")]
+    [InlineData("monthly_characters", "month")]
+    public async Task TheStatusShowsALimitThatRefusedALineAlthoughCharactersAreLeft(string setting, string period)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "100"));
+        var (frank, _) = await TalkersAsync(hotel);
+        var staff = await hotel.StaffAsync();
+        await hotel.ChatAsync(frank, FirstLine);
+        Assert.Contains("Chat translation: on.", await StateLineAsync(hotel, staff));
+
+        await hotel.ChatAsync(frank, RefusedLine);
+
+        var state = await StateLineAsync(hotel, staff);
+        Assert.DoesNotContain("Chat translation: on.", state);
+        Assert.Contains("limit", state, StringComparison.OrdinalIgnoreCase);
+        Assert.Matches($"(?i){period}", state);
+    }
+
+    [Theory]
+    [InlineData("daily_characters", "2026-12-07T23:58:00Z", 1, 2)]
+    [InlineData("monthly_characters", "2026-12-30T23:58:00Z", 3, 1440)]
+    public async Task AReachedLimitStaysReachedUntilItsNextUtcPeriod(string setting, string start, int minutesInThePeriod, int minutesToTheNext)
+    {
+        await using var azure = new FakeAzure();
+        var startsAt = DateTimeOffset.Parse(start, CultureInfo.InvariantCulture);
+        await using var hotel = await Hotels.StartAsync(azure, startsAt, (setting, "100"));
+        var (frank, hans) = await TalkersAsync(hotel);
+        var staff = await hotel.StaffAsync();
+        await RefuseALineAsync(hotel, frank);
+
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(minutesInThePeriod));
+        await hotel.ChatAsync(frank, ShortLine);
+        Assert.Single(azure.TranslateCalls);
+
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(minutesToTheNext));
+        await hotel.ChatAsync(frank, ShortLine);
+
+        Assert.Equal([$"[de] {FirstLine}", $"[de] {ShortLine}"], hans.Translated());
+        Assert.Contains("Chat translation: on.", await StateLineAsync(hotel, staff));
+    }
+
+    [Theory]
+    [InlineData("daily_characters", "200")]
+    [InlineData("daily_characters", "80")]
+    [InlineData("monthly_characters", "200")]
+    [InlineData("monthly_characters", "80")]
+    public async Task AChangeOfTheLimitSettingEndsAReachedLimit(string setting, string value)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "100"));
+        var (frank, hans) = await TalkersAsync(hotel);
+        var staff = await hotel.StaffAsync();
+        await RefuseALineAsync(hotel, frank);
+        await hotel.ChatAsync(frank, ShortLine);
+        Assert.Single(azure.TranslateCalls);
+
+        await hotel.ChangeAsync(setting, value);
+        await hotel.ChatAsync(frank, ShortLine);
+
+        Assert.Equal([$"[de] {FirstLine}", $"[de] {ShortLine}"], hans.Translated());
+        Assert.Contains("Chat translation: on.", await StateLineAsync(hotel, staff));
+    }
+
+    [Theory]
+    [InlineData("daily_characters", "monthly_characters", "5000")]
+    [InlineData("daily_characters", "timeout_ms", "4000")]
+    [InlineData("monthly_characters", "daily_characters", "5000")]
+    [InlineData("monthly_characters", "timeout_ms", "4000")]
+    public async Task AChangeOfAnotherSettingKeepsAReachedLimit(string setting, string other, string value)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "100"));
+        var (frank, hans) = await TalkersAsync(hotel);
+        await RefuseALineAsync(hotel, frank);
+
+        await hotel.ChangeAsync(other, value);
+        await hotel.ChatAsync(frank, ShortLine);
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.Equal([$"[de] {FirstLine}"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData("daily_characters")]
+    [InlineData("monthly_characters")]
+    public async Task CharactersThatAFailedCallGivesBackDoNotEndAReachedLimit(string setting)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "100"));
+        var (frank, _) = await TalkersAsync(hotel);
+        var staff = await hotel.StaffAsync();
+        azure.Hold();
+        await hotel.SayAsync(frank, FirstLine);
+        await azure.WaitForTranslateCallsAsync(1);
+        await hotel.SayAsync(frank, RefusedLine);
+        azure.FailWith = 400;
+        azure.Release();
+        await hotel.SettleAsync();
+        azure.FailWith = null;
+
+        await hotel.ChatAsync(frank, ShortLine);
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.DoesNotContain("Chat translation: on.", await StateLineAsync(hotel, staff));
+    }
+
+    [Theory]
+    [InlineData("characters_per_minute")]
+    [InlineData("player_characters_per_minute")]
+    public async Task ALineRefusedForAMinuteLimitLeavesTheStateOn(string setting)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "100"));
+        var (frank, hans) = await TalkersAsync(hotel);
+        var staff = await hotel.StaffAsync();
+        await RefuseALineAsync(hotel, frank);
+        Assert.Single(azure.TranslateCalls);
+
+        Assert.Contains("Chat translation: on.", await StateLineAsync(hotel, staff));
+        await hotel.ChatAsync(frank, ShortLine);
+
+        Assert.Equal([$"[de] {FirstLine}", $"[de] {ShortLine}"], hans.Translated());
     }
 }
 

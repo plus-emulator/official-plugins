@@ -442,6 +442,55 @@ public sealed class SafetyTests
     public async Task ATranslationWithOnlyInvisibleCharactersSendsNothing(string answer) =>
         Assert.Empty(await TranslationsOfAsync(answer));
 
+    [Theory]
+    [InlineData("\u200C\u200D")]
+    [InlineData("\u00AD")]
+    [InlineData("\u3164")]
+    [InlineData("\u2800")]
+    [InlineData("\u115F\u1160\uFFA0")]
+    [InlineData("\U000E0067\U000E0062\U000E007F")]
+    [InlineData("\u034F\uFE0F")]
+    [InlineData("\u200C \u00AD\u3164 \u2800 \U000E0020\u200D")]
+    public async Task ATranslationWithoutAVisibleCharacterSendsNothingAndIsNotAskedAgain(string answer)
+    {
+        await using var azure = new FakeAzure();
+        azure.Translate("Hello", "de", answer);
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+
+        await hotel.ChatAsync(frank, "Hello");
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Empty(hans.Lines());
+        Assert.Single(azure.TranslateCalls);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
+    [InlineData("😀")]
+    [InlineData("?")]
+    [InlineData("7")]
+    [InlineData("Hal\u200Clo")]
+    [InlineData("Hal\u200Dlo")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F")]
+    public async Task ATranslationWithAVisibleCharacterIsSentUnchanged(string answer) =>
+        Assert.Equal([answer], await TranslationsOfAsync(answer));
+
+    [Fact]
+    public async Task ATranslationThatTheWordFilterLeavesWithoutAVisibleCharacterIsNotSent()
+    {
+        await using var azure = new FakeAzure();
+        azure.Translate("You are silly", "de", "doof");
+        await using var hotel = await Hotels.StartAsync(azure);
+        hotel.AddFilteredWord("doof", "\u3164");
+        var (frank, hans) = await TalkersAsync(hotel);
+
+        await hotel.ChatAsync(frank, "You are silly");
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.Empty(hans.Lines());
+    }
+
     [Fact]
     public async Task AnInvisibleCharacterDoesNotHideABannedWord()
     {
