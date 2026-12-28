@@ -35,6 +35,9 @@ const createPace = (volt: VoltPluginApi, onRoom: () => void) => {
 
 type Pace = ReturnType<typeof createPace>;
 
+/** The name or description of furni that nobody wrote yet, such as `hween_c21_chair desc`. The server part never translates it. */
+const PLACEHOLDER = /^[a-zA-Z\d*]+(?:_[a-zA-Z\d*]+)+ (?:desc|name)$/;
+
 /** The work for one language. A change of the language or of the hotel language ends it, and a new one starts with nothing in memory. */
 const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLanguage: string, language: string) => {
     // A translation belongs to the language that it was made from.
@@ -89,6 +92,8 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
             const known: [string, string][] = [];
 
             for (const source of sources) {
+                if (PLACEHOLDER.test(source)) continue;
+
                 const hash = textHash(source);
                 const text = cache.get(saved, hash);
 
