@@ -63,7 +63,7 @@ public sealed class ClientSender(IClientMessages client, TimeProvider clock, IPl
 public sealed class Picks(CurrentConfig config, IClientMessages client, ClientSender sender, IPlayers players) : IEventHandler<ClientPartReady>, IMessageHandler<PickMessage>
 {
     private readonly HashSet<PlayerId> _missed = [];
-    private (TranslatorMode Mode, string Languages, string HotelLanguage)? _announced;
+    private (TranslatorMode Mode, string Languages, string HotelLanguage, int TextsPerMinute)? _announced;
 
     public ValueTask HandleAsync(ClientPartReady e, EventContext context) => SendStateAsync(e.Player);
 
@@ -80,13 +80,13 @@ public sealed class Picks(CurrentConfig config, IClientMessages client, ClientSe
     }
 
     /// <summary>
-    /// Sends the state to every ready client part when the mode or the languages changed since the last time.
+    /// Sends the state to every ready client part when the mode, the languages or the texts for each minute changed since the last time.
     /// Without a change, only the players whom the last state did not reach get it.
     /// </summary>
     public async ValueTask AnnounceAsync()
     {
         var now = config.Value;
-        var offer = (now.Mode, string.Join(',', now.Languages), now.HotelLanguage);
+        var offer = (now.Mode, string.Join(',', now.Languages), now.HotelLanguage, now.PlayerTextsPerMinute);
 
         var changed = _announced != offer;
         _announced = offer;
@@ -99,7 +99,12 @@ public sealed class Picks(CurrentConfig config, IClientMessages client, ClientSe
     private async ValueTask SendStateAsync(IPlayer player)
     {
         var (now, choice) = (config.Value, player.Data<Choice>());
-        var state = new StateMessage(now.Mode, now.Languages, now.LanguageOf(player), choice.Chat) { HotelLanguage = now.HotelLanguage, Picked = choice.Language != "" };
+        var state = new StateMessage(now.Mode, now.Languages, now.LanguageOf(player), choice.Chat)
+        {
+            HotelLanguage = now.HotelLanguage,
+            Picked = choice.Language != "",
+            TextsPerMinute = now.PlayerTextsPerMinute,
+        };
 
         if (await sender.TrySendAsync(player, state)) {
             _missed.Remove(player.Id);
