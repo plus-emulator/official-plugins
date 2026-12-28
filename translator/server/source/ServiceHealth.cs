@@ -21,12 +21,14 @@ public sealed class ServiceHealth(TimeProvider clock, IPluginLog log)
     private static readonly TimeSpan KeyPause = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan FailurePause = TimeSpan.FromSeconds(30);
 
-    private Pause? _pause;
+    private (PauseReason Reason, long From, TimeSpan Time)? _pause;
     private int _failuresInARow;
     private bool _warned;
 
     /// <summary>The pause that runs now, or null.</summary>
-    public Pause? Pause => _pause is { } pause && clock.GetUtcNow() < pause.Until ? pause : null;
+    public Pause? Pause => _pause is { } pause && Left > TimeSpan.Zero ? new Pause(pause.Reason, clock.GetUtcNow() + Left) : null;
+
+    private TimeSpan Left => _pause is { } pause ? pause.Time - clock.GetElapsedTime(pause.From) : TimeSpan.Zero;
 
     public void Record(TranslateReply reply)
     {
@@ -68,10 +70,8 @@ public sealed class ServiceHealth(TimeProvider clock, IPluginLog log)
     /// <summary>Calls run at the same time, so a short pause must not end a longer one.</summary>
     private void PauseFor(TimeSpan time, PauseReason reason)
     {
-        var until = clock.GetUtcNow() + time;
-
-        if (_pause == null || until > _pause.Until) {
-            _pause = new Pause(reason, until);
+        if (time > Left) {
+            _pause = (reason, clock.GetTimestamp(), time);
         }
     }
 }

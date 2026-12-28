@@ -33,6 +33,8 @@ public sealed record TranslateReply(CallResult Result)
 /// <summary>The calls to Azure Translator v3. It keeps no state, so any thread may use it.</summary>
 public sealed class AzureTranslator(TimeProvider clock)
 {
+    private static readonly TimeSpan ShortestRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LongestRetry = TimeSpan.FromHours(1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // One open connection for the whole process saves the time to connect for each line.
@@ -138,6 +140,10 @@ public sealed class AzureTranslator(TimeProvider clock)
     private static long? Metered(HttpResponseMessage response) =>
         response.Headers.TryGetValues("X-metered-usage", out var values) && long.TryParse(values.First(), out var metered) && metered >= 0 ? metered : null;
 
-    private TimeSpan? RetryAfter(HttpResponseMessage response) =>
-        response.Headers.RetryAfter is { } retry ? retry.Delta ?? retry.Date - clock.GetUtcNow() : null;
+    private TimeSpan? RetryAfter(HttpResponseMessage response)
+    {
+        var wait = response.Headers.RetryAfter is { } retry ? retry.Delta ?? retry.Date - clock.GetUtcNow() : null;
+
+        return wait < ShortestRetry ? ShortestRetry : wait > LongestRetry ? LongestRetry : wait;
+    }
 }
