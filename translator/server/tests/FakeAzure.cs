@@ -89,7 +89,7 @@ public sealed class FakeAzure : IAsyncDisposable
     public async Task GoOfflineAsync()
     {
         _listener.Stop();
-        await _loop;
+        await LoopEndAsync();
     }
 
     public void GoOnline()
@@ -120,9 +120,14 @@ public sealed class FakeAzure : IAsyncDisposable
         Release();
         _listener.Stop();
         _listener.Close();
+        await LoopEndAsync();
+    }
 
+    // A listener that stops while it waits for a request does not always end that wait.
+    private async Task LoopEndAsync()
+    {
         try {
-            await _loop;
+            await _loop.WaitAsync(TimeSpan.FromSeconds(2));
         }
         catch (Exception) {
             // The listener throws when it stops.
