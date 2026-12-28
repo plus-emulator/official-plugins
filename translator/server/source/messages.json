@@ -29,6 +29,10 @@
           "type": "PlayerId"
         },
         {
+          "name": "room",
+          "type": "RoomId"
+        },
+        {
           "name": "text",
           "type": "string"
         },

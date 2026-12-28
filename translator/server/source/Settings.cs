@@ -29,6 +29,12 @@ public sealed class TranslatorSettings
     /// <summary>0 means no limit.</summary>
     public int CharactersPerMinute { get; set; } = 30_000;
 
+    /// <summary>The characters of one speaker's lines. 0 means no limit.</summary>
+    public int PlayerCharactersPerMinute { get; set; } = 600;
+
+    /// <summary>0 means no limit.</summary>
+    public long DailyCharacters { get; set; } = 100_000;
+
     public bool TranslateWhispers { get; set; } = true;
 
     /// <summary>Kept between 300 and 5000.</summary>

@@ -25,3 +25,14 @@ public sealed class UsageRow
     public long Characters { get; set; }
     public long Calls { get; set; }
 }
+
+[Table("usage_day")]
+public sealed class DayUsageRow
+{
+    /// <summary>The day in UTC, such as <c>2026-12-07</c>.</summary>
+    [Key]
+    [MaxLength(10)]
+    public string Day { get; set; } = "";
+
+    public long Characters { get; set; }
+}

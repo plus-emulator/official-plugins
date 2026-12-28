@@ -15,7 +15,7 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello");
 
-        Assert.Equal([new LineMessage(frank.Id, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, default, "Hello", "[de] Hello", "en")], hans.Lines());
         Assert.Empty(frank.Lines());
     }
 
@@ -77,7 +77,7 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello", ChatKind.Shout);
 
-        Assert.Equal([new LineMessage(frank.Id, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, default, "Hello", "[de] Hello", "en")], hans.Lines());
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class DeliveryTests
         await hotel.WhisperAsync(frank, hans, "A secret");
         await hotel.SettleAsync();
 
-        Assert.Equal([new LineMessage(frank.Id, "A secret", "[de] A secret", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, default, "A secret", "[de] A secret", "en")], hans.Lines());
         Assert.Empty(greta.Lines());
         Assert.Empty(luca.Lines());
         Assert.Empty(frank.Lines());

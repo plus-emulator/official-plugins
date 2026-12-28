@@ -170,7 +170,7 @@ public sealed class Translations(
         }
 
         foreach (var player in listeners) {
-            await client.SendAsync(player, new LineMessage(chat.Player.Id, chat.Text, text, translation.From));
+            await client.SendAsync(player, new LineMessage(chat.Player.Id, default, chat.Text, text, translation.From));
         }
     }
 }

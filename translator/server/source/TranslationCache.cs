@@ -12,6 +12,9 @@ public sealed class TranslationCache(CurrentConfig config, TimeProvider clock)
     private readonly Dictionary<LineKey, (Translation? Translation, DateTimeOffset At)> _answers = [];
     private readonly Queue<(LineKey Key, DateTimeOffset At)> _oldestFirst = new();
 
+    /// <summary>The number of answers in memory.</summary>
+    public int Count => _answers.Count;
+
     public bool TryGet(LineKey key, out Translation? translation)
     {
         var known = _answers.TryGetValue(key, out var answer) && clock.GetUtcNow() - answer.At < config.Value.CacheTime;
