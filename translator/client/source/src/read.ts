@@ -13,7 +13,7 @@ const isLine = (value: unknown): value is string => typeof value === 'string' &&
 
 /** Each function gives null for a message that is not as the server part writes it. */
 export const readState = (body: unknown): StateMessage | null => {
-    const { mode, languages, language, chat, hotelLanguage, picked } = fieldsOf(body);
+    const { mode, languages, language, chat, hotelLanguage, picked, textsPerMinute } = fieldsOf(body);
 
     if (!MODES.includes(mode as string) || !Array.isArray(languages) || !languages.every(isCode) || typeof chat !== 'boolean') return null;
 
@@ -28,7 +28,8 @@ export const readState = (body: unknown): StateMessage | null => {
         chat,
         // An empty hotel language means that it is not known. Then the plugin leaves the hotel texts alone.
         hotelLanguage: offered(hotelLanguage),
-        picked: picked !== false
+        picked: picked !== false,
+        textsPerMinute: isId(textsPerMinute) ? textsPerMinute : 0
     };
 };
 

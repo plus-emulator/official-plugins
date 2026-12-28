@@ -9,8 +9,34 @@ const SEND_EVERY_MS = 500;
 /** How long a text waits for its answer before it is asked again. After the last wait, the plugin stops asking for it. */
 const ASK_AGAIN_AFTER_MS = [30_000, 120_000];
 
+/** A little more than the minute of the server part, because a message can travel faster than the one before it. */
+const MINUTE_MS = 61_000;
+
+/** Counts the hashes that went out in the last minute, for all languages together as the server part does. */
+const createPace = (volt: VoltPluginApi, onRoom: () => void) => {
+    let most = 0;
+    let sent = 0;
+
+    return {
+        /** Sets the most hashes for a minute. 0 means no limit. */
+        limit: (textsPerMinute: number) => {
+            most = textsPerMinute;
+        },
+        room: () => (most === 0 ? Infinity : Math.max(most - sent, 0)),
+        take: (hashes: number) => {
+            sent += hashes;
+            volt.timers.after(MINUTE_MS, () => {
+                sent -= hashes;
+                onRoom();
+            });
+        }
+    };
+};
+
+type Pace = ReturnType<typeof createPace>;
+
 /** The work for one language. A change of the language ends it, and a new one starts with nothing in memory. */
-const startSession = (volt: VoltPluginApi, cache: TextCache, language: string) => {
+const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, language: string) => {
     const waiting = new Map<string, string>();
     /** The hashes to ask for. Those in the first list were never asked, those in the second list once, and so on. */
     const queues: string[][] = [[], ...ASK_AGAIN_AFTER_MS.map(() => [])];
@@ -29,10 +55,11 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, language: string) =
     const askNext = () => {
         const asked = queues.findIndex((queue) => queue.length > 0);
 
-        if (isPausing || asked < 0) return;
+        if (isPausing || asked < 0 || pace.room() === 0) return;
 
-        const hashes = queues[asked].splice(0, MOST_HASHES);
+        const hashes = queues[asked].splice(0, Math.min(MOST_HASHES, pace.room()));
 
+        pace.take(hashes.length);
         volt.messages.send(messages.textsAsk, { hashes });
         isPausing = true;
         after(SEND_EVERY_MS, () => {
@@ -54,6 +81,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, language: string) =
 
     return {
         language,
+        askNext,
         add: (sources: string[]) => {
             const known: [string, string][] = [];
 
@@ -106,6 +134,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, language: string) =
 /** Shows the texts of the hotel in the language of the player, when the hotel offers that. */
 export const createHotelTexts = (volt: VoltPluginApi) => {
     const cache = createTextCache(volt);
+    const pace = createPace(volt, () => session?.askNext());
     let session: ReturnType<typeof startSession> | null = null;
     let drawn: string[] = [];
     let listener: PluginHandle | null = null;
@@ -118,7 +147,9 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
     listen();
 
     return {
-        setState: ({ mode, language, hotelLanguage }: StateMessage) => {
+        setState: ({ mode, language, hotelLanguage, textsPerMinute }: StateMessage) => {
+            pace.limit(textsPerMinute);
+
             const isOffered = (mode === 'Ui' || mode === 'Both') && hotelLanguage !== '';
             const wanted = isOffered && language !== hotelLanguage ? language : null;
 
@@ -137,12 +168,17 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
 
             listen();
 
-            if (wanted === null || session) return;
+            if (wanted === null) return;
+
+            if (session) {
+                session.askNext();
+                return;
+            }
 
             const newestFirst = drawn.reverse();
 
             drawn = [];
-            session = startSession(volt, cache, wanted);
+            session = startSession(volt, cache, pace, wanted);
             session.add(newestFirst);
         },
         answer: (message: TextsMessage) => session?.answer(message)

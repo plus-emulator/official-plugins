@@ -21,6 +21,7 @@ export interface StateMessage {
     readonly chat: boolean;
     readonly hotelLanguage: string;
     readonly picked: boolean;
+    readonly textsPerMinute: number;
 }
 
 export interface TextAnswer {
