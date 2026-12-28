@@ -92,7 +92,8 @@ public sealed class Picks(CurrentConfig config, IClientMessages client, ClientSe
 
     private async ValueTask SendStateAsync(IPlayer player)
     {
-        var state = new StateMessage(config.Value.Mode, config.Value.Languages, config.Value.LanguageOf(player), player.Data<Choice>().Chat);
+        var (now, choice) = (config.Value, player.Data<Choice>());
+        var state = new StateMessage(now.Mode, now.Languages, now.LanguageOf(player), choice.Chat) { HotelLanguage = now.HotelLanguage, Picked = choice.Language != "" };
 
         if (await sender.TrySendAsync(player, state)) {
             _missed.Remove(player.Id);
