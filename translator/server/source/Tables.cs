@@ -43,9 +43,9 @@ public sealed class DayUsageRow
 [Table("texts")]
 public sealed class TextRow
 {
-    /// <summary>The language and the hash of the hotel text, such as <c>de:0123456789abcdef</c>.</summary>
+    /// <summary>The hotel language, the language of the translation and the hash of the hotel text, such as <c>en&gt;de:0123456789abcdef</c>.</summary>
     [Key]
-    [MaxLength(40)]
+    [MaxLength(2 * Config.LongestCode + 18)]
     public string Id { get; set; } = "";
 
     /// <summary>Empty when the hotel text has no translation that can be shown.</summary>

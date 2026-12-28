@@ -46,9 +46,16 @@ public static partial class HotelText
             return null;
         }
 
-        var (sourceTags, _) = Split(source);
         var plain = Protected().Replace(answer, "$1");
-        var text = LineText.WithoutHidden(sourceTags.Count == 0 ? WebUtility.HtmlDecode(plain) : plain);
+
+        return Check(source, Split(source).Tags.Count == 0 ? WebUtility.HtmlDecode(plain) : plain);
+    }
+
+    /// <summary>The translation without hidden characters, or null when the client cannot show it in the place of the source.</summary>
+    public static string? Check(string source, string translation)
+    {
+        var text = LineText.WithoutHidden(translation);
+        var (sourceTags, _) = Split(source);
         var (tags, words) = Split(text);
         var usable = text != source
             && LineText.IsVisible(WebUtility.HtmlDecode(string.Concat(words)))

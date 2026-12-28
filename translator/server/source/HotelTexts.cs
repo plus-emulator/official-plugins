@@ -37,9 +37,10 @@ public sealed class HotelTexts(
     /// <summary>Nobody waits for a hotel text as for a chat line, so a call gets more time than one for chat.</summary>
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly record struct TextKey(string Language, string Hash)
+    /// <param name="From">The language of the hotel.</param>
+    private readonly record struct TextKey(string From, string Language, string Hash)
     {
-        public string RowId => $"{Language.ToLowerInvariant()}:{Hash}";
+        public string RowId => $"{From}>{Language}:{Hash}".ToLowerInvariant();
     }
 
     /// <summary>A text on its way to Azure.</summary>
@@ -82,7 +83,7 @@ public sealed class HotelTexts(
 
         foreach (var hash in hashes) {
             if (known.Find(hash) is { } text) {
-                unanswered.Add((new TextKey(language, hash), text));
+                unanswered.Add((new TextKey(now.HotelLanguage, language, hash), text));
             }
             else if (known.IsComplete) {
                 answers.Add(new TextAnswer(hash, ""));
@@ -93,7 +94,8 @@ public sealed class HotelTexts(
 
         foreach (var (key, text) in unanswered) {
             if (saved.TryGetValue(key.RowId, out var translation)) {
-                answers.Add(new TextAnswer(key.Hash, translation));
+                // The rules can be newer than the row.
+                answers.Add(new TextAnswer(key.Hash, HotelText.Check(text, translation) ?? ""));
             }
             else if (_waiting.TryGetValue(key, out var players)) {
                 players.Add(player);
@@ -112,9 +114,12 @@ public sealed class HotelTexts(
     {
         var now = config.Value;
 
-        foreach (var texts in _next.GroupBy(text => text.Key.Language).SelectMany(InCalls).ToList()) {
-            if (now.TextConnection is { } connection && health.Pause == null && budget.ReserveTexts(texts.Sum(text => text.Characters)) is { } reservation) {
-                _calls.Run(() => AskAsync(connection, now.HotelLanguage, texts, reservation));
+        foreach (var texts in _next.GroupBy(text => (text.Key.From, text.Key.Language)).SelectMany(InCalls).ToList()) {
+            if (now.TextConnection is { } connection
+                && texts[0].Key.From == now.HotelLanguage
+                && health.Pause == null
+                && budget.ReserveTexts(texts.Sum(text => text.Characters)) is { } reservation) {
+                _calls.Run(() => AskAsync(connection, texts, reservation));
 
                 continue;
             }
@@ -146,9 +151,9 @@ public sealed class HotelTexts(
         yield return call;
     }
 
-    private async Task AskAsync(Connection connection, string from, List<Outgoing> texts, Reservation reservation)
+    private async Task AskAsync(Connection connection, List<Outgoing> texts, Reservation reservation)
     {
-        var language = texts[0].Key.Language;
+        var (from, language, _) = texts[0].Key;
 
         try {
             var reply = await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout);

@@ -23,7 +23,7 @@ public sealed record Config
 {
     public static readonly TimeSpan LongestTimeout = TimeSpan.FromSeconds(5);
 
-    private const int LongestCode = 16;
+    public const int LongestCode = 16;
 
     public required TranslatorMode Mode { get; init; }
 
