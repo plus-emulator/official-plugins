@@ -35,6 +35,9 @@ public sealed class DayUsageRow
     public string Day { get; set; } = "";
 
     public long Characters { get; set; }
+
+    /// <summary>The part of <see cref="Characters"/> that went to Azure for hotel texts.</summary>
+    public long TextCharacters { get; set; }
 }
 
 [Table("texts")]
