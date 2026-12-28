@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -12,6 +11,8 @@ namespace Translator.Tests;
 public sealed record AzureCall(string Method, string Path, NameValueCollection Query, NameValueCollection Headers, string Body)
 {
     public IReadOnlyList<string> To => Query.GetValues("to") ?? [];
+
+    public bool IsHtml => Query["textType"] == "html";
 
     public IReadOnlyList<string> Texts => JsonNode.Parse(Body)!.AsArray()
         .Select(element => element!.AsObject().Single(property => property.Key.Equals("Text", StringComparison.OrdinalIgnoreCase)).Value!.GetValue<string>())
@@ -23,22 +24,14 @@ public sealed class FakeAzure : IAsyncDisposable
 {
     public const string Key = "4f9c1e7ab25d4c0e9b6a83d1f2c7e590";
 
-    private readonly HttpListener _listener = new();
+    private readonly LocalServer _server;
     private readonly ConcurrentQueue<AzureCall> _calls = new();
     private readonly ConcurrentDictionary<(string Text, string To), string> _translations = new();
-    private Task _loop;
     private volatile TaskCompletionSource? _held;
 
-    public FakeAzure()
-    {
-        var port = FreePort();
-        Url = $"http://127.0.0.1:{port}";
-        _listener.Prefixes.Add($"{Url}/");
-        _listener.Start();
-        _loop = Task.Run(LoopAsync);
-    }
+    public FakeAzure() => _server = new LocalServer(AnswerAsync);
 
-    public string Url { get; }
+    public string Url => _server.Url;
 
     public string ExpectedKey { get; set; } = Key;
 
@@ -83,6 +76,15 @@ public sealed class FakeAzure : IAsyncDisposable
 
     public string? RawLanguagesBody { get; set; }
 
+    /// <summary>The translation of one text as it was sent, to the asked language, when set. It wins over the default.</summary>
+    public Func<string, string, string>? Answer { get; set; }
+
+    /// <summary>The answer of translate has this many elements more than texts were sent. A negative number leaves some out.</summary>
+    public int ExtraElements { get; set; }
+
+    /// <summary>Which calls of translate <see cref="Hold"/> holds. Without it, all of them.</summary>
+    public Func<AzureCall, bool>? HoldOnly { get; set; }
+
     public IReadOnlyList<AzureCall> Calls => _calls.ToList();
 
     public IReadOnlyList<AzureCall> TranslateCalls => _calls.Where(call => call.Path.EndsWith("/translate", StringComparison.Ordinal)).ToList();
@@ -98,17 +100,9 @@ public sealed class FakeAzure : IAsyncDisposable
     public TaskCompletionSource Hold() => _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Refuses every connection until <see cref="GoOnline"/>.</summary>
-    public async Task GoOfflineAsync()
-    {
-        _listener.Stop();
-        await LoopEndAsync();
-    }
+    public Task GoOfflineAsync() => _server.StopAsync();
 
-    public void GoOnline()
-    {
-        _listener.Start();
-        _loop = Task.Run(LoopAsync);
-    }
+    public void GoOnline() => _server.Start();
 
     public void Release()
     {
@@ -130,46 +124,7 @@ public sealed class FakeAzure : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Release();
-        _listener.Stop();
-        _listener.Close();
-        await LoopEndAsync();
-    }
-
-    // A listener that stops while it waits for a request does not always end that wait.
-    private async Task LoopEndAsync()
-    {
-        try {
-            await _loop.WaitAsync(TimeSpan.FromSeconds(2));
-        }
-        catch (Exception) {
-            // The listener throws when it stops.
-        }
-    }
-
-    private static int FreePort()
-    {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-
-        return port;
-    }
-
-    private async Task LoopAsync()
-    {
-        while (_listener.IsListening) {
-            HttpListenerContext context;
-
-            try {
-                context = await _listener.GetContextAsync();
-            }
-            catch (Exception) {
-                return;
-            }
-
-            _ = Task.Run(() => AnswerAsync(context));
-        }
+        await _server.DisposeAsync();
     }
 
     private async Task AnswerAsync(HttpListenerContext context)
@@ -179,7 +134,7 @@ public sealed class FakeAzure : IAsyncDisposable
             var body = await new StreamReader(request.InputStream, Encoding.UTF8).ReadToEndAsync();
             var call = new AzureCall(request.HttpMethod, request.Url!.AbsolutePath, new NameValueCollection(request.QueryString), new NameValueCollection(request.Headers), body);
             var translate = call.Path.EndsWith("/translate", StringComparison.Ordinal);
-            var held = translate ? _held : null;
+            var held = translate && HoldOnly?.Invoke(call) != false ? _held : null;
             _calls.Enqueue(call);
 
             if (held != null) {
@@ -245,7 +200,10 @@ public sealed class FakeAzure : IAsyncDisposable
             return Error(400, 400036);
         }
 
-        var results = call.Texts.Select(text =>
+        var texts = call.Texts.ToList();
+        texts = ExtraElements < 0 ? texts.SkipLast(-ExtraElements).ToList() : [.. texts, .. Enumerable.Repeat("Extra", ExtraElements)];
+
+        var results = texts.Select(text =>
         {
             var result = new JsonObject();
 
@@ -255,7 +213,7 @@ public sealed class FakeAzure : IAsyncDisposable
 
             var asked = call.To.Where(to => !Omit.Contains(to));
             result["translations"] = new JsonArray((ReverseOrder ? asked.Reverse() : asked)
-                .Select(to => (JsonNode)new JsonObject { ["text"] = _translations.GetValueOrDefault((text, to), $"[{to}] {text}"), ["to"] = AnswerTo.GetValueOrDefault(to, to) })
+                .Select(to => (JsonNode)new JsonObject { ["text"] = Answer?.Invoke(text, to) ?? _translations.GetValueOrDefault((text, to), $"[{to}] {text}"), ["to"] = AnswerTo.GetValueOrDefault(to, to) })
                 .ToArray());
 
             return (JsonNode)result;

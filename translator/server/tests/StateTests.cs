@@ -281,4 +281,140 @@ public sealed class StateTests
         var warning = Assert.Single(hotel.Log, line => line.Level == PluginLogLevel.Warning);
         Assert.Contains(code, warning.Message);
     }
+
+    [Fact]
+    public async Task TheStateCarriesTheHotelLanguageAndWhetherThePlayerPicked()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, ("hotel_language", "nl"), ("languages", "en,de,nl"));
+        var frank = await hotel.JoinAsync("Frank");
+        Assert.Equal(("nl", false), (frank.State().HotelLanguage, frank.State().Picked));
+
+        await hotel.SendFromClientAsync(frank, new PickMessage("xx", true));
+        await hotel.ClientReadyAsync(frank);
+        Assert.False(frank.State().Picked);
+
+        await hotel.SendFromClientAsync(frank, new PickMessage("nl", true));
+        Assert.Equal(("nl", true), (frank.State().HotelLanguage, frank.State().Picked));
+
+        await hotel.ChangeAsync("hotel_language", "de");
+        Assert.Equal(("de", "nl", true), (frank.State().HotelLanguage, frank.State().Language, frank.State().Picked));
+    }
+
+    [Fact]
+    public async Task APlayerWhoseSavedLanguageLeftTheListStillHasPicked()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, ("languages", "en,de,fi"));
+        var frank = await hotel.JoinAsync("Frank", "fi");
+
+        await hotel.ChangeAsync("languages", "en,de");
+
+        Assert.Equal(("en", true), (frank.State().Language, frank.State().Picked));
+    }
+
+    private static string[] Lines(string status) => status.Split('\n');
+
+    private static string TextsLine(string status) =>
+        Assert.Single(Lines(status), line => line.Contains("hotel text", StringComparison.OrdinalIgnoreCase));
+
+    [Fact]
+    public async Task TheStatusHasOneMoreLineWithTheKnownTextsTheFilesAndTheCharactersOfToday()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var long1 = TextHotels.Letters('a', 200);
+        var long2 = TextHotels.Letters('b', 113);
+        var first = files.Texts("/one.json", [long1, long2, .. TextHotels.Numbered(1000, 12)]);
+        var second = files.Texts("/two.json", [.. TextHotels.Numbered(235, 14), "/not known", "123"]);
+        await using var hotel = await TextHotels.StartAsync(azure, $"{first} {second}", ("ui_daily_characters", "45678"));
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var staff = await hotel.StaffAsync();
+        await hotel.TranslateTextsAsync(hans, long1, long2);
+
+        var status = await hotel.StatusAsync(staff);
+
+        Assert.Equal(4, Lines(status).Length);
+        var line = TextsLine(status).Replace(",", "");
+        Assert.Matches(@"\b1237\b", line);
+        Assert.Matches(@"\b2\b", line);
+        Assert.Matches(@"\b313\b", line);
+        Assert.Matches(@"\b45678\b", line);
+    }
+
+    [Theory]
+    [InlineData("Off")]
+    [InlineData("Chat")]
+    public async Task TheStatusSaysThatHotelTextsAreOff(string mode)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, ("mode", mode));
+        var staff = await hotel.StaffAsync();
+
+        var status = await hotel.StatusAsync(staff);
+
+        Assert.Equal(4, Lines(status).Length);
+        Assert.Matches(@"(?i)\boff\b", TextsLine(status));
+    }
+
+    [Fact]
+    public async Task TheStatusNamesAFailedFileWithoutItsQueryOrPassword()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var addresses = $"{files.Address("/broken.json")}?token=s3cr3ttoken http://reader:s3cr3tpass@127.0.0.1:1/private.json {files.Texts("/good.json", "Good words")}";
+        await using var hotel = await TextHotels.StartAsync(azure, addresses);
+        var staff = await hotel.StaffAsync();
+
+        var status = await hotel.StatusAsync(staff);
+
+        Assert.Contains("broken.json", TextsLine(status));
+        Assert.Contains("private.json", TextsLine(status));
+        Assert.DoesNotContain("good.json", status);
+        Assert.DoesNotContain("s3cr3t", status);
+    }
+
+    [Fact]
+    public async Task TheStatusStillAnswersWhenManyFilesWithLongAddressesFail()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var addresses = Enumerable.Range(1, 20).Select(number => files.Address($"/missing{number:D2}-{new string('x', 120)}.json"));
+        await using var hotel = await TextHotels.StartAsync(azure, string.Join(' ', addresses));
+        var staff = await hotel.StaffAsync();
+
+        var status = await hotel.StatusAsync(staff);
+
+        Assert.Equal(4, Lines(status).Length);
+        Assert.Contains("missing", TextsLine(status));
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task NoLogLineOrStatusHoldsTheKeyOrAHotelText()
+    {
+        await using var azure = new FakeAzure { ErrorMessage = $"The key {FakeAzure.Key} and SECRETWORDS are not good." };
+        await using var files = new TextServer();
+        string[] texts = ["SECRETWORDS first %SECRETWORDS%", "SECRETWORDS second", "SECRETWORDS third"];
+        files.Add("/broken.json", "{ \"a\": SECRETWORDS");
+        await using var hotel = await TextHotels.StartAsync(azure, $"{files.Texts("/texts.json", texts)} {files.Address("/broken.json")}");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var staff = await hotel.StaffAsync();
+        azure.Answer = (_, _) => "<b>SECRETWORDS</b>";
+        await hotel.TranslateTextsAsync(hans, texts[0]);
+        azure.Answer = null;
+        azure.RawBody = $"<html>SECRETWORDS {FakeAzure.Key}";
+        await hotel.TranslateTextsAsync(hans, texts[1]);
+        azure.RawBody = null;
+        azure.FailWith = 401;
+        await hotel.TranslateTextsAsync(hans, texts[2]);
+
+        var status = await hotel.StatusAsync(staff);
+
+        Assert.Equal(3, azure.TextCalls().Count);
+        var written = string.Join('\n', hotel.Log.Select(line => line.Message).Append(status));
+        Assert.DoesNotContain("SECRETWORDS", written);
+        Assert.DoesNotContain(FakeAzure.Key, written);
+        Assert.Empty(hotel.Failures);
+    }
 }

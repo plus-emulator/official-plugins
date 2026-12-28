@@ -97,18 +97,18 @@ public sealed class ServiceTests
     }
 
     [Theory]
-    [InlineData("mode", "Off")]
-    [InlineData("mode", "Ui")]
-    [InlineData("azure_key", "")]
-    public async Task TheLanguagesAreAskedOnlyWhenChatTranslationIsOn(string setting, string off)
+    [InlineData("mode", "Off", 0)]
+    [InlineData("mode", "Chat", 1)]
+    [InlineData("mode", "Ui", 1)]
+    [InlineData("mode", "Both", 1)]
+    [InlineData("azure_key", "", 0)]
+    public async Task TheLanguagesAreAskedInEveryModeButOffAndOnlyWithAKey(string setting, string value, int asked)
     {
-        await using var unused = new FakeAzure();
-        await using var switchedOff = await Hotels.StartAsync(unused, (setting, off));
         await using var azure = new FakeAzure();
-        await using var switchedOn = await Hotels.StartAsync(azure);
+        await using var hotel = await Hotels.StartAsync(azure, (setting, value));
 
-        Assert.Single(azure.LanguageCalls);
-        Assert.Empty(unused.Calls);
+        Assert.Equal(asked, azure.LanguageCalls.Count);
+        Assert.Equal(asked, azure.Calls.Count);
     }
 
     [Theory]

@@ -140,7 +140,7 @@ public sealed class DeliveryTests
     [InlineData("mode", "Off", "Chat")]
     [InlineData("mode", "Ui", "Both")]
     [InlineData("azure_key", "", FakeAzure.Key)]
-    public async Task NothingIsAskedWhileChatTranslationIsOffAndSwitchingItOnNeedsNoRestart(string setting, string off, string on)
+    public async Task NoLineGoesToAzureWhileChatTranslationIsOffAndSwitchingItOnNeedsNoRestart(string setting, string off, string on)
     {
         await using var azure = new FakeAzure();
         await using var hotel = await Hotels.StartAsync(azure, (setting, off));
@@ -149,7 +149,9 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello");
 
-        Assert.Empty(azure.Calls);
+        // Mode Ui asks for the list of languages, and for nothing else.
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Equal(off == "Ui" ? 1 : 0, azure.Calls.Count);
         Assert.Empty(hans.Lines());
 
         await hotel.ChangeAsync(setting, on);

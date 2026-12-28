@@ -158,26 +158,35 @@ public sealed class SafetyTests
     }
 
     [Fact]
-    public async Task TheOnlyMessageFromAClientIsAPickAndItTranslatesNothing()
+    public async Task TheOnlyMessagesFromAClientAreAPickAndAnAskAndNeitherCarriesATextToTranslate()
     {
         var received = typeof(TranslatorPlugin).Assembly.GetTypes()
             .SelectMany(type => type.GetInterfaces())
             .Where(contract => contract.IsGenericType
                 && (contract.GetGenericTypeDefinition() == typeof(IMessageHandler<>) || contract.GetGenericTypeDefinition() == typeof(IRequestHandler<,>)))
             .Select(contract => contract.GetGenericArguments()[0]);
-        Assert.Equal([typeof(PickMessage)], received);
+        Assert.Equal([typeof(PickMessage), typeof(TextsAskMessage)], received.OrderBy(message => message.Name));
+        Assert.Equal(["Hashes"], typeof(TextsAskMessage).GetProperties().Select(property => property.Name));
 
         await using var azure = new FakeAzure();
-        await using var hotel = await Hotels.StartAsync(azure);
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync(azure, files.Texts("/texts.json", "Buy a chair"));
         var (frank, hans) = await TalkersAsync(hotel);
 
         await hotel.SendFromClientAsync(frank, new PickMessage("Translate this for me", true));
-        await hotel.SettleAsync();
+        await hotel.AskHashesAsync(hans, "Translate this for me");
+        var answers = await hotel.TranslateTextsAsync(hans, "Translate this for me");
+
+        Assert.Equal([""], answers);
         Assert.Empty(azure.TranslateCalls);
+        Assert.Equal(0, await hotel.Storage.Table<TextRow>().CountAsync());
+
+        Assert.Equal(["[de] Buy a chair"], await hotel.TranslateTextsAsync(hans, "Buy a chair"));
+        Assert.Equal(["Buy a chair"], azure.SentTexts());
 
         await hotel.ChatAsync(frank, "Hello");
-        Assert.Single(azure.TranslateCalls);
         Assert.Equal(["[de] Hello"], hans.Translated());
+        Assert.Equal(2, azure.TranslateCalls.Count);
     }
 
     private static async Task<List<string>> TranslationsOfAsync(string answer)
