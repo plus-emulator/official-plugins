@@ -220,7 +220,7 @@ public sealed class Translations(
 
         var text = LineText.Clean(filtered.Text);
 
-        if (filtered.HasBannedWord || text == "") {
+        if (filtered.HasBannedWord || !LineText.IsVisible(text)) {
             return;
         }
 

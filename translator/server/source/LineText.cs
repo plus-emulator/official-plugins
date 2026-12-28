@@ -11,7 +11,7 @@ public sealed record Translation(string Text, string From)
     {
         var text = LineText.Clean(answer);
 
-        return text == "" || LineText.SameLanguage(language, detected) || text.Equals(LineText.Clean(line), StringComparison.OrdinalIgnoreCase)
+        return !LineText.IsVisible(text) || LineText.SameLanguage(language, detected) || text.Equals(LineText.Clean(line), StringComparison.OrdinalIgnoreCase)
             ? null
             : new Translation(text, detected);
     }
@@ -24,11 +24,18 @@ public static partial class LineText
 
     private const int LongestTranslation = 1000;
 
+    /// <summary>Letters that draw as an empty place.</summary>
+    private static readonly int[] BlankLetters = [0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0];
+
     /// <summary>False for a command and for a line without a word, such as a number or a smiley.</summary>
     public static bool HasWords(string line) => !line.StartsWith(':') && line.EnumerateRunes().Count(Rune.IsLetter) >= FewestLetters;
 
     /// <summary>One line of plain text without spaces around it and without hidden characters, short enough for a chat bubble.</summary>
     public static string Clean(string text) => Cut(Breaks().Replace(Hidden().Replace(text, ""), " ").Trim(), LongestTranslation).TrimEnd();
+
+    /// <summary>False for a text that shows as nothing, such as joiners or blank letters alone.</summary>
+    public static bool IsVisible(string text) => text.EnumerateRunes().Any(rune =>
+        !BlankLetters.Contains(rune.Value) && (Rune.IsLetterOrDigit(rune) || Rune.IsNumber(rune) || Rune.IsPunctuation(rune) || Rune.IsSymbol(rune)));
 
     /// <summary>The line without spaces around it and with one space between words, so that extra spaces do not make another line.</summary>
     public static string OneSpaced(string line) => Spaces().Replace(line, " ").Trim();
