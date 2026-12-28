@@ -40,6 +40,7 @@ public sealed class AzureTranslator(TimeProvider clock)
     {
         AllowAutoRedirect = false,
         UseCookies = false,
+        UseProxy = false,
         ConnectTimeout = Config.LongestTimeout,
         PooledConnectionLifetime = TimeSpan.FromMinutes(30),
         PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10),
