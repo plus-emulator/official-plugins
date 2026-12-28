@@ -354,11 +354,7 @@ Only chat lines and hotel texts go to Microsoft. The plugin adds no names, ids o
 1. Download the new `translator.dll` over the old one, and restart the emulator, as in [Install](#install) step 1.
 2. Check with `:plugins list` in the hotel chat that the new version is `Active`.
 
-An update does not change the settings in `server_settings`. The first start saved the defaults of that time there. So a hotel that ran an earlier build can still have 600 in `player_texts_per_minute`. The default is now 3,000. To use it, run this SQL and type `:update settings` in the hotel chat:
-
-```sql
-UPDATE server_settings SET value = '3000' WHERE `key` = 'plugin.translator.player_texts_per_minute';
-```
+An update does not change the settings in `server_settings`. The first start saved the defaults of that time there.
 
 ## Remove
 
