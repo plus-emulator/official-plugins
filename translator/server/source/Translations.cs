@@ -133,13 +133,17 @@ public sealed class Translations(
 
         var deliveries = new List<Task>();
 
-        for (var i = 0; i < keys.Count; i++) {
-            _underWay.Remove(keys[i], out var waiting);
+        foreach (var key in keys) {
+            _underWay.Remove(key, out var waiting);
 
-            if (reply.Result is CallResult.Done or CallResult.Refused) {
-                var translation = reply.Result == CallResult.Done ? Translation.Of(keys[i].Line, keys[i].Language, reply.DetectedLanguage, reply.Texts[i]) : null;
-                cache.Add(keys[i], translation);
+            if (reply.Texts.TryGetValue(key.Language, out var text)) {
+                var translation = Translation.Of(key.Line, key.Language, reply.DetectedLanguage, text);
+                cache.Add(key, translation);
                 deliveries.AddRange(waiting!.Select(delivery => DeliverAsync(delivery, translation)));
+            }
+            else if (reply.Result == CallResult.Refused && keys.Count == 1) {
+                // One bad language refuses a call for several, so only a call for one language says something about the line.
+                cache.Add(key, null);
             }
         }
 

@@ -21,8 +21,8 @@ public sealed record TranslateReply(CallResult Result)
 {
     public string DetectedLanguage { get; init; } = "";
 
-    /// <summary>One text for each language that was asked, in the same order. Empty when the call is not <see cref="CallResult.Done"/>.</summary>
-    public IReadOnlyList<string> Texts { get; init; } = [];
+    /// <summary>The text for each asked language that Azure answered. Empty when the call is not <see cref="CallResult.Done"/>.</summary>
+    public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
 
     public TimeSpan? RetryAfter { get; init; }
 
@@ -55,7 +55,7 @@ public sealed class AzureTranslator(TimeProvider clock)
 
     private sealed record Line(Detected? DetectedLanguage, List<Target?>? Translations);
     private sealed record Detected(string? Language);
-    private sealed record Target(string? Text);
+    private sealed record Target(string? Text, string? To);
     private sealed record LanguageList(Dictionary<string, JsonElement>? Translation);
 
     public async Task<TranslateReply> TranslateAsync(Connection connection, string line, IReadOnlyCollection<string> languages, TimeSpan timeout)
@@ -75,7 +75,7 @@ public sealed class AzureTranslator(TimeProvider clock)
             var result = ResultOf(response.StatusCode);
 
             return result == CallResult.Done
-                ? Read(await response.Content.ReadAsStringAsync(cancel.Token), languages.Count) with { Metered = Metered(response) }
+                ? Read(await response.Content.ReadAsStringAsync(cancel.Token), languages) with { Metered = Metered(response) }
                 : new TranslateReply(result) { RetryAfter = RetryAfter(response) };
         }
         catch (Exception) {
@@ -115,15 +115,22 @@ public sealed class AzureTranslator(TimeProvider clock)
         _ => CallResult.Failed,
     };
 
-    private static TranslateReply Read(string body, int languages)
+    private static TranslateReply Read(string body, IReadOnlyCollection<string> languages)
     {
-        if (JsonSerializer.Deserialize<List<Line?>>(body, Json) is not [{ DetectedLanguage.Language: { } detected, Translations: { } targets }]) {
+        if (JsonSerializer.Deserialize<List<Line?>>(body, Json) is not [{ DetectedLanguage.Language: { } detected, Translations: { } targets }]
+            || !LineText.IsLanguageCode(detected)) {
             return new TranslateReply(CallResult.Failed);
         }
 
-        var texts = targets.Select(target => target?.Text).OfType<string>().ToList();
+        var texts = new Dictionary<string, string>();
 
-        return texts.Count == languages && targets.Count == languages
+        foreach (var language in languages) {
+            if (targets.Find(target => language.Equals(target?.To, StringComparison.OrdinalIgnoreCase))?.Text is { } text) {
+                texts[language] = text;
+            }
+        }
+
+        return texts.Count > 0
             ? new TranslateReply(CallResult.Done) { DetectedLanguage = detected, Texts = texts }
             : new TranslateReply(CallResult.Failed);
     }

@@ -40,6 +40,11 @@ public static partial class LineText
             || (first.Length == 1 || second.Length == 1) && first[0].Equals(second[0], StringComparison.OrdinalIgnoreCase);
     }
 
+    public static bool IsLanguageCode(string text) => LanguageCode().IsMatch(text);
+
+    [GeneratedRegex(@"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}\z")]
+    private static partial Regex LanguageCode();
+
     [GeneratedRegex(@"[\p{Cc}\p{Zl}\p{Zp}]+")]
     private static partial Regex Breaks();
 }
