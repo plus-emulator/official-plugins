@@ -116,6 +116,18 @@ public sealed class PluginWithPageCircle : TranslatorPlugin
     }
 }
 
+/// <summary>A catalogue page whose name and description are still placeholders.</summary>
+public sealed class PluginWithPlaceholderPage : TranslatorPlugin
+{
+    public override ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
+    {
+        context.Services.GetRequiredService<FakeHotel>().LoadCatalog(
+            new CatalogPageInfo(3, -1, "rare_dragon_lamp name", ["rare_dragon_lamp desc", "Only the finest wood."]));
+
+        return base.StartAsync(context, cancellation);
+    }
+}
+
 public sealed class KnownTextsTests
 {
     private const string Control = "Control text here";
@@ -407,6 +419,122 @@ public sealed class KnownTextsTests
         await using var _ = azure;
 
         Assert.Equal([known ? Translated(text) : "", Translated(Control)], answers);
+    }
+
+    [Theory]
+    [InlineData("hween_c21_chair desc")]
+    [InlineData("hween_c21_chair name")]
+    [InlineData("wf_cnd_triggerer_match desc")]
+    [InlineData("bc_quartercircle_6 name")]
+    [InlineData("CF_350_emergencyduck desc")]
+    [InlineData("rare_dragonlamp*4 name")]
+    [InlineData("a_b desc")]
+    [InlineData("1_2 name")]
+    public async Task APlaceholderTextOfFurniIsNotKnown(string text)
+    {
+        var (azure, answers) = await AskWithControlAsync(text);
+        await using var _ = azure;
+
+        Assert.Equal(["", Translated(Control)], answers);
+        Assert.Equal([Control], azure.SentTexts());
+    }
+
+    [Theory]
+    [InlineData("Room name")]
+    [InlineData("Short desc")]
+    [InlineData("chair desc")]
+    [InlineData("chair_1 description")]
+    [InlineData("chair_1 names")]
+    [InlineData("chair_1 Desc")]
+    [InlineData("chair_1 NAME")]
+    [InlineData("my_chair name tag")]
+    [InlineData("The my_chair desc")]
+    [InlineData("_chair desc")]
+    [InlineData("chair_ desc")]
+    [InlineData("my__chair desc")]
+    [InlineData("my-old_chair desc")]
+    [InlineData("my.old_chair name")]
+    [InlineData("my_chair  desc")]
+    [InlineData("my_chair\tdesc")]
+    [InlineData("my_chair\ndesc")]
+    [InlineData(" my_chair desc")]
+    [InlineData("my_chair desc ")]
+    [InlineData("my_chair desc\n")]
+    [InlineData("my_chair desc.")]
+    public async Task ATextThatOnlyLooksLikeAPlaceholderIsKnown(string text)
+    {
+        var (azure, answers) = await AskWithControlAsync(text);
+        await using var _ = azure;
+
+        Assert.Equal([Translated(text), Translated(Control)], answers);
+    }
+
+    [Fact]
+    public async Task PlaceholdersInFurnitureAndProductDataAreNotKnownAndNotCounted()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        files.Add("/furnidata.json", """
+            {
+              "roomitemtypes": { "furnitype": [ { "name": "hween_c21_chair name", "description": "hween_c21_chair desc" }, { "name": "Green chair", "description": "wf_cnd_triggerer_match desc" } ] },
+              "wallitemtypes": { "furnitype": [ { "name": "bc_quartercircle_6 name", "description": "A poster for the wall" } ] }
+            }
+            """);
+        files.Add("/productdata.json", """{ "productdata": { "product": [ { "code": "duck", "name": "CF_350_emergencyduck name", "description": "CF_350_emergencyduck desc" } ] } }""");
+        await using var hotel = await TextHotels.StartAsync(azure, $"{files.Address("/furnidata.json")} {files.Address("/productdata.json")}");
+        var staff = await hotel.StaffAsync();
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "hween_c21_chair name", "hween_c21_chair desc", "wf_cnd_triggerer_match desc",
+            "bc_quartercircle_6 name", "CF_350_emergencyduck name", "CF_350_emergencyduck desc");
+
+        Assert.Equal(["", "", "", "", "", ""], answers);
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Equal([Translated("Green chair"), Translated("A poster for the wall")],
+            await hotel.TranslateTextsAsync(hans, "Green chair", "A poster for the wall"));
+        Assert.Contains(" 2 texts are known,", await hotel.StatusAsync(staff));
+    }
+
+    [Fact]
+    public async Task PlaceholdersOfACataloguePageAreNotKnown()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync<PluginWithPlaceholderPage>(azure, "");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "rare_dragon_lamp name", "rare_dragon_lamp desc", "Only the finest wood.");
+
+        Assert.Equal(["", "", Translated("Only the finest wood.")], answers);
+        Assert.Equal(["Only the finest wood."], azure.SentTexts());
+    }
+
+    [Fact]
+    public async Task ASavedTranslationOfAPlaceholderIsNotSent()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync(azure, files.Texts("/texts.json", "hween_c21_chair desc", Control));
+        await hotel.SaveAsync("de", "hween_c21_chair desc", "Stuhl Beschreibung");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "hween_c21_chair desc", Control);
+
+        Assert.Equal(["", Translated(Control)], answers);
+    }
+
+    [Fact]
+    public async Task APlaceholderGetsNoAnswerWhileAFileIsUnread()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var addresses = $"{files.Texts("/texts.json", "hween_c21_chair desc", Control)} {files.Address("/missing.json")}";
+        await using var hotel = await TextHotels.StartAsync(azure, addresses);
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "hween_c21_chair desc", Control);
+
+        Assert.Equal([null, Translated(Control)], answers);
+        Assert.Equal([Control], azure.SentTexts());
     }
 
     [Fact]

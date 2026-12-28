@@ -226,14 +226,14 @@ public sealed class TextAskTests
     }
 
     [Theory]
-    [InlineData(null, 600)]
-    [InlineData("0", 900)]
-    public async Task APlayerGets600HashesAMinuteByDefaultAndAllOfThemWhenTheLimitIsOff(string? limit, int answered)
+    [InlineData(null, 3000)]
+    [InlineData("0", 3300)]
+    public async Task APlayerGets3000HashesAMinuteByDefaultAndAllOfThemWhenTheLimitIsOff(string? limit, int answered)
     {
         await using var world = await StartAsync(limit == null ? [] : [("player_texts_per_minute", limit)]);
         var hans = await world.Hotel.JoinAsync("Hans", "de");
 
-        for (var ask = 0; ask < 3; ask++) {
+        for (var ask = 0; ask < 11; ask++) {
             await world.Hotel.AskHashesAsync(hans, UnknownHashes(300, ask * 300));
         }
 

@@ -582,4 +582,143 @@ public sealed class TextLimitTests
         Assert.Equal([texts[0], texts[1]], world.Azure.SentTexts());
         Assert.Equal(2, world.Hans.TextAnswers().Count);
     }
+
+    private const string UiLimit =
+        "Hotel texts: at the limit in ui_daily_characters. Until the next day (UTC), only saved texts are translated.";
+
+    /// <summary>The last line of <c>:translator</c>.</summary>
+    private static async Task<string> TextsLineAsync(World world, FakePlayer staff) => (await world.Hotel.StatusAsync(staff)).Split('\n').Last();
+
+    /// <summary>A day with 100 characters for hotel texts, of which 90 are used and a text of 20 was not sent.</summary>
+    private static async Task<(World World, FakePlayer Staff)> RefusedAsync()
+    {
+        var world = await StartAsync([Text(90), Text(20, 'b'), Text(5, 'c')], ("ui_daily_characters", "100"));
+        var staff = await world.Hotel.StaffAsync();
+        Assert.Equal([Translated(Text(90))], await AsksAsync(world, world.Hans, Text(90)));
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, Text(20, 'b')));
+
+        return (world, staff);
+    }
+
+    [Fact]
+    public async Task TheStatusSaysThatHotelTextsAreAtTheirDailyLimitAndKeepsTheRestOfTheLine()
+    {
+        var (azure, files) = (new FakeAzure(), new TextServer());
+        var missing = files.Address("/missing.json");
+        var hotel = await TextHotels.StartAsync(azure, $"{files.Texts("/texts.json", Text(90), Text(20, 'b'))} {missing}", ("ui_daily_characters", "100"));
+        await using var world = await JoinAsync(azure, files, hotel);
+        var staff = await world.Hotel.StaffAsync();
+        await AsksAsync(world, world.Hans, Text(90));
+
+        await AsksAsync(world, world.Hans, Text(20, 'b'));
+
+        Assert.Equal($"{UiLimit} 2 texts are known, from 1 files and the catalogue. Characters on 2026-12-07: 90 (limit 100). Not read: {missing}",
+            await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheStatusStaysAtTheDailyLimitOfHotelTextsWhenASmallerTextStillFits()
+    {
+        var (world, staff) = await RefusedAsync();
+        await using var _ = world;
+
+        Assert.Equal([Translated(Text(5, 'c'))], await AsksAsync(world, world.Hans, Text(5, 'c')));
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+        await world.Hotel.AdvanceAsync(TimeSpan.FromHours(1));
+        await world.Hotel.SettleTextsAsync();
+
+        Assert.StartsWith(UiLimit, await TextsLineAsync(world, staff));
+        Assert.Contains("Chat translation: on.", await world.Hotel.StatusAsync(staff));
+    }
+
+    [Fact]
+    public async Task TheStatusSaysOnAgainOnTheNextUtcDayAfterTheDailyLimitOfHotelTexts()
+    {
+        var (azure, files) = (new FakeAzure(), new TextServer());
+        var beforeMidnight = new DateTimeOffset(2026, 12, 7, 23, 50, 0, TimeSpan.Zero);
+        var hotel = await Hotels.StartAsync(azure, beforeMidnight, ("mode", "Both"), ("ui_daily_characters", "100"),
+            ("text_files", files.Texts("/texts.json", Text(120))));
+        await hotel.SettleTextsAsync();
+        await using var world = await JoinAsync(azure, files, hotel);
+        var staff = await world.Hotel.StaffAsync();
+        await AsksAsync(world, world.Hans, Text(120));
+        Assert.StartsWith(UiLimit, await TextsLineAsync(world, staff));
+
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(11));
+
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData("mode", "Chat", "Hotel texts: off, because of the mode.")]
+    [InlineData("monthly_characters", "50", "Hotel texts: at the limit in monthly_characters.")]
+    [InlineData("daily_characters", "50", "Hotel texts: at the limit in daily_characters.")]
+    public async Task AnotherStateComesBeforeTheDailyLimitOfHotelTexts(string setting, string value, string state)
+    {
+        var (world, staff) = await RefusedAsync();
+        await using var _ = world;
+        Assert.StartsWith(UiLimit, await TextsLineAsync(world, staff));
+
+        await world.Hotel.ChangeAsync(setting, value);
+
+        Assert.StartsWith(state, await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task APauseComesBeforeTheDailyLimitOfHotelTextsWhichShowsAgainAfterIt()
+    {
+        var (world, staff) = await RefusedAsync();
+        await using var _ = world;
+        Assert.StartsWith(UiLimit, await TextsLineAsync(world, staff));
+        world.Azure.FailWith = 401;
+
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+
+        Assert.StartsWith("Hotel texts: paused until ", await TextsLineAsync(world, staff));
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(11));
+        Assert.StartsWith(UiLimit, await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task WithoutAnOwnDailyLimitTheStatusNeverSaysThatHotelTextsAreAtIt()
+    {
+        var (world, staff) = await RefusedAsync();
+        await using var _ = world;
+
+        await world.Hotel.ChangeAsync("ui_daily_characters", "0");
+
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData("monthly_characters")]
+    [InlineData("daily_characters")]
+    [InlineData("characters_per_minute")]
+    [InlineData(PlayerDayLimit)]
+    public async Task AHotelTextThatAnotherLimitStopsDoesNotPutTheStatusAtTheDailyLimitOfHotelTexts(string setting)
+    {
+        await using var world = await StartAsync([Text(150)], (setting, "100"), ("ui_daily_characters", "1000"));
+        var staff = await world.Hotel.StaffAsync();
+
+        Assert.Equal([null], await AsksAsync(world, world.Hans, Text(150)));
+
+        Assert.Empty(world.Azure.TextCalls());
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(429)]
+    public async Task ARefusalOfAzureDoesNotPutTheStatusAtTheDailyLimitOfHotelTexts(int status)
+    {
+        await using var world = await StartAsync([Text(20)], ("ui_daily_characters", "100"));
+        var staff = await world.Hotel.StaffAsync();
+        world.Azure.FailWith = status;
+
+        await AsksAsync(world, world.Hans, Text(20));
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(2));
+
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
 }

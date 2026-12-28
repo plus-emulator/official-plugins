@@ -419,7 +419,7 @@ public sealed class StateTests
     }
 
     [Theory]
-    [InlineData(null, 600)]
+    [InlineData(null, 3000)]
     [InlineData("120", 120)]
     [InlineData("0", 0)]
     [InlineData("-5", 0)]
