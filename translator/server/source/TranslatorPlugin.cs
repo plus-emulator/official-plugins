@@ -50,10 +50,10 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
     public ValueTask ExecuteAsync(CommandContext context)
     {
         var (now, month, day) = (config.Value, budget.Month, budget.Day);
-        context.Reply($"Chat translation: {StateOf(now, now.ChatConnection, "lines from memory")}. Mode: {now.Mode}. Azure key: {(now.Setup == Setup.NoKey ? "not set" : "set")}.");
+        context.Reply($"Chat translation: {StateOf(now, now.ChatConnection, "lines from memory", false)}. Mode: {now.Mode}. Azure key: {(now.Setup == Setup.NoKey ? "not set" : "set")}.");
         context.Reply(LineText.Cut($"Hotel language: {now.HotelLanguage}. Languages: {string.Join(", ", now.Languages)}.", LongestWhisper));
         context.Reply($"Characters in {month.Month}: {month.Characters} ({Limit(now.MonthlyCharacters)}), in {month.Calls} calls. On {day.Day}: {day.Characters} ({Limit(now.DailyCharacters)}).");
-        context.Reply(LineText.Cut($"Hotel texts: {StateOf(now, now.TextConnection, "saved texts")}.{(now.TextConnection == null ? "" : KnownNow(now, day))}", LongestWhisper));
+        context.Reply(LineText.Cut($"Hotel texts: {StateOf(now, now.TextConnection, "saved texts", budget.IsTextDayRefused)}.{(now.TextConnection == null ? "" : KnownNow(now, day))}", LongestWhisper));
 
         return ValueTask.CompletedTask;
     }
@@ -70,7 +70,8 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
 
     /// <param name="connection">Where these texts go, or null when the mode has them off.</param>
     /// <param name="kept">What is still translated at a limit.</param>
-    private string StateOf(Config now, Connection? connection, string kept) => now switch
+    /// <param name="isOwnDayRefused">The own limit of these texts refused a call on this day.</param>
+    private string StateOf(Config now, Connection? connection, string kept, bool isOwnDayRefused) => now switch
     {
         { Setup: Setup.EndpointRefused } => "off, because the endpoint in azure_endpoint is refused. It must be an https address of Azure Translator",
         { Setup: Setup.NoKey } => "off, because azure_key is empty",
@@ -79,6 +80,7 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
         _ when budget.IsMonthUsedUp => $"at the limit in monthly_characters. Until the next month (UTC), only {kept} are translated",
         _ when budget.IsDayUsedUp => $"at the limit in daily_characters. Until the next day (UTC), only {kept} are translated",
         _ when health.Pause is { } pause => $"paused until {pause.Until:yyyy-MM-dd HH:mm:ss} UTC, because {ReasonOf(pause.Reason)}",
+        _ when isOwnDayRefused => $"at the limit in ui_daily_characters. Until the next day (UTC), only {kept} are translated",
         _ => "on",
     };
 

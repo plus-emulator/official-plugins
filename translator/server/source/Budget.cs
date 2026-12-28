@@ -31,6 +31,7 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     private DayUsageRow _day = new();
     private Refusal? _monthRefusal;
     private Refusal? _dayRefusal;
+    private Refusal? _textDayRefusal;
 
     private string MonthNow => clock.GetUtcNow().ToString("yyyy-MM", CultureInfo.InvariantCulture);
     private string DayNow => clock.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -70,6 +71,9 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     public bool IsDayUsedUp =>
         _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, Day.Characters + LineText.FewestLetters);
 
+    /// <summary>The own limit of hotel texts refused a call on this day. Fewer texts can still fit.</summary>
+    public bool IsTextDayRefused => _textDayRefusal == new Refusal(Day.Day, config.Value.UiDailyCharacters);
+
     /// <summary>The characters of hotel texts that still fit in this minute.</summary>
     public long TextRoom
     {
@@ -94,8 +98,18 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     public Reservation? Reserve(PlayerId speaker, long lineCharacters, int languages) => Reserve(speaker, lineCharacters, lineCharacters * languages);
 
     /// <summary>Counts hotel texts that go to Azure for one language, or returns null when the call would pass a limit.</summary>
-    public Reservation? ReserveTexts(long characters) =>
-        Passes(config.Value.UiDailyCharacters, Day.TextCharacters + characters) ? null : Reserve(null, 0, characters);
+    public Reservation? ReserveTexts(long characters)
+    {
+        var limit = config.Value.UiDailyCharacters;
+
+        if (Passes(limit, Day.TextCharacters + characters)) {
+            _textDayRefusal = new Refusal(Day.Day, limit);
+
+            return null;
+        }
+
+        return Reserve(null, 0, characters);
+    }
 
     /// <summary>Counts what Azure billed for the call: nothing, the number that Azure gives, or else what was reserved.</summary>
     public void Settle(Reservation reservation, TranslateReply reply)
@@ -125,7 +139,7 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         }
     }
 
-    /// <summary>A limit that refused a line. It stays reached for that month or day.</summary>
+    /// <summary>A limit that refused a line or a call for hotel texts in that month or day.</summary>
     private sealed record Refusal(string Period, long Limit);
 
     private static bool Passes(long limit, long characters) => limit > 0 && characters > limit;
