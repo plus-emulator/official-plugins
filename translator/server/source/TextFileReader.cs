@@ -2,16 +2,25 @@ using System.Text.Json;
 
 namespace Translator;
 
+/// <summary>Why the plugin does not read a file to its end.</summary>
+public sealed class TextFileException(string reason) : Exception(reason)
+{
+    public static TextFileException TooLong() => new($"a value, a name or a comment in it is too long. The most is {TextFileReader.LongestValue / 1024 / 1024} MB");
+}
+
 /// <summary>
 /// Finds the texts in the JSON of a file that comes in pieces: the values of a flat object, and the names and descriptions
 /// of furniture data and product data.
 /// </summary>
 public sealed class TextFileReader(Action<string> found)
 {
+    /// <summary>The most bytes of a value, a name or a comment. The whole of it must be in memory at once.</summary>
+    public const int LongestValue = 1024 * 1024;
+
     // A character has at most 6 bytes in JSON.
     private const int LongestBytes = 6 * HotelText.LongestSource;
 
-    private JsonReaderState _state = new(new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+    private JsonReaderState _state = new(new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow, AllowTrailingCommas = true });
     private bool _isAtStart = true;
 
     /// <summary>The name of the list that the object of this moment can have: furnitype or product.</summary>
@@ -21,6 +30,7 @@ public sealed class TextFileReader(Action<string> found)
 
     /// <summary>Reads the next piece and returns how many of its bytes are done. The rest must come again at the start of the next piece.</summary>
     /// <exception cref="JsonException">The file is not correct JSON.</exception>
+    /// <exception cref="TextFileException">The piece has a value, a name or a comment that is too long.</exception>
     public int Read(ReadOnlySpan<byte> piece, bool isLast)
     {
         var mark = _isAtStart && piece.StartsWith("\uFEFF"u8) ? 3 : 0;
@@ -28,6 +38,14 @@ public sealed class TextFileReader(Action<string> found)
         var reader = new Utf8JsonReader(piece[mark..], isLast, _state);
 
         while (reader.Read()) {
+            if (reader.ValueSpan.Length > LongestValue) {
+                throw TextFileException.TooLong();
+            }
+
+            if (reader.TokenType == JsonTokenType.Comment) {
+                continue;
+            }
+
             if (reader.TokenType == JsonTokenType.String && _isBeforeText && reader.ValueSpan.Length <= LongestBytes) {
                 Add(ref reader);
             }

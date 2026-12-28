@@ -10,6 +10,10 @@ public sealed record TextFile(string Shown, Uri? Address)
 {
     private const int LargestBytes = 32 * 1024 * 1024;
     private const int LongestShown = 300;
+
+    /// <summary>Room for the longest value that is allowed, with the signs and spaces around it.</summary>
+    private const int LargestBuffer = TextFileReader.LongestValue + 64 * 1024;
+
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     // This client is not the one for Azure, so no key can go to the server of a file.
@@ -24,8 +28,6 @@ public sealed record TextFile(string Shown, Uri? Address)
         Timeout = System.Threading.Timeout.InfiniteTimeSpan,
         DefaultRequestHeaders = { { "User-Agent", "PlusEMU-Translator" } },
     };
-
-    private sealed class TooLargeException : Exception;
 
     public static IReadOnlyList<TextFile> ListOf(string addresses) =>
         addresses.Split([' ', ',', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Distinct().Select(Of).ToList();
@@ -54,8 +56,8 @@ public sealed record TextFile(string Shown, Uri? Address)
         catch (OperationCanceledException) {
             return $"it did not arrive within {Timeout.TotalSeconds} seconds";
         }
-        catch (TooLargeException) {
-            return $"it is larger than {LargestBytes / 1024 / 1024} MB";
+        catch (TextFileException e) {
+            return e.Message;
         }
         catch (JsonException) {
             // The text of the error can repeat a part of the file, so it goes nowhere.
@@ -76,7 +78,7 @@ public sealed record TextFile(string Shown, Uri? Address)
             total += read;
 
             if (total > LargestBytes) {
-                throw new TooLargeException();
+                throw new TextFileException($"it is larger than {LargestBytes / 1024 / 1024} MB");
             }
 
             var isLast = filled < buffer.Length;
@@ -89,9 +91,15 @@ public sealed record TextFile(string Shown, Uri? Address)
             filled -= used;
             buffer.AsSpan(used, filled).CopyTo(buffer);
 
-            if (used == 0) {
-                Array.Resize(ref buffer, 2 * buffer.Length);
+            if (used > 0) {
+                continue;
             }
+
+            if (buffer.Length == LargestBuffer) {
+                throw TextFileException.TooLong();
+            }
+
+            Array.Resize(ref buffer, Math.Min(2 * buffer.Length, LargestBuffer));
         }
     }
 
