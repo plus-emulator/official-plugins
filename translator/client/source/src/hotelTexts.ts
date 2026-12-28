@@ -35,8 +35,10 @@ const createPace = (volt: VoltPluginApi, onRoom: () => void) => {
 
 type Pace = ReturnType<typeof createPace>;
 
-/** The work for one language. A change of the language ends it, and a new one starts with nothing in memory. */
-const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, language: string) => {
+/** The work for one language. A change of the language or of the hotel language ends it, and a new one starts with nothing in memory. */
+const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLanguage: string, language: string) => {
+    // A translation belongs to the language that it was made from.
+    const saved = `${hotelLanguage}>${language}`;
     const waiting = new Map<string, string>();
     /** The hashes to ask for. Those in the first list were never asked, those in the second list once, and so on. */
     const queues: string[][] = [[], ...ASK_AGAIN_AFTER_MS.map(() => [])];
@@ -80,6 +82,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, languag
     };
 
     return {
+        hotelLanguage,
         language,
         askNext,
         add: (sources: string[]) => {
@@ -87,7 +90,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, languag
 
             for (const source of sources) {
                 const hash = textHash(source);
-                const text = cache.get(language, hash);
+                const text = cache.get(saved, hash);
 
                 if (text !== undefined) known.push([source, text]);
                 else if (!waiting.has(hash)) {
@@ -114,7 +117,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, languag
                 // An empty text means that there is no translation. Volt reports each text once, so it is not asked again.
                 if (!text) continue;
 
-                cache.put(language, hash, text);
+                cache.put(saved, hash, text);
                 translations.push([source, text]);
             }
 
@@ -153,7 +156,7 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
             const isOffered = (mode === 'Ui' || mode === 'Both') && hotelLanguage !== '';
             const wanted = isOffered && language !== hotelLanguage ? language : null;
 
-            if (session && session.language !== wanted) {
+            if (session && (session.language !== wanted || session.hotelLanguage !== hotelLanguage)) {
                 // Volt draws again only when a translation was on the screen, so the open texts go to the next language.
                 drawn = session.stop();
                 session = null;
@@ -178,7 +181,7 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
             const newestFirst = drawn.reverse();
 
             drawn = [];
-            session = startSession(volt, cache, pace, wanted);
+            session = startSession(volt, cache, pace, hotelLanguage, wanted);
             session.add(newestFirst);
         },
         answer: (message: TextsMessage) => session?.answer(message)

@@ -115,47 +115,48 @@ D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
 			});
 		}
 	};
-}, M = (e, t, n, r) => {
-	let i = /* @__PURE__ */ new Map(), a = [[], ...k.map(() => [])], o = /* @__PURE__ */ new Set(), s = !1, c = (t, n) => {
+}, M = (e, t, n, r, i) => {
+	let a = `${r}>${i}`, o = /* @__PURE__ */ new Map(), s = [[], ...k.map(() => [])], c = /* @__PURE__ */ new Set(), l = !1, u = (t, n) => {
 		let r = e.timers.after(t, () => {
-			o.delete(r), n();
+			c.delete(r), n();
 		});
-		o.add(r);
-	}, l = () => {
-		let t = a.findIndex((e) => e.length > 0);
-		if (s || t < 0 || n.room() === 0) return;
-		let r = a[t].splice(0, Math.min(D, n.room()));
-		n.take(r.length), e.messages.send(y.textsAsk, { hashes: r }), s = !0, c(O, () => {
-			s = !1, l();
-		}), t !== k.length && c(k[t], () => {
-			a[t + 1].push(...r.filter((e) => i.has(e))), l();
+		c.add(r);
+	}, d = () => {
+		let t = s.findIndex((e) => e.length > 0);
+		if (l || t < 0 || n.room() === 0) return;
+		let r = s[t].splice(0, Math.min(D, n.room()));
+		n.take(r.length), e.messages.send(y.textsAsk, { hashes: r }), l = !0, u(O, () => {
+			l = !1, d();
+		}), t !== k.length && u(k[t], () => {
+			s[t + 1].push(...r.filter((e) => o.has(e))), d();
 		});
-	}, u = (t) => {
+	}, f = (t) => {
 		t.length && e.hotelTexts.replace(Object.fromEntries(t));
 	};
 	return {
-		language: r,
-		askNext: l,
+		hotelLanguage: r,
+		language: i,
+		askNext: d,
 		add: (e) => {
 			let n = [];
-			for (let o of e) {
-				let e = v(o), s = t.get(r, e);
-				s === void 0 ? i.has(e) || (i.set(e, o), a[0].push(e)) : n.push([o, s]);
+			for (let r of e) {
+				let e = v(r), i = t.get(a, e);
+				i === void 0 ? o.has(e) || (o.set(e, r), s[0].push(e)) : n.push([r, i]);
 			}
-			u(n), l();
+			f(n), d();
 		},
 		answer: ({ language: e, texts: n }) => {
-			if (e !== r) return;
-			let a = [];
-			for (let { hash: e, text: o } of n) {
-				let n = i.get(e);
-				n !== void 0 && (i.delete(e), o && (t.put(r, e, o), a.push([n, o])));
+			if (e !== i) return;
+			let r = [];
+			for (let { hash: e, text: i } of n) {
+				let n = o.get(e);
+				n !== void 0 && (o.delete(e), i && (t.put(a, e, i), r.push([n, i])));
 			}
-			u(a);
+			f(r);
 		},
 		stop: () => {
-			for (let e of o) e.cancel();
-			return e.hotelTexts.clear(), [...i.values()];
+			for (let e of c) e.cancel();
+			return e.hotelTexts.clear(), [...o.values()];
 		}
 	};
 }, N = (e) => {
@@ -166,7 +167,7 @@ D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
 		setState: ({ mode: s, language: c, hotelLanguage: l, textsPerMinute: u }) => {
 			n.limit(u);
 			let d = (s === "Ui" || s === "Both") && l !== "", f = d && c !== l ? c : null;
-			if (r && r.language !== f && (i = r.stop(), r = null), !d) {
+			if (r && (r.language !== f || r.hotelLanguage !== l) && (i = r.stop(), r = null), !d) {
 				a?.remove(), a = null, i = [];
 				return;
 			}
@@ -176,7 +177,7 @@ D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
 				return;
 			}
 			let p = i.reverse();
-			i = [], r = M(e, t, n, f), r.add(p);
+			i = [], r = M(e, t, n, l, f), r.add(p);
 		},
 		answer: (e) => r?.answer(e)
 	};
