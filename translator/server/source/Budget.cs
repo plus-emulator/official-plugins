@@ -59,6 +59,12 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         }
     }
 
+    /// <summary>Not even the shortest line fits in the limit of the month any more.</summary>
+    public bool IsMonthUsedUp => Passes(config.Value.MonthlyCharacters, Month.Characters + LineText.FewestLetters);
+
+    /// <summary>Not even the shortest line fits in the limit of the day any more.</summary>
+    public bool IsDayUsedUp => Passes(config.Value.DailyCharacters, Day.Characters + LineText.FewestLetters);
+
     public async ValueTask LoadAsync()
     {
         _month = await storage.Table<UsageRow>().GetAsync(MonthNow) ?? new UsageRow { Month = MonthNow };

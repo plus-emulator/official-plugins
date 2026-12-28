@@ -19,10 +19,13 @@ public sealed record Translation(string Text, string From)
 
 public static partial class LineText
 {
+    /// <summary>No line with fewer letters goes to Azure.</summary>
+    public const int FewestLetters = 2;
+
     private const int LongestTranslation = 1000;
 
     /// <summary>False for a command and for a line without a word, such as a number or a smiley.</summary>
-    public static bool HasWords(string line) => !line.StartsWith(':') && line.EnumerateRunes().Count(Rune.IsLetter) >= 2;
+    public static bool HasWords(string line) => !line.StartsWith(':') && line.EnumerateRunes().Count(Rune.IsLetter) >= FewestLetters;
 
     /// <summary>One line of plain text without spaces around it and without hidden characters, short enough for a chat bubble.</summary>
     public static string Clean(string text) => Cut(Breaks().Replace(Hidden().Replace(text, ""), " ").Trim(), LongestTranslation).TrimEnd();

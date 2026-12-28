@@ -40,14 +40,15 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
 
     public ValueTask ExecuteAsync(CommandContext context)
     {
-        var (now, month) = (config.Value, budget.Month);
-        var limit = now.MonthlyCharacters == 0 ? "no limit" : $"limit {now.MonthlyCharacters}";
+        var (now, month, day) = (config.Value, budget.Month, budget.Day);
         context.Reply($"Chat translation: {StateOf(now)}. Mode: {now.Mode}. Azure key: {(now.Setup == Setup.NoKey ? "not set" : "set")}.");
         context.Reply(LineText.Cut($"Hotel language: {now.HotelLanguage}. Languages: {string.Join(", ", now.Languages)}.", LongestWhisper));
-        context.Reply($"Characters in {month.Month}: {month.Characters} ({limit}), in {month.Calls} calls.");
+        context.Reply($"Characters in {month.Month}: {month.Characters} ({Limit(now.MonthlyCharacters)}), in {month.Calls} calls. On {day.Day}: {day.Characters} ({Limit(now.DailyCharacters)}).");
 
         return ValueTask.CompletedTask;
     }
+
+    private static string Limit(long characters) => characters == 0 ? "no limit" : $"limit {characters}";
 
     private string StateOf(Config now) => now switch
     {
@@ -55,6 +56,8 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
         { Setup: Setup.NoKey } => "off, because azure_key is empty",
         { Setup: Setup.BadKey } => "off, because azure_key or azure_region has a character that cannot be in it",
         { ChatConnection: null } => "off, because of the mode",
+        _ when budget.IsMonthUsedUp => "at the limit in monthly_characters. Until the next month (UTC), only lines from memory are translated",
+        _ when budget.IsDayUsedUp => "at the limit in daily_characters. Until the next day (UTC), only lines from memory are translated",
         _ when health.Pause is { } pause => $"paused until {pause.Until:yyyy-MM-dd HH:mm:ss} UTC, because {ReasonOf(pause.Reason)}",
         _ => "on",
     };
