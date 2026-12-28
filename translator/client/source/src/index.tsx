@@ -77,11 +77,12 @@ export default definePlugin({
             return <Settings state={state.use()} picking={picking.use()} say={words.use()} pick={pick} />;
         };
 
-        const announce = (language: string) =>
+        const announce = ({ language, mode }: StateMessage) =>
             volt.notifications.bubble({
                 message: words.say('translator.started', {
                     language: languageName(language, language),
-                    settings: volt.text('widget.memenu.settings'),
+                    // With only chat translated, the menu keeps the word of the hotel.
+                    settings: mode === 'Chat' ? volt.text('widget.memenu.settings') : words.say('translator.settings'),
                     title: tabLabel
                 })
             });
@@ -104,7 +105,7 @@ export default definePlugin({
 
             if (toAnnounce === next.language) {
                 toAnnounce = '';
-                announce(next.language);
+                announce(next);
             }
         });
 

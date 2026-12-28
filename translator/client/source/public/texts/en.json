@@ -1,5 +1,6 @@
 {
     "translator.title": "Translation",
+    "translator.settings": "Settings",
     "translator.language": "Your language",
     "translator.language.chat": "Chat is translated into this language.",
     "translator.language.ui": "The hotel is shown in this language.",
