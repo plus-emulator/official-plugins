@@ -28,6 +28,9 @@ public sealed record TranslateReply(CallResult Result)
 
     /// <summary>The characters that Azure counted, or null when it did not say.</summary>
     public long? Metered { get; init; }
+
+    /// <summary>Azure did not translate the line, so it does not bill the call.</summary>
+    public bool Unbilled { get; init; }
 }
 
 /// <summary>The calls to Azure Translator v3. It keeps no state, so any thread may use it.</summary>
@@ -78,7 +81,10 @@ public sealed class AzureTranslator(TimeProvider clock)
 
             return result == CallResult.Done
                 ? Read(await response.Content.ReadAsStringAsync(cancel.Token), languages) with { Metered = Metered(response) }
-                : new TranslateReply(result) { RetryAfter = RetryAfter(response) };
+                : new TranslateReply(result) { RetryAfter = RetryAfter(response), Unbilled = IsUnbilled(response.StatusCode) };
+        }
+        catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError) {
+            return new TranslateReply(CallResult.Failed) { Unbilled = true };
         }
         catch (Exception) {
             // Lines wait for this reply, so every error must end as one. Its text could repeat the key, so it goes nowhere.
@@ -116,6 +122,9 @@ public sealed class AzureTranslator(TimeProvider clock)
         HttpStatusCode.TooManyRequests => CallResult.TooManyCalls,
         _ => CallResult.Failed,
     };
+
+    private static bool IsUnbilled(HttpStatusCode status) => status
+        is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests;
 
     private static TranslateReply Read(string body, IReadOnlyCollection<string> languages)
     {

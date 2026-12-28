@@ -89,8 +89,16 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         return reservation;
     }
 
-    /// <summary>Takes over the number of characters that Azure counted for the call.</summary>
-    public void Correct(Reservation reservation, long metered) => Count(reservation, metered);
+    /// <summary>Takes over the number of characters that Azure counted for the call. A wrong number of Azure must not empty or fill the count.</summary>
+    public void Correct(Reservation reservation, long metered) =>
+        Count(reservation, Math.Clamp(metered, reservation.Characters, 2 * reservation.Characters));
+
+    /// <summary>Takes the characters of a call that Azure did not bill out of every count.</summary>
+    public void GiveBack(Reservation reservation)
+    {
+        reservation.LineCharacters = 0;
+        Count(reservation, 0);
+    }
 
     public ValueTask RunAsync(CancellationToken cancellation) => SaveAsync();
 

@@ -122,7 +122,10 @@ public sealed class Translations(
 
     private async ValueTask FinishAsync(Connection connection, List<LineKey> keys, Reservation reservation, TranslateReply reply)
     {
-        if (reply.Metered is { } metered) {
+        if (reply.Unbilled) {
+            budget.GiveBack(reservation);
+        }
+        else if (reply.Metered is { } metered) {
             budget.Correct(reservation, metered);
         }
 
