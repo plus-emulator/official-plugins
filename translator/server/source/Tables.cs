@@ -36,3 +36,16 @@ public sealed class DayUsageRow
 
     public long Characters { get; set; }
 }
+
+[Table("texts")]
+public sealed class TextRow
+{
+    /// <summary>The language and the hash of the hotel text, such as <c>de:0123456789abcdef</c>.</summary>
+    [Key]
+    [MaxLength(40)]
+    public string Id { get; set; } = "";
+
+    /// <summary>Empty when the hotel text has no translation that can be shown.</summary>
+    [MaxLength(8000)]
+    public string Text { get; set; } = "";
+}

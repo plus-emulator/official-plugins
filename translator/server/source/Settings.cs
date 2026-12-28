@@ -44,4 +44,14 @@ public sealed class TranslatorSettings
     public int CacheLines { get; set; } = 20_000;
 
     public int CacheMinutes { get; set; } = 720;
+
+    /// <summary>The addresses of the text files of the hotel, split by spaces, commas or line breaks.</summary>
+    [MaxLength(4000)]
+    public string TextFiles { get; set; } = "";
+
+    /// <summary>The characters of hotel texts that go to Azure in one day. 0 means no own limit.</summary>
+    public long UiDailyCharacters { get; set; } = 30_000;
+
+    /// <summary>The hashes that one player can ask for in a minute. 0 means no limit.</summary>
+    public int PlayerTextsPerMinute { get; set; } = 600;
 }

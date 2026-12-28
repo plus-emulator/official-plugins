@@ -4,8 +4,14 @@ namespace Translator;
 
 /// <param name="Languages">The languages that a player can pick.</param>
 /// <param name="Chat">The player gets translations of chat lines.</param>
+/// <param name="HotelLanguage">The language of the hotel texts. A player with this language needs no translation of them.</param>
+/// <param name="Picked">The player picked a language before.</param>
 [Message("translator.state")]
-public sealed record StateMessage(TranslatorMode Mode, IReadOnlyList<string> Languages, string Language, bool Chat);
+public sealed record StateMessage(TranslatorMode Mode, IReadOnlyList<string> Languages, string Language, bool Chat)
+{
+    public string HotelLanguage { get; init; } = "";
+    public bool Picked { get; init; }
+}
 
 [Message("translator.pick")]
 public sealed record PickMessage(string Language, bool Chat);
@@ -14,6 +20,18 @@ public sealed record PickMessage(string Language, bool Chat);
 /// <param name="From">The language that the service detected.</param>
 [Message("translator.line")]
 public sealed record LineMessage(PlayerId Sender, RoomId Room, string Text, string Translation, string From);
+
+/// <summary>Asks for the translations of hotel texts. The client never sends a text, only the hash of a text that the hotel has.</summary>
+/// <param name="Hashes">At most 300 hashes, as <see cref="TextHash.Of"/> writes them.</param>
+[Message("translator.texts.ask")]
+public sealed record TextsAskMessage(IReadOnlyList<string> Hashes);
+
+/// <param name="Text">The translation. Empty when this text has no translation, so the client does not ask again.</param>
+public sealed record TextAnswer(string Hash, string Text);
+
+/// <param name="Language">The language of the translations.</param>
+[Message("translator.texts")]
+public sealed record TextsMessage(string Language, IReadOnlyList<TextAnswer> Texts);
 
 public sealed class ClientSender(IClientMessages client, TimeProvider clock, IPluginLog log)
 {

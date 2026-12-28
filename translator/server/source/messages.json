@@ -11,12 +11,20 @@
     {
       "name": "translator.state",
       "type": "StateMessage"
+    },
+    {
+      "name": "translator.texts",
+      "type": "TextsMessage"
     }
   ],
   "fromClient": [
     {
       "name": "translator.pick",
       "type": "PickMessage"
+    },
+    {
+      "name": "translator.texts.ask",
+      "type": "TextsAskMessage"
     }
   ],
   "requests": [],
@@ -77,6 +85,49 @@
         {
           "name": "chat",
           "type": "bool"
+        },
+        {
+          "name": "hotelLanguage",
+          "type": "string"
+        },
+        {
+          "name": "picked",
+          "type": "bool"
+        }
+      ]
+    },
+    "TextAnswer": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "hash",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ]
+    },
+    "TextsAskMessage": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "hashes",
+          "type": "string[]"
+        }
+      ]
+    },
+    "TextsMessage": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "language",
+          "type": "string"
+        },
+        {
+          "name": "texts",
+          "type": "TextAnswer[]"
         }
       ]
     },
