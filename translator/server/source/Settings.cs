@@ -1,0 +1,41 @@
+using Plus.Plugin;
+
+namespace Translator;
+
+public enum TranslatorMode
+{
+    Off,
+    Chat,
+    Ui,
+    Both,
+}
+
+[Settings]
+public sealed class TranslatorSettings
+{
+    public TranslatorMode Mode { get; set; } = TranslatorMode.Chat;
+    public string AzureKey { get; set; } = "";
+    public string AzureRegion { get; set; } = "";
+    public string AzureEndpoint { get; set; } = "https://api.cognitive.microsofttranslator.com";
+
+    /// <summary>Language codes, split by commas.</summary>
+    public string Languages { get; set; } = "en,de,es,fi,fr,it,nl,pt,tr";
+
+    public string HotelLanguage { get; set; } = "en";
+
+    /// <summary>0 means no limit.</summary>
+    public long MonthlyCharacters { get; set; } = 1_900_000;
+
+    /// <summary>0 means no limit.</summary>
+    public int CharactersPerMinute { get; set; } = 30_000;
+
+    public bool TranslateWhispers { get; set; } = true;
+
+    /// <summary>Kept between 300 and 5000.</summary>
+    public int TimeoutMs { get; set; } = 1500;
+
+    /// <summary>Kept between 0 and 200000.</summary>
+    public int CacheLines { get; set; } = 20_000;
+
+    public int CacheMinutes { get; set; } = 720;
+}

@@ -1,0 +1,89 @@
+{
+  "$comment": "Written by the build from the [Message] records. Do not edit.",
+  "format": 1,
+  "plugin": "translator",
+  "messages": 1,
+  "toClient": [
+    {
+      "name": "translator.line",
+      "type": "LineMessage"
+    },
+    {
+      "name": "translator.state",
+      "type": "StateMessage"
+    }
+  ],
+  "fromClient": [
+    {
+      "name": "translator.pick",
+      "type": "PickMessage"
+    }
+  ],
+  "requests": [],
+  "types": {
+    "LineMessage": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "sender",
+          "type": "PlayerId"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "translation",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        }
+      ]
+    },
+    "PickMessage": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "language",
+          "type": "string"
+        },
+        {
+          "name": "chat",
+          "type": "bool"
+        }
+      ]
+    },
+    "StateMessage": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "mode",
+          "type": "TranslatorMode"
+        },
+        {
+          "name": "languages",
+          "type": "string[]"
+        },
+        {
+          "name": "language",
+          "type": "string"
+        },
+        {
+          "name": "chat",
+          "type": "bool"
+        }
+      ]
+    },
+    "TranslatorMode": {
+      "kind": "enum",
+      "members": [
+        "Off",
+        "Chat",
+        "Ui",
+        "Both"
+      ]
+    }
+  }
+}
