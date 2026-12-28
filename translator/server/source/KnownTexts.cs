@@ -106,14 +106,24 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         _loading = loading;
         _loads.Run(async () =>
         {
-            // The queue takes over each file at once, so that the memory never has the old and the new texts of all files together.
-            foreach (var file in files) {
-                loaded = await ReadAsync(loaded, file, loading.Token);
-                Post(loaded, null);
-            }
+            try {
+                // The queue takes over each file at once, so that the memory never has the old and the new texts of all files together.
+                foreach (var file in files) {
+                    loaded = await ReadAsync(loaded, file, loading.Token);
+                    Post(loaded, null);
+                }
 
-            // The catalogue has only the texts that no file has, so it is read again after the files.
-            Post(await ReadCatalogueAsync(loaded), files);
+                // The catalogue has only the texts that no file has, so it is read again after the files.
+                Post(await ReadCatalogueAsync(loaded), files);
+            }
+            catch (Exception e) {
+                queue.Post(_ =>
+                {
+                    Fail(loading, files, e.GetType().Name);
+
+                    return ValueTask.CompletedTask;
+                });
+            }
         });
 
         void Post(Loaded next, IReadOnlyList<TextFile>? done) => queue.Post(_ =>
@@ -161,17 +171,33 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
         _loaded = loaded;
 
-        if (done == null) {
+        if (done != null) {
+            End(done);
+        }
+    }
+
+    /// <summary>Ends a load that stopped with an unexpected error. All its files count as failed, so they are tried again.</summary>
+    private void Fail(CancellationTokenSource loading, IReadOnlyList<TextFile> files, string error)
+    {
+        if (loading != _loading) {
             return;
         }
 
+        log.Warning($"Reading the hotel texts ended with an unexpected error ({error}). The plugin tries it again within about {FileRetry.TotalMinutes} minutes.");
+        var failed = files.Except(_loaded.Failed.Select(earlier => earlier.File)).Select(file => new FailedFile(file, "an unexpected error"));
+        _loaded = _loaded with { Revision = null, IsCatalogueRead = false, Failed = [.. _loaded.Failed, .. failed] };
+        End(files);
+    }
+
+    private void End(IReadOnlyList<TextFile> files)
+    {
         _loading = null;
 
-        if (done.Count > 0) {
+        if (files.Count > 0) {
             _filesTriedAt = clock.GetTimestamp();
         }
 
-        if (done.Count == ReadableFiles.Count) {
+        if (files.Count == ReadableFiles.Count) {
             _filesReadAt = clock.GetTimestamp();
         }
     }

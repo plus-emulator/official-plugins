@@ -55,6 +55,7 @@ public sealed class HotelTexts(
     private readonly SideWork _calls = new();
     private readonly AskLimit _limit = new(clock);
     private readonly RareWarning _saveWarning = new(clock, log);
+    private readonly RareWarning _callWarning = new(clock, log);
 
     // Each text that waits for the next job or for the answer of Azure, with the players who asked for it.
     private readonly Dictionary<TextKey, HashSet<IPlayer>> _waiting = [];
@@ -148,14 +149,27 @@ public sealed class HotelTexts(
     private async Task AskAsync(Connection connection, string from, List<Outgoing> texts, Reservation reservation)
     {
         var language = texts[0].Key.Language;
-        var reply = await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout);
-        var translations = reply.HotelTexts.Select((answer, index) => HotelText.Read(texts[index].Source, answer) ?? "").ToList();
-        queue.Post(_ => FinishAsync(connection, language, texts, reservation, reply, translations));
+
+        try {
+            var reply = await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout);
+            var translations = reply.HotelTexts.Select((answer, index) => HotelText.Read(texts[index].Source, answer) ?? "").ToList();
+            queue.Post(_ => FinishAsync(connection, language, texts, reservation, reply, translations));
+        }
+        catch (Exception e) {
+            // The texts would wait for ever for a call that never finishes.
+            queue.Post(_ =>
+            {
+                _callWarning.Write($"A call for hotel texts ended with an unexpected error ({e.GetType().Name}). The log shows this at most once a minute.");
+
+                return FinishAsync(connection, language, texts, reservation, new TranslateReply(CallResult.Failed), []);
+            });
+        }
     }
 
     /// <param name="translations">The translation of each text, or nothing when the call failed.</param>
     private async ValueTask FinishAsync(Connection connection, string language, List<Outgoing> texts, Reservation reservation, TranslateReply reply, List<string> translations)
     {
+        var asked = texts.Select(text => _waiting.Remove(text.Key, out var players) ? players : []).ToList();
         budget.Settle(reservation, reply);
 
         // An answer to an old key says nothing about the new one.
@@ -163,7 +177,6 @@ public sealed class HotelTexts(
             health.Record(reply);
         }
 
-        var asked = texts.Select(text => _waiting.Remove(text.Key, out var players) ? players : []).ToList();
         await Task.WhenAll(translations.Select((translation, index) => SaveAsync(new TextRow { Id = texts[index].Key.RowId, Text = translation })));
         var answers = translations.SelectMany((translation, index) => asked[index].Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation))));
 
