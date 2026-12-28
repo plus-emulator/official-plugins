@@ -202,7 +202,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             var texts = new TextCollection(before.Texts.Parts.SkipLast(1));
             texts.Start(null);
 
-            foreach (var text in pages.Pages.SelectMany(page => page.Texts.Prepend(page.Caption))) {
+            foreach (var text in OpenPages(pages.Pages).SelectMany(page => page.Texts.Prepend(page.Caption))) {
                 texts.Add(text);
             }
 
@@ -212,5 +212,20 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             // A page that is too large stays too large until the hotel loads another catalogue.
             return before with { Revision = e is PluginCallException { Error: CallError.Invalid } ? revision : null };
         }
+    }
+
+    /// <summary>The pages that every player can open. A page is open only when all pages above it are open and in the list.</summary>
+    private static List<CatalogPageInfo> OpenPages(IReadOnlyList<CatalogPageInfo> pages)
+    {
+        var (below, seen) = (pages.ToLookup(page => page.ParentId), new HashSet<int>());
+        var open = OpenBelow(-1).ToList();
+
+        for (var i = 0; i < open.Count; i++) {
+            open.AddRange(OpenBelow(open[i].Id));
+        }
+
+        return open;
+
+        IEnumerable<CatalogPageInfo> OpenBelow(int parent) => below[parent].Where(page => page.RequiredPermission == "" && seen.Add(page.Id));
     }
 }
