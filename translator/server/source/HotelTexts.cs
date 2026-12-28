@@ -25,6 +25,9 @@ public sealed class HotelTexts(
     private const int MostTextsInCall = 100;
     private const int MostCharactersInCall = 10_000;
 
+    /// <summary>The texts without an answer that the plugin remembers.</summary>
+    private const int MostUnanswered = 10_000;
+
     /// <summary>Storage answers a query with at most 1 MB, and a row can have 24 KB.</summary>
     private const int RowsInQuery = 40;
 
@@ -62,6 +65,9 @@ public sealed class HotelTexts(
     private readonly Dictionary<TextKey, HashSet<IPlayer>> _waiting = [];
     private readonly List<Outgoing> _next = [];
 
+    // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
+    private readonly HashSet<TextKey> _unanswered = [];
+
     /// <summary>Ends when the downloads and calls that run beside the plugin's queue are done and have handed their results to it.</summary>
     public Task IdleAsync() => Task.WhenAll(known.IdleAsync(), _calls.IdleAsync());
 
@@ -96,6 +102,9 @@ public sealed class HotelTexts(
             if (saved.TryGetValue(key.RowId, out var translation)) {
                 // The rules can be newer than the row.
                 answers.Add(new TextAnswer(key.Hash, HotelText.Check(text, translation) ?? ""));
+            }
+            else if (_unanswered.Contains(key)) {
+                answers.Add(new TextAnswer(key.Hash, ""));
             }
             else if (_waiting.TryGetValue(key, out var players)) {
                 players.Add(player);
@@ -157,7 +166,7 @@ public sealed class HotelTexts(
 
         try {
             var reply = await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout);
-            var translations = reply.HotelTexts.Select((answer, index) => HotelText.Read(texts[index].Source, answer) ?? "").ToList();
+            var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
             queue.Post(_ => FinishAsync(connection, language, texts, reservation, reply, translations));
         }
         catch (Exception e) {
@@ -171,8 +180,8 @@ public sealed class HotelTexts(
         }
     }
 
-    /// <param name="translations">The translation of each text, or nothing when the call failed.</param>
-    private async ValueTask FinishAsync(Connection connection, string language, List<Outgoing> texts, Reservation reservation, TranslateReply reply, List<string> translations)
+    /// <param name="translations">The translation of each text, with null where Azure gave an empty answer. It has nothing when the call failed.</param>
+    private async ValueTask FinishAsync(Connection connection, string language, List<Outgoing> texts, Reservation reservation, TranslateReply reply, List<string?> translations)
     {
         var asked = texts.Select(text => _waiting.Remove(text.Key, out var players) ? players : []).ToList();
         budget.Settle(reservation, reply);
@@ -182,8 +191,19 @@ public sealed class HotelTexts(
             health.Record(reply);
         }
 
-        await Task.WhenAll(translations.Select((translation, index) => SaveAsync(new TextRow { Id = texts[index].Key.RowId, Text = translation })));
-        var answers = translations.SelectMany((translation, index) => asked[index].Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation))));
+        var saves = new List<Task>();
+
+        foreach (var (text, translation) in texts.Zip(translations)) {
+            if (translation != null) {
+                saves.Add(SaveAsync(new TextRow { Id = text.Key.RowId, Text = translation }));
+            }
+            else if (_unanswered.Count < MostUnanswered) {
+                _unanswered.Add(text.Key);
+            }
+        }
+
+        await Task.WhenAll(saves);
+        var answers = translations.SelectMany((translation, index) => asked[index].Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation ?? ""))));
 
         foreach (var own in answers.GroupBy(answer => answer.Player, answer => answer.Answer)) {
             await SendAsync(own.Key, language, own);
