@@ -1,3 +1,5 @@
+using Plus.Plugin;
+
 namespace Translator;
 
 /// <summary>A line as the room saw it, and the language that it is translated to.</summary>
@@ -5,19 +7,20 @@ public readonly record struct LineKey(string Line, string Language);
 
 /// <summary>
 /// The answers of the last lines. An answer of null means that there is nothing to send for the line.
-/// Only code on the plugin's queue uses it.
+/// Only code on the plugin's queue uses it. Old lines leave every minute, also when nobody talks.
 /// </summary>
-public sealed class TranslationCache(CurrentConfig config, TimeProvider clock)
+[Schedule("00:01:00")]
+public sealed class TranslationCache(CurrentConfig config, TimeProvider clock) : IScheduledJob
 {
-    private readonly Dictionary<LineKey, (Translation? Translation, DateTimeOffset At)> _answers = [];
-    private readonly Queue<(LineKey Key, DateTimeOffset At)> _oldestFirst = new();
+    private readonly Dictionary<LineKey, (Translation? Translation, long At)> _answers = [];
+    private readonly Queue<(LineKey Key, long At)> _oldestFirst = new();
 
     /// <summary>The number of answers in memory.</summary>
     public int Count => _answers.Count;
 
     public bool TryGet(LineKey key, out Translation? translation)
     {
-        var known = _answers.TryGetValue(key, out var answer) && clock.GetUtcNow() - answer.At < config.Value.CacheTime;
+        var known = _answers.TryGetValue(key, out var answer) && clock.GetElapsedTime(answer.At) < config.Value.CacheTime;
         translation = known ? answer.Translation : null;
 
         return known;
@@ -25,17 +28,28 @@ public sealed class TranslationCache(CurrentConfig config, TimeProvider clock)
 
     public void Add(LineKey key, Translation? translation)
     {
-        var now = clock.GetUtcNow();
-        var (most, time) = (config.Value.CacheLines, config.Value.CacheTime);
-
-        while (_oldestFirst.TryPeek(out var oldest) && (_oldestFirst.Count >= most || now - oldest.At >= time)) {
-            _oldestFirst.Dequeue();
-            _answers.Remove(oldest.Key);
-        }
+        var (now, most) = (clock.GetTimestamp(), config.Value.CacheLines);
+        Shrink(most - 1);
 
         if (most > 0) {
             _oldestFirst.Enqueue((key, now));
             _answers[key] = (translation, now);
+        }
+    }
+
+    public ValueTask RunAsync(CancellationToken cancellation)
+    {
+        Shrink(config.Value.CacheLines);
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Forgets the lines that are too old, and the oldest ones until no more than this number are left.</summary>
+    private void Shrink(int most)
+    {
+        while (_oldestFirst.TryPeek(out var oldest) && (_oldestFirst.Count > most || clock.GetElapsedTime(oldest.At) >= config.Value.CacheTime)) {
+            _oldestFirst.Dequeue();
+            _answers.Remove(oldest.Key);
         }
     }
 }
