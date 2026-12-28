@@ -49,6 +49,26 @@ public sealed class PluginWithUnreachablePlayers : TranslatorPlugin
     }
 }
 
+/// <summary>The word filter of the hotel, which fails for a text with one of these parts.</summary>
+public sealed class FailingWordFilter(IWordFilter hotel) : IWordFilter
+{
+    public HashSet<string> Failing { get; } = [];
+
+    public ValueTask<FilteredText> CheckAsync(string text, RoomId? room = null) => Failing.Any(text.Contains)
+        ? ValueTask.FromException<FilteredText>(new PluginCallException(CallError.RateLimited, "The word filter is busy."))
+        : hotel.CheckAsync(text, room);
+}
+
+public sealed class PluginWithFailingWordFilter : TranslatorPlugin
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        var hotel = (IWordFilter)builder.Services.Last(service => service.ServiceType == typeof(IWordFilter)).ImplementationInstance!;
+        builder.Services.AddSingleton<IWordFilter>(new FailingWordFilter(hotel));
+        base.Configure(builder);
+    }
+}
+
 /// <summary>A plugin that starts with a day that has 99996 characters already.</summary>
 public sealed class PluginWithUsedDay : TranslatorPlugin
 {
