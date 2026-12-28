@@ -6,6 +6,7 @@ namespace Translator;
 /// Sends each chat line to the players in the room who read another language. The calls to Azure run beside the plugin's queue,
 /// so a slow Azure never holds up the chat. Everything else, and every field, belongs to the queue.
 /// </summary>
+[Schedule("00:00:15")]
 public sealed class Translations(
     CurrentConfig config,
     AzureTranslator azure,
@@ -17,10 +18,12 @@ public sealed class Translations(
     IClientMessages client,
     IWordFilter filter,
     IPluginQueue queue,
-    TimeProvider clock) : IEventHandler<PlayerChatted>
+    TimeProvider clock) : IEventHandler<PlayerChatted>, IScheduledJob
 {
     /// <summary>Added to the timeout of a call. The chat has moved on when a translation comes later than that after its line.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan LanguagesRetry = TimeSpan.FromMinutes(1);
 
     /// <summary>A line for the players who read the same language.</summary>
     /// <param name="At">When the line came in, as a timestamp of the clock.</param>
@@ -30,10 +33,16 @@ public sealed class Translations(
     private readonly Dictionary<LineKey, List<Delivery>> _underWay = [];
     private Connection? _connection;
     private string? _languagesFrom;
+
+    // A timestamp of the clock. Null while Azure is asked and after it gave its languages.
+    private long? _languagesFailedAt;
     private volatile Task[] _running = [];
 
     /// <summary>Ends when the calls that run beside the plugin's queue are done and have handed their results to it.</summary>
     public Task IdleAsync() => Task.WhenAll(_running);
+
+    /// <summary>Does again what did not work: the question for the languages, and a state that did not reach a player.</summary>
+    public ValueTask RunAsync(CancellationToken cancellation) => RefreshAsync();
 
     /// <summary>Follows the settings: at the start, after a change of the owner and when Azure named its languages.</summary>
     public async ValueTask RefreshAsync()
@@ -45,8 +54,10 @@ public sealed class Translations(
             health.Reset();
         }
 
-        if (now.ChatConnection is { } connection && connection.Endpoint != _languagesFrom) {
+        if (now.ChatConnection is { } connection
+            && (connection.Endpoint != _languagesFrom || _languagesFailedAt is { } failedAt && clock.GetElapsedTime(failedAt) >= LanguagesRetry)) {
             _languagesFrom = connection.Endpoint;
+            _languagesFailedAt = null;
             Run(() => AskLanguagesAsync(connection));
         }
 
@@ -107,14 +118,24 @@ public sealed class Translations(
 
     private async Task AskLanguagesAsync(Connection connection)
     {
-        if (await azure.LanguagesAsync(connection) is { } codes) {
-            queue.Post(_ =>
-            {
-                config.Limit(codes);
+        var codes = await azure.LanguagesAsync(connection);
+        queue.Post(_ =>
+        {
+            // The owner can set another endpoint while the call runs.
+            if (connection.Endpoint != _languagesFrom) {
+                return ValueTask.CompletedTask;
+            }
 
-                return RefreshAsync();
-            });
-        }
+            if (codes == null) {
+                _languagesFailedAt = clock.GetTimestamp();
+
+                return ValueTask.CompletedTask;
+            }
+
+            config.Limit(codes);
+
+            return RefreshAsync();
+        });
     }
 
     private async Task AskAsync(Connection connection, string line, List<LineKey> keys, Reservation reservation, TimeSpan timeout)
