@@ -10,7 +10,7 @@ Version 1.0.0. It needs the [server part](../server/README.md) in the emulator: 
 - **Texts of the hotel.** Windows, buttons and menus show in the language of the player. This works only when the server part offers it, and only for a player whose language is not the language of the hotel.
 - **The first time.** The client looks for the first language of the browser that the hotel offers. When that is not the language of the hotel, the client picks it and shows one notification about it. It does this once on each device, and never when the player picked a language before.
 
-A translation arrives a moment after the text. Until then, the player sees the original text. When the translation of a chat line does not come within about 3 seconds, the line stays as it is.
+A translation arrives a moment after the text. Until then, the player sees the original text. When the translation of a chat line does not come within about 7 seconds, the line stays as it is.
 
 ## What you need
 

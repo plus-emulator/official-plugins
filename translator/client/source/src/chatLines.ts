@@ -2,8 +2,8 @@ import type { ChatReceived, PluginTimer, VoltPluginApi } from 'volt-plugin-sdk';
 import type { LineMessage } from './messages.gen';
 
 const TICK_MS = 500;
-/** Three seconds. Ticks stand still while the page is frozen, so a slow device does not lose what arrives in that time. */
-const MOST_TICKS = 6;
+/** Seven seconds: the server part sends a translation up to its longest timeout plus one second after the line. Ticks stand still while the page is frozen, so a slow device does not lose what arrives in that time. */
+const MOST_TICKS = 14;
 
 /** Values that wait for their other half. The oldest one that fits goes first, and each one is given once. */
 const createWaiting = <T>(volt: VoltPluginApi) => {

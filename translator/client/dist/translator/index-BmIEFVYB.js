@@ -7,7 +7,7 @@ var e = globalThis.__voltSharedModules.react, t = (e, t) => e[t], a = /* @__PURE
 	name: e
 }), 
 // src/chatLines.ts
-f = 500, p = 6, m = (e) => {
+f = 500, p = 14, m = (e) => {
 	let t = [], n = null, r = () => {
 		t.length && (n ??= e.timers.after(f, i));
 	}, i = () => {
