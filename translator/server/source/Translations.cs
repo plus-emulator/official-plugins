@@ -61,7 +61,7 @@ public sealed class Translations(
             health.Reset();
         }
 
-        if (now.ChatConnection is { } connection
+        if (now.ServiceConnection is { } connection
             && (connection.Endpoint != _languagesFrom || _languagesFailedAt is { } failedAt && clock.GetElapsedTime(failedAt) >= LanguagesRetry)) {
             _languagesFrom = connection.Endpoint;
             _languagesFailedAt = null;

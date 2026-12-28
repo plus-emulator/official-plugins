@@ -48,6 +48,9 @@ public sealed record Config
     public required int CacheLines { get; init; }
     public required TimeSpan CacheTime { get; init; }
 
+    /// <summary>The Azure that translates, or null when nothing is translated.</summary>
+    public Connection? ServiceConnection => Mode == TranslatorMode.Off ? null : Connection;
+
     /// <summary>Where chat goes for translation, or null when chat is not translated.</summary>
     public Connection? ChatConnection => Mode is TranslatorMode.Chat or TranslatorMode.Both ? Connection : null;
 
