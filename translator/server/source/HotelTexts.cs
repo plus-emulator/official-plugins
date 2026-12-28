@@ -28,6 +28,9 @@ public sealed class HotelTexts(
     /// <summary>The texts without an answer that the plugin remembers.</summary>
     private const int MostWithoutAnswer = 10_000;
 
+    /// <summary>The texts that wait for a call. They have to fit in the memory of the plugin also when the owner sets no limits.</summary>
+    private const int MostWaiting = 5_000;
+
     /// <summary>Storage answers a query with at most 1 MB, and a row can have 24 KB.</summary>
     private const int RowsInQuery = 40;
 
@@ -40,6 +43,8 @@ public sealed class HotelTexts(
     /// <summary>Nobody waits for a hotel text as for a chat line, so a call gets more time than one for chat.</summary>
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(10);
 
+    private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(5);
+
     /// <param name="From">The language of the hotel.</param>
     private readonly record struct TextKey(string From, string Language, string Hash)
     {
@@ -48,16 +53,20 @@ public sealed class HotelTexts(
 
     /// <summary>A text on its way to Azure.</summary>
     /// <param name="html">The text as it goes to Azure.</param>
-    private sealed class Outgoing(TextKey key, string source, string html)
+    /// <param name="payer">The first player who asked. The text counts only in the limit of this player.</param>
+    /// <param name="at">When the text began to wait, as a timestamp of the clock.</param>
+    private sealed class Outgoing(TextKey key, string source, string html, IPlayer payer, long at)
     {
-        /// <summary>The players who asked for the text, the first one first.</summary>
-        public List<IPlayer> Players { get; } = [];
+        /// <summary>The players who asked for the text.</summary>
+        public List<IPlayer> Players { get; } = [payer];
 
         public TextCharge? Charge { get; set; }
 
         public TextKey Key => key;
         public string Source => source;
         public string Html => html;
+        public PlayerId Payer => payer.Id;
+        public long At => at;
         public int Characters { get; } = html.EnumerateRunes().Count();
     }
 
@@ -69,6 +78,8 @@ public sealed class HotelTexts(
 
     // Each text that waits for a later job or for the answer of Azure.
     private readonly Dictionary<TextKey, Outgoing> _waiting = [];
+
+    // The part of them that no call has yet, in the order of the asks.
     private List<Outgoing> _next = [];
 
     // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
@@ -103,6 +114,8 @@ public sealed class HotelTexts(
         }
 
         var saved = await SavedAsync(unanswered.Select(asked => asked.Key.RowId));
+        var ofPlayer = _next.Where(text => text.Payer == player.Id).Sum(text => (long)text.Characters);
+        var ofAll = _next.Sum(text => (long)text.Characters);
 
         foreach (var (key, text) in unanswered) {
             if (saved.TryGetValue(key.RowId, out var translation)) {
@@ -117,10 +130,15 @@ public sealed class HotelTexts(
                     waiting.Players.Add(player);
                 }
             }
-            else if (health.Pause == null) {
-                var outgoing = new Outgoing(key, text, HotelText.Prepare(text)) { Players = { player } };
-                _waiting[key] = outgoing;
-                _next.Add(outgoing);
+            else if (health.Pause == null && _next.Count < MostWaiting) {
+                var outgoing = new Outgoing(key, text, HotelText.Prepare(text), player, clock.GetTimestamp());
+
+                if (CanGo(outgoing, ofPlayer, now) && budget.FitsTextDay(ofAll + outgoing.Characters)) {
+                    _waiting[key] = outgoing;
+                    _next.Add(outgoing);
+                    ofPlayer += outgoing.Characters;
+                    ofAll += outgoing.Characters;
+                }
             }
         }
 
@@ -128,7 +146,7 @@ public sealed class HotelTexts(
     }
 
     /// <summary>
-    /// Sends the waiting texts to Azure. Texts that do not fit in this minute stay for a later run.
+    /// Sends the waiting texts to Azure. A text that does not fit in this minute stays for a later run, but not for ever.
     /// Other texts that no call can take are forgotten, and the client asks for them again.
     /// </summary>
     public ValueTask RunAsync(CancellationToken cancellation)
@@ -138,17 +156,19 @@ public sealed class HotelTexts(
         var (ready, later, room) = (new List<Outgoing>(), new List<Outgoing>(), budget.TextRoom);
 
         foreach (var text in _next) {
-            if (connection == null || text.Key.From != now.HotelLanguage || text.Characters > now.TextCharactersPerMinute || PayerOf(text, now) is not { } payer) {
+            if (connection == null || text.Key.From != now.HotelLanguage || !CanGo(text, 0, now)) {
                 Forget(text);
             }
-            else if (later.Count > 0 || text.Characters > room) {
-                // The texts keep their order, so that short ones never hold up a long one for ever.
+            else if (text.Characters <= room) {
+                text.Charge = _days.Take(text.Payer, text.Characters);
+                room -= text.Characters;
+                ready.Add(text);
+            }
+            else if (clock.GetElapsedTime(text.At) < LongestWait) {
                 later.Add(text);
             }
             else {
-                text.Charge = _days.Take(payer.Id, text.Characters);
-                room -= text.Characters;
-                ready.Add(text);
+                Forget(text);
             }
         }
 
@@ -167,8 +187,10 @@ public sealed class HotelTexts(
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>The first player who asked and still has room for the text in the limit of the day, or null.</summary>
-    private IPlayer? PayerOf(Outgoing text, Config now) => text.Players.Find(player => _days.Fits(player.Id, text.Characters, now.PlayerTextCharactersPerDay));
+    /// <summary>False for a text that is too long for any minute, or that does not fit in the day of its player.</summary>
+    /// <param name="waiting">The characters of the texts that go before it because of the same player.</param>
+    private bool CanGo(Outgoing text, long waiting, Config now) =>
+        text.Characters <= now.TextCharactersPerMinute && _days.Fits(text.Payer, waiting + text.Characters, now.PlayerTextCharactersPerDay);
 
     private void GiveBack(Outgoing text) => _days.GiveBack(text.Charge!);
 
