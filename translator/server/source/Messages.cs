@@ -15,10 +15,12 @@ public sealed record PickMessage(string Language, bool Chat);
 [Message("translator.line")]
 public sealed record LineMessage(PlayerId Sender, RoomId Room, string Text, string Translation, string From);
 
-internal static class ClientMessages
+public sealed class ClientSender(IClientMessages client, TimeProvider clock, IPluginLog log)
 {
+    private readonly RareWarning _warning = new(clock, log);
+
     /// <summary>Sends a message and says whether it went out, so that one player who cannot be reached does not stop the others.</summary>
-    public static async ValueTask<bool> TrySendAsync(this IClientMessages client, IPlayer player, object message)
+    public async ValueTask<bool> TrySendAsync(IPlayer player, object message)
     {
         try {
             await client.SendAsync(player, message);
@@ -26,13 +28,15 @@ internal static class ClientMessages
             return true;
         }
         catch (PluginCallException) {
+            _warning.Write($"A message did not reach the client of player {player.Id}. The log shows this at most once a minute, for all players together.");
+
             return false;
         }
     }
 }
 
 /// <summary>Keeps the language that each player picked, and tells the client parts what they can pick.</summary>
-public sealed class Picks(CurrentConfig config, IClientMessages client, IPlayers players) : IEventHandler<ClientPartReady>, IMessageHandler<PickMessage>
+public sealed class Picks(CurrentConfig config, IClientMessages client, ClientSender sender, IPlayers players) : IEventHandler<ClientPartReady>, IMessageHandler<PickMessage>
 {
     private readonly HashSet<PlayerId> _missed = [];
     private (TranslatorMode Mode, string Languages, string HotelLanguage)? _announced;
@@ -72,7 +76,7 @@ public sealed class Picks(CurrentConfig config, IClientMessages client, IPlayers
     {
         var state = new StateMessage(config.Value.Mode, config.Value.Languages, config.Value.LanguageOf(player), player.Data<Choice>().Chat);
 
-        if (await client.TrySendAsync(player, state)) {
+        if (await sender.TrySendAsync(player, state)) {
             _missed.Remove(player.Id);
         }
         else {

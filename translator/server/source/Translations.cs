@@ -16,6 +16,7 @@ public sealed class Translations(
     Picks picks,
     IPlayers players,
     IClientMessages client,
+    ClientSender sender,
     IWordFilter filter,
     IPluginQueue queue,
     TimeProvider clock,
@@ -219,7 +220,7 @@ public sealed class Translations(
         }
 
         foreach (var player in listeners) {
-            await client.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Text, text, translation.From));
+            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Text, text, translation.From));
         }
     }
 }

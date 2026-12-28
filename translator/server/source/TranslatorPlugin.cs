@@ -12,6 +12,7 @@ public class TranslatorPlugin : PluginBase
         .AddSingleton<AzureTranslator>()
         .AddSingleton<TranslationCache>()
         .AddSingleton<ServiceHealth>()
+        .AddSingleton<ClientSender>()
         .AddSingleton<Translations>();
 
     public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
