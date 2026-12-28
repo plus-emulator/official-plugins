@@ -7,7 +7,7 @@ Translates room chat while players talk, and the texts of the hotel itself. Each
 
 The setting `mode` turns each of the two on or off. A new install translates only chat. The translations come from Azure Translator, a service of Microsoft.
 
-**The client part is not released yet.** You can install and test the server part now, but players see no translations until the client part is there.
+The Translator has two parts, and you need both. The server part needs PlusEMU with plugin SDK 1.9 or later. The client part needs Volt with plugin API 1.11 or later.
 
 - Talk, shout and whispers are translated. A whisper is translated only for the player that it is for. You can turn whispers off.
 - A player gets a translation only for a line that the hotel sent to them. This respects tents, the chat distance of the room, Wired rules and ignore lists.
@@ -30,7 +30,7 @@ The setting `mode` turns each of the two on or off. A new install translates onl
 | Part | Runs in | Version | Install guide |
 |---|---|---|---|
 | Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
-| Client part | the Volt client | not released yet | |
+| Client part | the Volt client | 1.0.0 | [client/README.md](client/README.md) |
 
 ## Where you type things
 
@@ -48,3 +48,4 @@ The guides use four places. This is what each one means:
 1. Install the [server part](server/README.md#install) in the emulator.
 2. Make a Translator resource in Azure and give its key to the plugin: see [Connect to Azure](server/README.md#connect-to-azure).
 3. Give your rank the permission key for `:translator`: see [Who may see the state](server/README.md#who-may-see-the-state).
+4. Install the [client part](client/README.md#install) in the client.

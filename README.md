@@ -16,6 +16,7 @@ Plugins for hotels that run the [PlusEMU](https://github.com/plus-emulator/PlusE
 | [HabboRetros votes](habboretros/README.md) | Players vote for the hotel on HabboRetros from inside the hotel. The hotel checks each vote and pays rewards, with streak bonuses, a vote window and a toolbar icon. | 1.1.0 | 1.1.0 |
 | [Lamp glow](lampglow/README.md) | Lamps light the floor, the walls, the furni and the avatars around them, in their own colour and with soft shadows. | 1.2.0 | 1.2.0 |
 | [Stress test](stress/README.md) | Fills a room with up to 2,000 players and bots without an account, to see how the room and the hotel run with many avatars. | 1.0.0 | none |
+| [Translator](translator/README.md) | Translates room chat into the language of each player with Azure Translator. Players pick their language in the settings. | 1.0.0 | 1.0.0 |
 
 ## What you need
 
