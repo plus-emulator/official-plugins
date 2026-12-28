@@ -5,9 +5,10 @@ namespace Translator;
 
 /// <summary>What one call counts: for its speaker, in the last minute, and in its day and its month.</summary>
 /// <param name="At">When the call was made, as a timestamp of the clock.</param>
-public sealed record Reservation(long At, PlayerId Speaker, UsageRow Month, DayUsageRow Day)
+/// <param name="Speaker">Null for a call for hotel texts.</param>
+public sealed record Reservation(long At, PlayerId? Speaker, UsageRow Month, DayUsageRow Day)
 {
-    /// <summary>The characters of the line itself.</summary>
+    /// <summary>The characters of the line itself. 0 for hotel texts.</summary>
     public long LineCharacters { get; set; }
 
     /// <summary>The characters that Azure counts: those of the line, once for each language.</summary>
@@ -76,36 +77,11 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     }
 
     /// <summary>Counts a line that goes to Azure for a number of languages, or returns null when the call would pass a limit.</summary>
-    public Reservation? Reserve(PlayerId speaker, long lineCharacters, int languages)
-    {
-        var (limits, characters) = (config.Value, lineCharacters * languages);
+    public Reservation? Reserve(PlayerId speaker, long lineCharacters, int languages) => Reserve(speaker, lineCharacters, lineCharacters * languages);
 
-        while (_lastMinute.TryPeek(out var first) && clock.GetElapsedTime(first.At) >= Window) {
-            _lastMinute.Dequeue();
-        }
-
-        if (Passes(limits.MonthlyCharacters, Month.Characters + characters)) {
-            _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
-        }
-
-        if (Passes(limits.DailyCharacters, Day.Characters + characters)) {
-            _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
-        }
-
-        if (IsMonthUsedUp
-            || IsDayUsedUp
-            || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters) + characters)
-            || Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters) + lineCharacters)) {
-            return null;
-        }
-
-        var reservation = new Reservation(clock.GetTimestamp(), speaker, Month, Day) { LineCharacters = lineCharacters };
-        Count(reservation, characters);
-        reservation.Month.Calls++;
-        _lastMinute.Enqueue(reservation);
-
-        return reservation;
-    }
+    /// <summary>Counts hotel texts that go to Azure for one language, or returns null when the call would pass a limit.</summary>
+    public Reservation? ReserveTexts(long characters) =>
+        Passes(config.Value.UiDailyCharacters, Day.TextCharacters + characters) ? null : Reserve(null, 0, characters);
 
     /// <summary>Counts what Azure billed for the call: nothing, the number that Azure gives, or else what was reserved.</summary>
     public void Settle(Reservation reservation, TranslateReply reply)
@@ -140,10 +116,46 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
 
     private static bool Passes(long limit, long characters) => limit > 0 && characters > limit;
 
+    private Reservation? Reserve(PlayerId? speaker, long lineCharacters, long characters)
+    {
+        var limits = config.Value;
+
+        while (_lastMinute.TryPeek(out var first) && clock.GetElapsedTime(first.At) >= Window) {
+            _lastMinute.Dequeue();
+        }
+
+        if (Passes(limits.MonthlyCharacters, Month.Characters + characters)) {
+            _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
+        }
+
+        if (Passes(limits.DailyCharacters, Day.Characters + characters)) {
+            _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
+        }
+
+        if (IsMonthUsedUp
+            || IsDayUsedUp
+            || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters) + characters)
+            || speaker != null && Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters) + lineCharacters)) {
+            return null;
+        }
+
+        var reservation = new Reservation(clock.GetTimestamp(), speaker, Month, Day) { LineCharacters = lineCharacters };
+        Count(reservation, characters);
+        reservation.Month.Calls++;
+        _lastMinute.Enqueue(reservation);
+
+        return reservation;
+    }
+
     private void Count(Reservation reservation, long characters)
     {
         reservation.Month.Characters += characters - reservation.Characters;
         reservation.Day.Characters += characters - reservation.Characters;
+
+        if (reservation.Speaker == null) {
+            reservation.Day.TextCharacters += characters - reservation.Characters;
+        }
+
         reservation.Characters = characters;
         _unsavedMonths.Add(reservation.Month);
         _unsavedDays.Add(reservation.Day);
