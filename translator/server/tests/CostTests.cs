@@ -1095,7 +1095,7 @@ public sealed class CostTests
 }
 
 /// <summary>A plugin that starts with the usage row that an earlier run saved.</summary>
-public sealed class PluginWithSavedUsage : TranslatorPlugin
+public sealed class PluginWithSavedUsage : SteadyPlugin
 {
     public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
     {

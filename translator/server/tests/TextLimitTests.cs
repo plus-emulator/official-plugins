@@ -7,7 +7,7 @@ using static Translator.Tests.TextHotels;
 namespace Translator.Tests;
 
 /// <summary>A plugin that starts with a day on which hotel texts used 29990 characters already.</summary>
-public sealed class PluginWithUsedTextDay : TranslatorPlugin
+public sealed class PluginWithUsedTextDay : SteadyPlugin
 {
     public const long Used = 29_990;
 
@@ -112,18 +112,19 @@ public sealed class TextLimitTests
     [Theory]
     [InlineData("monthly_characters")]
     [InlineData("daily_characters")]
-    public async Task ADayOrMonthLimitThatHotelTextsReachAlsoStopsChat(string setting)
+    public async Task AHotelTextCallThatDoesNotFitDoesNotMakeTheDayOrMonthLimitReached(string setting)
     {
-        await using var world = await StartAsync([Text(150)], (setting, "100"));
+        await using var world = await StartAsync([Text(150), Text(20, 'b')], (setting, "100"));
         var staff = await world.Hotel.StaffAsync();
         await world.Hotel.ChatAsync(world.Frank, "Hello");
 
         Assert.Equal([null], await world.Hotel.TranslateTextsAsync(world.Hans, Text(150)));
         await world.Hotel.ChatAsync(world.Frank, "World");
 
-        Assert.Equal(["[de] Hello"], world.Hans.Translated());
-        Assert.Single(world.Azure.TranslateCalls);
-        Assert.Contains("limit", (await world.Hotel.StatusAsync(staff)).Split('\n')[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["[de] Hello", "[de] World"], world.Hans.Translated());
+        Assert.Empty(world.Azure.TextCalls());
+        Assert.Contains("Chat translation: on.", await world.Hotel.StatusAsync(staff));
+        Assert.Equal([$"[de] {Text(20, 'b')}"], await world.Hotel.TranslateTextsAsync(world.Hans, Text(20, 'b')));
     }
 
     [Fact]
@@ -241,6 +242,7 @@ public sealed class TextLimitTests
         await using var world = await StartAsync([Text(100)], ("player_characters_per_minute", "20"));
         Assert.Equal([$"[de] {Text(100)}"], await world.Hotel.TranslateTextsAsync(world.Hans, Text(100)));
 
+        world.Azure.DetectedLanguage = "de";
         await world.Hotel.ChatAsync(world.Hans, "Abcdefghij");
 
         Assert.Single(world.Frank.Lines());

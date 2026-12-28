@@ -3,6 +3,30 @@ using Plus.Plugin;
 
 namespace Translator.Tests;
 
+/// <summary>The queue of the fake hotel breaks when two calls post at the same time, so they post one at a time.</summary>
+public sealed class OneAtATimeQueue(IPluginQueue hotel) : IPluginQueue
+{
+    private readonly Lock _gate = new();
+
+    public void Post(Func<CancellationToken, ValueTask> work)
+    {
+        lock (_gate) {
+            hotel.Post(work);
+        }
+    }
+}
+
+/// <summary>The plugin as every test starts it.</summary>
+public class SteadyPlugin : TranslatorPlugin
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        var hotel = (IPluginQueue)builder.Services.Last(service => service.ServiceType == typeof(IPluginQueue)).ImplementationInstance!;
+        builder.Services.AddSingleton<IPluginQueue>(new OneAtATimeQueue(hotel));
+        base.Configure(builder);
+    }
+}
+
 /// <summary>The clock of the hotel with a wall clock that a test can set forward or back. The monotonic time does not follow.</summary>
 public sealed class ShiftedClock(TimeProvider hotel) : TimeProvider
 {
@@ -17,7 +41,7 @@ public sealed class ShiftedClock(TimeProvider hotel) : TimeProvider
     public override long GetTimestamp() => hotel.GetTimestamp();
 }
 
-public sealed class PluginWithShiftedClock : TranslatorPlugin
+public sealed class PluginWithShiftedClock : SteadyPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
@@ -39,7 +63,7 @@ public sealed class UnreachableClients(IClientMessages hotel) : IClientMessages
         : hotel.SendAsync(player, message);
 }
 
-public sealed class PluginWithUnreachablePlayers : TranslatorPlugin
+public sealed class PluginWithUnreachablePlayers : SteadyPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
@@ -59,7 +83,7 @@ public sealed class FailingWordFilter(IWordFilter hotel) : IWordFilter
         : hotel.CheckAsync(text, room);
 }
 
-public sealed class PluginWithFailingWordFilter : TranslatorPlugin
+public sealed class PluginWithFailingWordFilter : SteadyPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
@@ -70,7 +94,7 @@ public sealed class PluginWithFailingWordFilter : TranslatorPlugin
 }
 
 /// <summary>A plugin that starts with a day that has 99996 characters already.</summary>
-public sealed class PluginWithUsedDay : TranslatorPlugin
+public sealed class PluginWithUsedDay : SteadyPlugin
 {
     public const long Used = 99_996;
 

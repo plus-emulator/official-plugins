@@ -6,16 +6,16 @@ namespace Translator.Tests;
 /// <summary>An HTTP server on a free local port that hands each request to the test server built on it.</summary>
 public sealed class LocalServer : IAsyncDisposable
 {
-    private readonly HttpListener _listener = new();
+    private const int Attempts = 20;
+
+    private readonly HttpListener _listener;
     private readonly Func<HttpListenerContext, Task> _answer;
     private Task _loop;
 
     public LocalServer(Func<HttpListenerContext, Task> answer)
     {
         _answer = answer;
-        Url = $"http://127.0.0.1:{FreePort()}";
-        _listener.Prefixes.Add($"{Url}/");
-        _listener.Start();
+        (_listener, Url) = Listen();
         _loop = Task.Run(LoopAsync);
     }
 
@@ -49,6 +49,24 @@ public sealed class LocalServer : IAsyncDisposable
         }
         catch (Exception) {
             // The listener throws when it stops.
+        }
+    }
+
+    // Another test can take the free port before the listener does.
+    private static (HttpListener, string) Listen()
+    {
+        for (var attempt = 1; ; attempt++) {
+            var (listener, url) = (new HttpListener(), $"http://127.0.0.1:{FreePort()}");
+
+            try {
+                listener.Prefixes.Add($"{url}/");
+                listener.Start();
+
+                return (listener, url);
+            }
+            catch (Exception e) when (e is HttpListenerException or SocketException && attempt < Attempts) {
+                listener.Close();
+            }
         }
     }
 

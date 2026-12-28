@@ -11,7 +11,7 @@ using static Translator.Tests.TextHotels;
 namespace Translator.Tests;
 
 /// <summary>A hotel whose catalogue is loaded before the plugin starts.</summary>
-public sealed class PluginWithCatalogue : TranslatorPlugin
+public sealed class PluginWithCatalogue : SteadyPlugin
 {
     public override ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
     {
@@ -45,7 +45,7 @@ public sealed class CountingCatalog(ICatalog hotel) : ICatalog
     }
 }
 
-public sealed class PluginWithCountingCatalog : TranslatorPlugin
+public sealed class PluginWithCountingCatalog : SteadyPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
@@ -63,7 +63,7 @@ public sealed class MissingCatalog : ICatalog
     public ValueTask<int> RevisionAsync() => ValueTask.FromException<int>(new PluginCallException(CallError.Unavailable, "The hotel has no catalogue."));
 }
 
-public sealed class PluginWithoutCatalogue : TranslatorPlugin
+public sealed class PluginWithoutCatalogue : SteadyPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
@@ -180,6 +180,55 @@ public sealed class KnownTextsTests
         await ReadsAsync(hotel, "The second file");
         var gina = await hotel.JoinAsync("Gina", "de");
         Assert.Equal([""], await hotel.TranslateTextsAsync(gina, "Gone after the change"));
+    }
+
+    [Fact]
+    public async Task TheFilesAreReadAgainADayAfterTheyWereRead()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync(azure, files.Texts("/texts.json", "The old words", "The words that stay"));
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.TranslateTextsAsync(hans, "The old words");
+        files.Texts("/texts.json", "The new words", "The words that stay");
+
+        await hotel.AdvanceAsync(new TimeSpan(23, 50, 0));
+        await hotel.SettleTextsAsync();
+        Assert.Equal(1, files.RequestsFor("/texts.json"));
+        Assert.Equal([""], await hotel.TranslateTextsAsync(hans, "The new words"));
+
+        await hotel.PassMinutesAsync(20);
+
+        Assert.Equal(2, files.RequestsFor("/texts.json"));
+        Assert.Equal(["", Translated("The new words"), Translated("The words that stay")],
+            await hotel.TranslateTextsAsync(hans, "The old words", "The new words", "The words that stay"));
+    }
+
+    [Fact]
+    public async Task TryingAFailedFileAgainDoesNotPutOffTheDailyRead()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var failing = files.Add("/late.json", HotelJson.Flat("Text that came late"));
+        failing.Status = 500;
+        await using var hotel = await TextHotels.StartAsync(azure, $"{files.Address("/late.json")} {files.Texts("/good.json", Control)}");
+
+        // The second try of the failed file waits for its answer, so it ends five hours after the first load.
+        failing.Status = 200;
+        failing.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await hotel.AdvanceAsync(TimeSpan.FromHours(5));
+        failing.Held.SetResult();
+        await hotel.SettleTextsAsync();
+        Assert.Equal(2, files.RequestsFor("/late.json"));
+
+        await hotel.AdvanceAsync(new TimeSpan(18, 30, 0));
+        await hotel.SettleTextsAsync();
+        Assert.Equal(1, files.RequestsFor("/good.json"));
+
+        await hotel.PassMinutesAsync(40);
+
+        Assert.Equal(2, files.RequestsFor("/good.json"));
+        await ReadsAsync(hotel, Control, "Text that came late");
     }
 
     [Fact]

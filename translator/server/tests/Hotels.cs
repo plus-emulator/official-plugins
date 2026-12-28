@@ -17,17 +17,8 @@ internal static class Hotels
     /// <summary>A hotel with a key and the fake Azure as its endpoint. The long timeout keeps a busy machine from failing a call.</summary>
     public static Task<FakeHotel> StartAsync(FakeAzure azure, params (string Name, string Value)[] settings) => StartAsync(azure, null, settings);
 
-    public static async Task<FakeHotel> StartAsync(FakeAzure azure, DateTimeOffset? startsAt, params (string Name, string Value)[] settings)
-    {
-        var hotel = await FakeHotel.StartAsync<TranslatorPlugin>(options =>
-        {
-            options.StartsAt = startsAt ?? options.StartsAt;
-            Set(options, azure, settings);
-        });
-        await hotel.SettleAsync();
-
-        return hotel;
-    }
+    public static Task<FakeHotel> StartAsync(FakeAzure azure, DateTimeOffset? startsAt, params (string Name, string Value)[] settings) =>
+        StartAsync<SteadyPlugin>(azure, startsAt, true, settings);
 
     /// <summary>A hotel that runs a plugin class of a test, which replaces a part of the hotel or adds rows before the start.</summary>
     public static Task<FakeHotel> StartAsync<TPlugin>(FakeAzure azure, params (string Name, string Value)[] settings) where TPlugin : TranslatorPlugin, new() =>
