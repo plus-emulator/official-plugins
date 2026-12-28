@@ -125,16 +125,16 @@ The first line of `:translator` starts with `Chat translation:`, and the last li
 | `off, because ...` | A setting stops the translation. The line names the setting. |
 | `at the limit in monthly_characters` | A line did not fit in the rest of the month. Until the next month, players get only translations of chat that the plugin remembers and saved translations of hotel texts. |
 | `at the limit in daily_characters` | The same for the day. New translations come again after midnight, UTC time. |
-| `at the limit in ui_daily_characters` | Only in the line of hotel texts. Some new hotel texts did not fit in the rest of the day, so they stay in the language of the hotel. Saved translations still work, and a smaller group of new texts can still fit. Chat goes on. The state ends after midnight, UTC time, or when you change the setting. After a restart of the emulator, the line says `on` until new texts do not fit again. |
+| `at the limit in ui_daily_characters` | Only in the line of hotel texts. Some new hotel texts did not fit in the rest of the day, so they stay in the language of the hotel. Saved translations still work, and a smaller text can still fit. Chat goes on. The state ends after midnight, UTC time, or when you change the setting. After a restart of the emulator, the line says `on` until new texts do not fit again. |
 | `paused until ...` | Azure refused a call or did not answer well. See [When Azure says no](#when-azure-says-no). |
 
 The state does not show the limits of a minute, because they end by themselves.
 
 When hotel texts are not off, the last line also shows:
 
-- how many texts the plugin knows, and from how many files. While the plugin reads the files or the catalogue, it says `The texts are being read` for a moment.
+- how many texts the plugin knows, and from how many files. It also says `and the catalogue`, but not while the plugin cannot read the catalogue. While the plugin reads the files or the catalogue, it says `The texts are being read` for a moment.
 - the characters of hotel texts of this day, with the limit in `ui_daily_characters`.
-- `Not read:` with the address of each file that the plugin could not read or does not accept. See [When a file fails](#when-a-file-fails).
+- `Not read:` with the address of each file that the plugin could not read or does not accept. After the files, it says `the catalogue` when the plugin could not read the catalogue. See [When a file fails](#when-a-file-fails) and [When the catalogue fails](#when-the-catalogue-fails).
 
 ## Settings
 
@@ -222,6 +222,13 @@ The log has one warning with the address and the reason, such as `status 404`. T
 
 While a file fails, or while the plugin cannot read the catalogue, the plugin does not answer a text that it does not know. The text can be in the part that is missing. So when an address never works, correct it or remove it from `text_files`. Otherwise players never get an answer for unknown texts, and their clients ask for them again at each visit.
 
+### When the catalogue fails
+
+The last line of `:translator` says `the catalogue` after `Not read:`, and the log has one warning of the plugin. There is no second warning until the plugin has read the catalogue again. The texts of the files work. When the plugin read the catalogue before, the texts from that time work too.
+
+- **A page is too large.** The emulator cannot give the catalogue to plugins when one page has more than 1 MB of text. Look in the emulator log for `Plugins cannot read the catalogue`. That line has the id of the page. Make the texts of this page in `catalog_pages` shorter, and type `:update catalog` in the hotel chat. The plugin reads the new catalogue within about a minute.
+- **The log has no such line.** The plugin tries again about once a minute. When `:translator` still says `the catalogue` after some minutes, restart the emulator.
+
 ### Texts that stay as they are
 
 - Values that the client uses itself: addresses, commands, file names, and texts with `${`, `%{` or `<!` in them.
@@ -229,7 +236,7 @@ While a file fails, or while the plugin cannot read the catalogue, the plugin do
 - Texts longer than half of `characters_per_minute`, counted as they go to Azure. With the default, this is 15,000 characters, so it matters only when you set a low limit.
 - Texts of [staff pages](#turn-hotel-texts-on) of the catalogue.
 - Placeholder texts of furni, such as `hween_c21_chair desc` or `bc_quartercircle_6 name`. Such a text is only the code name of the furni with `desc` or `name` after it.
-- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
+- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. A character code with a number, such as `&#33;` or `&#x21;`, can be in the translation only when the text has the same code, and not more often than there. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
 - Texts for which Azure gave an empty answer. The plugin does not save this, and asks Azure again after the next restart of the emulator.
 
 To let the plugin translate a text again, delete its row from `plg_translator_texts`. To start again with one language, such as German, delete all its rows:
@@ -285,10 +292,13 @@ When every day reaches its limit, the characters of the month last 19 days.
 
 `ui_daily_characters` keeps hotel texts from using up the characters for chat. The default of 30,000 characters a day is about 750 new texts, when a text has 40 characters. With two languages, it is about 375 texts for each. The other new texts keep the language of the hotel until a later day. Each day, more translations are saved, so after some days few new ones are needed.
 
-- `player_text_characters_per_day` keeps one player from using up the day for all others. The default of 10,000 characters is a third of `ui_daily_characters`. A text counts for the first player who asked for it and has room. When a text does not fit for a player, another player can still get it translated. Then it is saved, and the first player gets it too. The count is in memory, so a restart of the emulator sets it back to 0.
+- `player_text_characters_per_day` keeps one player from using up the day for all others. The default of 10,000 characters is a third of `ui_daily_characters`. A text counts only for the first player who asked for it and had room. When a text does not fit for a player, another player can still get it translated. Then it is saved, and the first player gets it too. The count is in memory, so a restart of the emulator sets it back to 0.
 - Hotel texts use at most half of `characters_per_minute`, so chat always has room. Texts that do not fit in this minute wait and go to Azure later.
+- A text waits at most 5 minutes. The oldest texts go first, but a smaller text can pass a large one that does not fit yet. A text that waited 5 minutes is dropped and costs nothing. The client asks for it again later.
+- At most 5,000 texts wait at the same time. This protects the memory of the plugin. You cannot change this number.
+- The texts that wait count in `player_text_characters_per_day` and `ui_daily_characters`, as if they were translated already. So a player never has more characters waiting than are left of their day. A text that does not fit does not wait, and the client asks for it again later.
 - Hotel texts and chat share the limits of the month and the day. With the defaults, about 70,000 characters of the day stay for chat.
-- When a group of texts does not fit in `ui_daily_characters`, in the day or in the month, only hotel texts stop. Chat goes on. A smaller group can still fit.
+- When a text does not fit in `ui_daily_characters`, or a group of texts does not fit in the day or in the month, only hotel texts stop. Chat goes on. A smaller text or group can still fit.
 - A parameter such as `%name%` costs about 33 characters more, because the plugin marks it so that Azure does not change it.
 
 **A whole hotel** has about 300,000 characters of hotel texts for one language, with all furni in the catalogue. With the default of 30,000 characters a day, that takes at least 10 days. So the first players of a language see more of the hotel translated each day. After that, hotel texts cost nothing until the hotel gets new texts.
@@ -380,7 +390,7 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 | `translator.texts.ask` | client to server | The hashes of at most 300 hotel texts. A message with more, or with something that is not a hash, changes nothing. |
 | `translator.texts` | server to client | The language, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
 
-The plugin does not answer a hash when it cannot translate the text now, for example at a limit, while it reads the files, or when a file failed and it does not know the text. The client then asks again later.
+The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, while it reads the files, or when a file or the catalogue failed and it does not know the text. The client then asks again later.
 
 No message to a client has the Azure key.
 
