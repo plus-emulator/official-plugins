@@ -1,0 +1,195 @@
+using Plus.Plugin;
+using Xunit;
+
+namespace Translator.Tests;
+
+public sealed class DeliveryTests
+{
+    [Fact]
+    public async Task AListenerWithAnotherLanguageGetsTheTranslationAndTheSenderGetsNone()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Equal([new LineMessage(frank.Id, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Empty(frank.Lines());
+    }
+
+    [Fact]
+    public async Task OnlyReadyListenersInTheRoomWithAnotherLanguageAndChatOnGetALine()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var anna = await hotel.JoinAsync("Anna", "en");
+        var notReady = await hotel.JoinAsync("Bob", "de", ready: false);
+        var chatOff = await hotel.JoinAsync("Carl", "de", chat: false);
+        var elsewhere = await hotel.JoinAsync("Dora", "de", room: Hotels.Garden);
+
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Equal(["[de] Hello"], hans.Translated());
+        Assert.Empty(anna.Lines());
+        Assert.Empty(notReady.Lines());
+        Assert.Empty(chatOff.Lines());
+        Assert.Empty(elsewhere.Lines());
+    }
+
+    [Fact]
+    public async Task AListenerWhoLeftBeforeTheAnswerCameGetsNothing()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var stays = await hotel.JoinAsync("Hans", "de");
+        var leaves = await hotel.JoinAsync("Greta", "de");
+        var moves = await hotel.JoinAsync("Dora", "de");
+        var logsOut = await hotel.JoinAsync("Carl", "de");
+        azure.Hold();
+
+        await hotel.SayAsync(frank, "Hello");
+        await azure.WaitForTranslateCallsAsync(1);
+        await hotel.LeaveRoomAsync(leaves);
+        await hotel.EnterRoomAsync(moves, Hotels.Garden);
+        await hotel.LogoutAsync(logsOut);
+        azure.Release();
+        await hotel.SettleAsync();
+
+        Assert.Equal(["[de] Hello"], stays.Translated());
+        Assert.Empty(leaves.Lines());
+        Assert.Empty(moves.Lines());
+        Assert.Empty(logsOut.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task AShoutIsTranslatedLikeTalk()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.ChatAsync(frank, "Hello", ChatKind.Shout);
+
+        Assert.Equal([new LineMessage(frank.Id, "Hello", "[de] Hello", "en")], hans.Lines());
+    }
+
+    [Fact]
+    public async Task AWhisperIsTranslatedForItsTargetOnly()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        var luca = await hotel.JoinAsync("Luca", "it");
+
+        await hotel.WhisperAsync(frank, hans, "A secret");
+        await hotel.SettleAsync();
+
+        Assert.Equal([new LineMessage(frank.Id, "A secret", "[de] A secret", "en")], hans.Lines());
+        Assert.Empty(greta.Lines());
+        Assert.Empty(luca.Lines());
+        Assert.Empty(frank.Lines());
+        Assert.Equal(["de"], Assert.Single(azure.TranslateCalls).To);
+    }
+
+    [Fact]
+    public async Task AWhisperWithoutATargetMakesNoCall()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.ChatAsync(frank, "A secret", ChatKind.Whisper);
+
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Empty(hans.Lines());
+
+        await hotel.ChatAsync(frank, "Hello");
+        Assert.Equal(["[de] Hello"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task AWhisperIsNotTranslatedWhenTheOwnerSwitchedWhispersOff()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, ("translate_whispers", "false"));
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.WhisperAsync(frank, hans, "A secret");
+        await hotel.SettleAsync();
+
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Empty(hans.Lines());
+
+        await hotel.ChatAsync(frank, "Hello");
+        Assert.Equal(["[de] Hello"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData("mode", "Off", "Chat")]
+    [InlineData("mode", "Ui", "Both")]
+    [InlineData("azure_key", "", FakeAzure.Key)]
+    public async Task NothingIsAskedWhileChatTranslationIsOffAndSwitchingItOnNeedsNoRestart(string setting, string off, string on)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, off));
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Empty(azure.Calls);
+        Assert.Empty(hans.Lines());
+
+        await hotel.ChangeAsync(setting, on);
+        await hotel.ChatAsync(frank, "Good morning");
+        Assert.Equal(["[de] Good morning"], hans.Translated());
+    }
+
+    [Theory]
+    [InlineData("mode", "Off")]
+    [InlineData("mode", "Ui")]
+    [InlineData("azure_key", "")]
+    public async Task SwitchingChatTranslationOffStopsCallsAndMessagesAtOnce(string setting, string off)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.ChatAsync(frank, "Hello");
+
+        await hotel.ChangeAsync(setting, off);
+        await hotel.ChatAsync(frank, "Good morning");
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Equal(["[de] Hello"], hans.Translated());
+        Assert.Single(azure.TranslateCalls);
+    }
+
+    [Fact]
+    public async Task ANewKeyIsUsedWithoutARestart()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.ChatAsync(frank, "Hello");
+
+        azure.ExpectedKey = "second-key";
+        await hotel.ChangeAsync("azure_key", "second-key");
+        await hotel.ChatAsync(frank, "Good morning");
+
+        Assert.Equal(["[de] Hello", "[de] Good morning"], hans.Translated());
+        Assert.Equal("second-key", azure.TranslateCalls[^1].Headers["Ocp-Apim-Subscription-Key"]);
+    }
+}
