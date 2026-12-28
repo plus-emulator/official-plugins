@@ -207,6 +207,9 @@ public sealed class TextCallTests
         { "Hello", "Hal&#9;lo", "Hal\tlo" },
         { "One\nTwo", "Eins\r\nZwei", "Eins\r\nZwei" },
         { "One\nTwo", "Eins\rZwei", "Eins\rZwei" },
+        // A text keeps the character references that it has itself.
+        { "Hello&#33; world", "Hallo&amp;#33; Welt", "Hallo&#33; Welt" },
+        { "<b>Hello&#33;</b>", "<b>Hallo&#33;</b>", "<b>Hallo&#33;</b>" },
     };
 
     [Theory]
@@ -280,6 +283,13 @@ public sealed class TextCallTests
         { Tags, "<b >fett</b> und <i>es</i>" },
         { Tags, "<b>fett</b> und <i>es</i> <script" },
         { Link, "Lies <a href=\"event:other\">die Hilfe</a> jetzt" },
+        { "Hello world", "Hallo &#1 Welt" },
+        { "Hello world", "Hallo &#x7f Welt" },
+        { "Hello world", "Hallo &#0 Welt" },
+        // Azure writes a reference that the translation has as text like this.
+        { "Hello world", "Hallo &amp;#x202e; Welt" },
+        { "<b>Hello world</b>", "<b>Hallo &#x202e; Welt</b>" },
+        { "Hello&#33; world", "Hallo&amp;#33; Welt &#1" },
     };
 
     [Theory]

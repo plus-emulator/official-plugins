@@ -447,6 +447,12 @@ public sealed class TextAskTests
         { "Hello", new string('b', 66) },
         { "Hello %name%", "Hallo" },
         { "<b>Hi</b>", "<i>Hallo</i>" },
+        { "Hello world", "Hallo &#1 Welt" },
+        { "Hello world", "Hallo &#x7f Welt" },
+        { "Hello world", "Hallo &#x202e; Welt" },
+        { "Hello world", "Hallo &#0 Welt" },
+        { "<b>Hello world</b>", "<b>Hallo &#x202e; Welt</b>" },
+        { "Hello&#33; world", "Hallo&#33; Welt &#1" },
     };
 
     [Theory]
@@ -468,6 +474,7 @@ public sealed class TextAskTests
         { "<a href=\"event:shop/%id%\">Buy %item% & go</a>", "<a href=\"event:shop/%id%\">Kaufe %item% & los</a>" },
         { "<span class=\"notranslate\">%name%</span> is here", "<span class=\"notranslate\">%name%</span> ist da" },
         { "One\nTwo", "Eins\nZwei" },
+        { "Hello&#33; world", "Hallo&#33; Welt" },
     };
 
     [Theory]
