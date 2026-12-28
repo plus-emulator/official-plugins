@@ -96,7 +96,7 @@ public sealed class Translations(
             .Select(group => new Delivery(chat, new LineKey(line, group.Key), group.ToList()));
     }
 
-    private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && client.IsReady(player) && player.Data<Choice>().Chat;
+    private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && !player.IsIdle && client.IsReady(player) && player.Data<Choice>().Chat;
 
     private void Run(Func<Task> call) => _running = [.. _running.Where(task => !task.IsCompleted), Task.Run(call)];
 
