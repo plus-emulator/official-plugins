@@ -447,14 +447,14 @@ $ = "pickedByItself", se = 3e3, ce = { activate(e) {
 		picking: n.use(),
 		say: r.use(),
 		pick: f
-	}));
-	e.messages.on(y.state, async (a) => {
-		let s = G(a);
-		s && (t.set(s), n.set(null), i.setOn(s.chat && (s.mode === "Chat" || s.mode === "Both")), o.setState(s), s.mode !== "Off" && (p(s), await r.setLanguage(s.language === s.hotelLanguage ? "" : s.language), m(), c === s.language && (c = "", ((t) => e.notifications.bubble({ message: r.say("translator.started", {
-			language: P(t, t),
-			settings: e.text("widget.memenu.settings"),
-			title: u
-		}) }))(s.language))));
+	})), v = ({ language: t, mode: n }) => e.notifications.bubble({ message: r.say("translator.started", {
+		language: P(t, t),
+		settings: n === "Chat" ? e.text("widget.memenu.settings") : r.say("translator.settings"),
+		title: u
+	}) });
+	e.messages.on(y.state, async (e) => {
+		let a = G(e);
+		a && (t.set(a), n.set(null), i.setOn(a.chat && (a.mode === "Chat" || a.mode === "Both")), o.setState(a), a.mode !== "Off" && (p(a), await r.setLanguage(a.language === a.hotelLanguage ? "" : a.language), m(), c === a.language && (c = "", v(a))));
 	}), e.messages.on(y.line, (e) => {
 		let t = K(e);
 		t && i.translate(t);
