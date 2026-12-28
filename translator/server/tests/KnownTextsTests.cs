@@ -72,6 +72,50 @@ public sealed class PluginWithoutCatalogue : TranslatorPlugin
     }
 }
 
+/// <summary>A catalogue with pages that only staff can open, and pages below them.</summary>
+public sealed class PluginWithStaffPages : TranslatorPlugin
+{
+    private const string Staff = "catalog.staff";
+
+    public static readonly string[] OpenTexts =
+        ["Open front page", "Welcome everyone.", "Words of both pages", "Open child page", "Child of an open page."];
+
+    public static readonly string[] StaffTexts =
+    [
+        "Staff corner", "Only for the staff.", "Staff child page", "Child of the staff page.",
+        "Staff grandchild", "Grandchild of the staff page.", "Fourth level page", "Deep below the staff page.",
+    ];
+
+    public override ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
+    {
+        context.Services.GetRequiredService<FakeHotel>().LoadCatalog(
+            // A page can come before the pages above it.
+            new CatalogPageInfo(6, 5, "Fourth level page", ["Deep below the staff page."]),
+            new CatalogPageInfo(1, -1, "Open front page", ["Welcome everyone.", "Words of both pages"]),
+            new CatalogPageInfo(2, -1, "Staff corner", ["Only for the staff.", "Words of both pages", "Words of a file too"], Staff),
+            new CatalogPageInfo(3, 2, "Staff child page", ["Child of the staff page."]),
+            new CatalogPageInfo(4, 1, "Open child page", ["Child of an open page."]),
+            new CatalogPageInfo(5, 3, "Staff grandchild", ["Grandchild of the staff page."]));
+
+        return base.StartAsync(context, cancellation);
+    }
+}
+
+/// <summary>A catalogue with pages that are above each other, which a broken database can have.</summary>
+public sealed class PluginWithPageCircle : TranslatorPlugin
+{
+    public override ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
+    {
+        context.Services.GetRequiredService<FakeHotel>().LoadCatalog(
+            new CatalogPageInfo(1, -1, "Open front page", []),
+            new CatalogPageInfo(8, 9, "Page in a circle", []),
+            new CatalogPageInfo(9, 8, "Staff page in a circle", [], "catalog.staff"),
+            new CatalogPageInfo(10, 10, "Page above itself", []));
+
+        return base.StartAsync(context, cancellation);
+    }
+}
+
 public sealed class KnownTextsTests
 {
     private const string Control = "Control text here";
@@ -400,6 +444,8 @@ public sealed class KnownTextsTests
         await ReadsAsync(hotel, Control);
 
         Assert.False(listener.Pending(), "The refused address got a connection.");
+        // An address that is never read is not a file that the plugin still waits for.
+        Assert.Equal([""], await hotel.TranslateTextsAsync(await hotel.JoinAsync("Gina", "de"), "Not a text of the hotel"));
         var warning = Assert.Single(hotel.Warnings(), line => line.Contains("refused.json"));
         Assert.DoesNotContain("s3cr3tpass", warning);
     }
@@ -437,7 +483,7 @@ public sealed class KnownTextsTests
         await ReadsAsync(hotel, Control);
 
         var gina = await hotel.JoinAsync("Gina", "de");
-        Assert.Equal([""], await hotel.TranslateTextsAsync(gina, "Behind the redirect"));
+        Assert.Equal([null], await hotel.TranslateTextsAsync(gina, "Behind the redirect"));
         Assert.Equal(0, files.RequestsFor("/target.json"));
         Assert.Single(hotel.Warnings(), line => line.Contains("moved.json"));
     }
@@ -455,15 +501,20 @@ public sealed class KnownTextsTests
         Assert.Equal(20, files.Requests.Count);
     }
 
+    /// <summary>A file of this many bytes with one short text and many values of padding, each well below 1 MB.</summary>
     private static byte[] FileOf(int bytes, string text)
     {
-        var start = Encoding.UTF8.GetBytes($"{{\"good\":\"{text}\",\"padding\":\"");
-        var body = new byte[bytes];
-        Array.Fill(body, (byte)'x');
-        start.CopyTo(body, 0);
-        "\"}"u8.CopyTo(body.AsSpan(bytes - 2));
+        var json = new StringBuilder($"{{\"good\":\"{text}\"");
+        var padding = new string('x', 100_000);
 
-        return body;
+        for (var value = 0; json.Length + padding.Length + 200 < bytes; value++) {
+            json.Append($",\"padding{value:D6}\":\"{padding}\"");
+        }
+
+        json.Append(",\"last\":\"");
+        json.Append('x', bytes - json.Length - 2);
+
+        return Encoding.UTF8.GetBytes(json.Append("\"}").ToString());
     }
 
     [Fact]
@@ -490,8 +541,9 @@ public sealed class KnownTextsTests
         await ReadsAsync(hotel, Control);
 
         var gina = await hotel.JoinAsync("Gina", "de");
-        Assert.Equal([""], await hotel.TranslateTextsAsync(gina, "Text of a huge file"));
-        Assert.Single(hotel.Warnings(), line => line.Contains("huge.json"));
+        Assert.Equal([null], await hotel.TranslateTextsAsync(gina, "Text of a huge file"));
+        var warning = Assert.Single(hotel.Warnings(), line => line.Contains("huge.json"));
+        Assert.Contains("32 MB", warning);
     }
 
     [Fact]
@@ -568,5 +620,203 @@ public sealed class KnownTextsTests
         Assert.Equal([Translated("Text that came late")], await hotel.TranslateTextsAsync(hans, "Text that came late"));
         Assert.Equal(2, files.RequestsFor("/late.json"));
         Assert.Equal(1, files.RequestsFor("/good.json"));
+    }
+
+    [Theory]
+    [InlineData('x', 1_048_576, false)]
+    [InlineData('x', 1_048_577, true)]
+    // Two bytes each, so the value has fewer characters than 1 MB and more bytes.
+    [InlineData('\u0436', 524_289, true)]
+    public async Task AValueOfMoreThan1MegabyteFailsItsFile(char letter, int length, bool fails)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        files.Add("/long.json", $"{{\"good\":\"Text before a long value\",\"long\":\"{Letters(letter, length)}\"}}");
+        var addresses = $"{files.Address("/long.json")} {files.Texts("/good.json", Control)}";
+        await using var hotel = await TextHotels.StartAsync(azure, addresses);
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "Text before a long value", Control);
+
+        Assert.Equal([fails ? null : Translated("Text before a long value"), Translated(Control)], answers);
+        var warnings = hotel.Warnings().Where(line => line.Contains("long.json")).ToList();
+
+        if (fails) {
+            var warning = Assert.Single(warnings);
+            Assert.Contains("too long", warning);
+            Assert.DoesNotContain("connection failed", warning);
+        }
+        else {
+            Assert.Empty(warnings);
+        }
+    }
+
+    [Fact]
+    public async Task WhileAFileIsNotReadAnUnknownTextGetsNoAnswer()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var file = files.Add("/late.json", HotelJson.Flat("Text that came late"));
+        file.Status = 500;
+        await using var hotel = await TextHotels.StartAsync(azure, $"{files.Address("/late.json")} {files.Texts("/good.json", Control)}");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "Text that came late", "Not a text of the hotel", Control);
+
+        Assert.Equal([null, null, Translated(Control)], answers);
+
+        file.Status = 200;
+        await hotel.PassMinutesAsync(12);
+
+        Assert.Equal([Translated("Text that came late"), ""], await hotel.TranslateTextsAsync(hans, "Text that came late", "Not a text of the hotel"));
+    }
+
+    [Fact]
+    public async Task AFileThatFailsWhenItIsReadAgainHoldsBackUnknownTexts()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync(azure, files.Texts("/texts.json", "The old words"));
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var file = files.Add("/texts.json", HotelJson.Flat("The new words"));
+        file.Status = 500;
+
+        await hotel.AdvanceAsync(new TimeSpan(23, 50, 0));
+        await hotel.SettleTextsAsync();
+        await hotel.PassMinutesAsync(20);
+
+        Assert.True(files.RequestsFor("/texts.json") > 1, "The file was not read again.");
+        Assert.Equal([Translated("The old words"), null], await hotel.TranslateTextsAsync(hans, "The old words", "The new words"));
+
+        file.Status = 200;
+        await hotel.PassMinutesAsync(12);
+
+        Assert.Equal([Translated("The new words")], await hotel.TranslateTextsAsync(hans, "The new words"));
+        Assert.Equal([""], await hotel.TranslateTextsAsync(hans, "Not a text of the hotel"));
+    }
+
+    [Fact]
+    public async Task WhileTheFilesAreReadAnUnknownTextGetsNoAnswer()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var file = files.Add("/slow.json", HotelJson.Flat("Text of a slow file"));
+        file.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var hotel = await Hotels.StartAsync(azure, ("mode", "Both"), ("text_files", files.Address("/slow.json")));
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.AskAsync(hans, "Text of a slow file", "Not a text of the hotel");
+
+        Assert.Empty(hans.TextAnswers());
+
+        file.Held.SetResult();
+        await hotel.SettleTextsAsync();
+        Assert.Equal([Translated("Text of a slow file"), ""], await hotel.TranslateTextsAsync(hans, "Text of a slow file", "Not a text of the hotel"));
+    }
+
+    [Fact]
+    public async Task ALoadThatEndsWithAnUnexpectedErrorEndsAndTheFileIsReadAgain()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var file = files.Add("/texts.json", HotelJson.Flat("Text of the file"));
+        file.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var hotel = await Hotels.StartAsync<PluginWithFailingQueue>(azure, ("mode", "Both"), ("text_files", files.Address("/texts.json")));
+        var queue = (FailingQueue)hotel.Services.GetRequiredService<IPluginQueue>();
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        // The load hands the texts of the file to the queue, and that fails.
+        queue.FailNextPost();
+        file.Held.SetResult();
+        await hotel.SettleThroughErrorsAsync();
+        Assert.Equal(1, queue.Failed);
+        // A retry that comes at once must not read the file either.
+        file.Status = 500;
+        await PassAsync(1);
+
+        Assert.False(hotel.Services.GetRequiredService<KnownTexts>().IsLoading);
+        // The file is still not read, so its text gets no answer instead of "no translation".
+        await hotel.AskAsync(hans, "Text of the file");
+        await hotel.SettleThroughErrorsAsync();
+        Assert.Empty(hans.TextAnswers());
+
+        file.Status = 200;
+        await PassAsync(12);
+
+        Assert.Equal([Translated("Text of the file")], await hotel.TranslateTextsAsync(hans, "Text of the file"));
+
+        async Task PassAsync(int minutes)
+        {
+            for (var minute = 0; minute < minutes; minute++) {
+                await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+                await hotel.SettleThroughErrorsAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TheTextsOfStaffPagesAndOfThePagesBelowThemAreNotKnown()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync<PluginWithStaffPages>(azure, files.Texts("/texts.json", "Words of a file too"));
+        await hotel.SaveAsync("de", "Only for the staff.", "Nur für das Team.");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var staff = (await hotel.JoinAsync("Admin", "de")).Grant("catalog.staff");
+        string[] open = [.. PluginWithStaffPages.OpenTexts, "Words of a file too"];
+
+        var hidden = await hotel.TranslateTextsAsync(hans, PluginWithStaffPages.StaffTexts);
+        var forStaff = await hotel.TranslateTextsAsync(staff, PluginWithStaffPages.StaffTexts);
+
+        Assert.Equal(PluginWithStaffPages.StaffTexts.Select(_ => ""), hidden);
+        Assert.Equal(PluginWithStaffPages.StaffTexts.Select(_ => ""), forStaff);
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Equal(open.Select(Translated), await hotel.TranslateTextsAsync(hans, open));
+        Assert.Equal(open.Order(), azure.SentTexts().Order());
+    }
+
+    [Fact]
+    public async Task APageThatBecomesAStaffPageIsNoLongerKnown()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync(azure, "");
+        hotel.LoadCatalog(new CatalogPageInfo(3, -1, "Summer chairs", ["For warm days."]));
+        await hotel.PassMinutesAsync(2);
+        await ReadsAsync(hotel, "Summer chairs", "For warm days.");
+
+        hotel.LoadCatalog(new CatalogPageInfo(3, -1, "Summer chairs", ["For warm days."], "catalog.staff"));
+        await hotel.PassMinutesAsync(2);
+
+        var gina = await hotel.JoinAsync("Gina", "de");
+        Assert.Equal(["", ""], await hotel.TranslateTextsAsync(gina, "Summer chairs", "For warm days."));
+    }
+
+    [Fact]
+    public async Task PagesThatAreAboveEachOtherDoNotStopTheCatalogueFromBeingRead()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync<PluginWithPageCircle>(azure, "");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, "Open front page", "Page in a circle", "Staff page in a circle");
+
+        Assert.Equal([Translated("Open front page"), "", ""], answers);
+        Assert.False(hotel.Services.GetRequiredService<KnownTexts>().IsLoading);
+    }
+
+    [Fact]
+    public async Task TheWarningAboutTooManyTextsStaysWhenALaterFileFails()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        // One text more than the 16,000,000 characters that the plugin holds.
+        var full = files.Texts("/full.json", Numbered(TextCollection.MostCharacters / 4000 + 1, 4000));
+        files.Add("/broken.json", "").Status = 500;
+        await using var hotel = await TextHotels.StartAsync(azure, $"{full} {files.Address("/broken.json")}");
+
+        await hotel.PassMinutesAsync(12);
+
+        Assert.Equal(2, files.RequestsFor("/broken.json"));
+        Assert.Single(hotel.Warnings(), line => line.Contains("more texts than the plugin can hold"));
     }
 }

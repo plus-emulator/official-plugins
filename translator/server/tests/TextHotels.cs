@@ -104,11 +104,35 @@ internal static class TextHotels
 
     public static long Characters(IEnumerable<string> texts) => texts.Sum(text => (long)text.EnumerateRunes().Count());
 
-    public static async Task<string?> SavedAsync(this FakeHotel hotel, string language, string text) =>
-        (await hotel.Storage.Table<TextRow>().GetAsync($"{language}:{HashOf(text)}"))?.Text;
+    /// <summary>The key of a saved translation: the hotel language, the language of the translation and the hash of the text.</summary>
+    public static string RowIdOf(string language, string text, string from = "en") => $"{from}>{language}:{HashOf(text)}";
+
+    public static async Task<string?> SavedAsync(this FakeHotel hotel, string language, string text, string from = "en") =>
+        (await hotel.Storage.Table<TextRow>().GetAsync(RowIdOf(language, text, from)))?.Text;
 
     public static async Task SaveAsync(this FakeHotel hotel, string language, string text, string translation) =>
-        await hotel.Storage.Table<TextRow>().UpsertAsync(new TextRow { Id = $"{language}:{HashOf(text)}", Text = translation });
+        await hotel.Storage.Table<TextRow>().UpsertAsync(new TextRow { Id = RowIdOf(language, text), Text = translation });
+
+    /// <summary>
+    /// Like <see cref="SettleTextsAsync"/>, for a test that makes work beside the plugin's queue end with an
+    /// <see cref="InvalidOperationException"/>.
+    /// </summary>
+    public static async Task SettleThroughErrorsAsync(this FakeHotel hotel)
+    {
+        var texts = hotel.Services.GetRequiredService<HotelTexts>();
+
+        for (var pass = 0; pass < 4; pass++) {
+            try {
+                await texts.IdleAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            }
+            catch (InvalidOperationException) {
+                // The error that the test made.
+            }
+
+            await hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        }
+    }
 
     public static IEnumerable<string> Warnings(this FakeHotel hotel) =>
         hotel.Log.Where(line => line.Level == PluginLogLevel.Warning).Select(line => line.Message);

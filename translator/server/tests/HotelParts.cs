@@ -69,6 +69,66 @@ public sealed class PluginWithFailingWordFilter : TranslatorPlugin
     }
 }
 
+/// <summary>The calls to Azure, where the call for hotel texts can end with an error that no HTTP answer gives.</summary>
+public sealed class FailingAzure(TimeProvider clock) : AzureTranslator(clock)
+{
+    private int _textCalls;
+
+    public bool Failing { get; set; }
+
+    public int TextCallCount => _textCalls;
+
+    public override Task<TranslateReply> TranslateTextsAsync(Connection connection, IReadOnlyList<string> texts, string from, string to, TimeSpan timeout)
+    {
+        Interlocked.Increment(ref _textCalls);
+
+        return Failing
+            ? Task.FromException<TranslateReply>(new InvalidOperationException("The call for hotel texts failed."))
+            : base.TranslateTextsAsync(connection, texts, from, to, timeout);
+    }
+}
+
+public sealed class PluginWithFailingTextCall : TranslatorPlugin
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        base.Configure(builder);
+        builder.Services.AddSingleton<AzureTranslator>(services => new FailingAzure(services.GetRequiredService<TimeProvider>()));
+    }
+}
+
+/// <summary>The queue of the plugin, which can refuse the next piece of work that is handed to it.</summary>
+public sealed class FailingQueue(IPluginQueue hotel) : IPluginQueue
+{
+    private int _failNext;
+    private int _failed;
+
+    public int Failed => _failed;
+
+    public void FailNextPost() => Interlocked.Exchange(ref _failNext, 1);
+
+    public void Post(Func<CancellationToken, ValueTask> work)
+    {
+        if (Interlocked.Exchange(ref _failNext, 0) == 1) {
+            Interlocked.Increment(ref _failed);
+
+            throw new InvalidOperationException("The queue failed.");
+        }
+
+        hotel.Post(work);
+    }
+}
+
+public sealed class PluginWithFailingQueue : TranslatorPlugin
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        var hotel = (IPluginQueue)builder.Services.Last(service => service.ServiceType == typeof(IPluginQueue)).ImplementationInstance!;
+        builder.Services.AddSingleton<IPluginQueue>(new FailingQueue(hotel));
+        base.Configure(builder);
+    }
+}
+
 /// <summary>A plugin that starts with a day that has 99996 characters already.</summary>
 public sealed class PluginWithUsedDay : TranslatorPlugin
 {

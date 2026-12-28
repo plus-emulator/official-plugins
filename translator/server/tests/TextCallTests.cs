@@ -64,7 +64,8 @@ public sealed class TextCallTests
 
     private static async Task<List<AzureCall>> CallsForAsync(params string[] texts)
     {
-        var (azure, files, hotel) = await StartAsync(texts);
+        // The limits of a minute and of a player must not decide how the texts are split into calls.
+        var (azure, files, hotel) = await StartAsync(texts, ("characters_per_minute", "0"), ("player_text_characters_per_day", "0"));
         await using var _ = azure;
         await using var __ = files;
         await using var ___ = hotel;
@@ -201,6 +202,11 @@ public sealed class TextCallTests
         { "One\nTwo", "Eins\nZwei", "Eins\nZwei" },
         { "One\nTwo", "Eins Zwei", "Eins Zwei" },
         { "One\nTwo", "Ei\u202Ens\u200B\nZw\u2066ei", "Eins\nZwei" },
+        // Tab, line feed and carriage return are the control characters that a translation can have.
+        { "Hello", "Hal\tlo", "Hal\tlo" },
+        { "Hello", "Hal&#9;lo", "Hal\tlo" },
+        { "One\nTwo", "Eins\r\nZwei", "Eins\r\nZwei" },
+        { "One\nTwo", "Eins\rZwei", "Eins\rZwei" },
     };
 
     [Theory]
@@ -211,9 +217,16 @@ public sealed class TextCallTests
     public static TheoryData<string, string> Unusable => new()
     {
         { "Hello", "Hello" },
-        { "Hello", "" },
-        { "Hello", "   " },
         { "Hello", "\u200B\u202E" },
+        { "Hello", "Hallo &#0;" },
+        { "Hello", "Hal\u0000lo" },
+        { "Hello", "Hal\u001Blo" },
+        { "Hello", "Hal&#x1b;lo" },
+        { "Hello", "Hal&#7;lo" },
+        { "Hello", "Hal\u007Flo" },
+        { "One\nTwo", "Eins\fZwei" },
+        { "One\nTwo", "Eins\u0085Zwei" },
+        { "<b>Hi</b>", "<b>Hal\u001Blo</b>" },
         { "Hello", "Hallo %evil%" },
         { "Hello", "<b>Hallo</b>" },
         { "Hello", Span("Hallo") },
@@ -490,6 +503,84 @@ public sealed class TextCallTests
         Assert.Empty(hans.TextAnswers());
         azure.Release();
         await hotel.SettleTextsAsync();
+        Assert.Equal("[de] Open the door", Assert.Single(hans.TextAnswers()).Text);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\r\n\t ")]
+    public async Task AnEmptyAnswerOfAzureIsNotSavedAndNotAskedAgainInThisRun(string empty)
+    {
+        var (azure, files, hotel) = await StartAsync([Door, Window]);
+        await using var _ = azure;
+        await using var __ = files;
+        await using var ___ = hotel;
+        azure.Answer = (text, to) => text == Door ? empty : $"[{to}] {text}";
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        var answers = await hotel.TranslateTextsAsync(hans, Door, Window);
+
+        Assert.Equal(["", "[de] Close the window"], answers);
+        Assert.Null(await hotel.SavedAsync("de", Door));
+        Assert.Equal(1, await hotel.Storage.Table<TextRow>().CountAsync());
+
+        azure.Answer = null;
+        var gina = await hotel.JoinAsync("Gina", "de");
+        Assert.Equal([""], await hotel.TranslateTextsAsync(hans, Door));
+        Assert.Equal([""], await hotel.TranslateTextsAsync(gina, Door));
+        await hotel.AdvanceAsync(TimeSpan.FromHours(25));
+        await hotel.SettleTextsAsync();
+        Assert.Equal([""], await hotel.TranslateTextsAsync(hans, Door));
+        Assert.Single(azure.TextCalls());
+
+        // Only the language that got the empty answer waits for the next start.
+        var luca = await hotel.JoinAsync("Luca", "it");
+        Assert.Equal(["[it] Open the door"], await hotel.TranslateTextsAsync(luca, Door));
+    }
+
+    [Fact]
+    public async Task ANewStartOfThePluginAsksAgainForATextThatGotAnEmptyAnswer()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var address = files.Texts("/texts.json", Door);
+        azure.Answer = (_, _) => "";
+
+        await using (var first = await TextHotels.StartAsync(azure, address)) {
+            Assert.Equal([""], await first.TranslateTextsAsync(await first.JoinAsync("Hans", "de"), Door));
+            // The table stays empty, so the new start has the same table.
+            Assert.Equal(0, await first.Storage.Table<TextRow>().CountAsync());
+        }
+
+        azure.Answer = null;
+        await using var second = await TextHotels.StartAsync(azure, address);
+
+        Assert.Equal(["[de] Open the door"], await second.TranslateTextsAsync(await second.JoinAsync("Hans", "de"), Door));
+        Assert.Equal(2, azure.TextCalls().Count);
+    }
+
+    [Fact]
+    public async Task TextsOfACallThatEndsWithAnUnexpectedErrorGoToAzureAgainWhenAskedAgain()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync<PluginWithFailingTextCall>(azure, files.Texts("/texts.json", Door));
+        var service = (FailingAzure)hotel.Services.GetRequiredService<AzureTranslator>();
+        var hans = await hotel.JoinAsync("Hans", "de");
+        service.Failing = true;
+        await hotel.AskAsync(hans, Door);
+        await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        await hotel.SettleThroughErrorsAsync();
+        Assert.Equal(1, service.TextCallCount);
+        Assert.Empty(hans.TextAnswers());
+
+        service.Failing = false;
+        await hotel.AskAsync(hans, Door);
+        await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        await hotel.SettleThroughErrorsAsync();
+
+        Assert.Equal(2, service.TextCallCount);
         Assert.Equal("[de] Open the door", Assert.Single(hans.TextAnswers()).Text);
     }
 }

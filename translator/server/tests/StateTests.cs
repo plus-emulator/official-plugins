@@ -417,4 +417,39 @@ public sealed class StateTests
         Assert.DoesNotContain(FakeAzure.Key, written);
         Assert.Empty(hotel.Failures);
     }
+
+    [Theory]
+    [InlineData(null, 600)]
+    [InlineData("120", 120)]
+    [InlineData("0", 0)]
+    [InlineData("-5", 0)]
+    public async Task TheStateTellsTheClientHowManyTextsItCanAskForInAMinute(string? setting, int told)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, setting == null ? [] : [("player_texts_per_minute", setting)]);
+
+        var frank = await hotel.JoinAsync("Frank");
+
+        Assert.Equal(told, frank.State().TextsPerMinute);
+    }
+
+    [Fact]
+    public async Task AChangeOfTheTextsPerMinuteSendsReadyPlayersTheNewState()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var states = (frank.Messages.OfType<StateMessage>().Count(), hans.Messages.OfType<StateMessage>().Count());
+
+        await hotel.ChangeAsync("player_texts_per_minute", "120");
+
+        Assert.Equal((states.Item1 + 1, states.Item2 + 1), (frank.Messages.OfType<StateMessage>().Count(), hans.Messages.OfType<StateMessage>().Count()));
+        Assert.Equal((120, 120), (frank.State().TextsPerMinute, hans.State().TextsPerMinute));
+        Assert.Equal("de", hans.State().Language);
+
+        await hotel.ChangeAsync("player_texts_per_minute", "0");
+
+        Assert.Equal((0, 0), (frank.State().TextsPerMinute, hans.State().TextsPerMinute));
+    }
 }

@@ -315,19 +315,19 @@ public sealed class TextAskTests
     [Fact]
     public async Task ALargeAnswerFromSavedRowsIsSplitIntoMessagesBelow48000Bytes()
     {
-        // Together the rows are more than storage gives in one query.
-        var texts = Numbered(300, 20);
+        // Together the rows are more than storage gives in one query. Each translation is within the rules for its text.
+        var texts = Numbered(300, 600);
         await using var world = await StartAsync(texts);
 
         foreach (var text in texts) {
-            await world.Hotel.SaveAsync("de", text, text + new string('ж', 3000));
+            await world.Hotel.SaveAsync("de", text, text + new string('ж', 2400));
         }
 
         var hans = await world.Hotel.JoinAsync("Hans", "de");
 
         var answers = await world.Hotel.TranslateTextsAsync(hans, texts);
 
-        Assert.Equal(texts.Select(text => text + new string('ж', 3000)), answers);
+        Assert.Equal(texts.Select(text => text + new string('ж', 2400)), answers);
         Assert.All(hans.Messages.OfType<TextsMessage>(), message => Assert.InRange(Bytes(message), 1, 47_999));
         Assert.Empty(world.Azure.TranslateCalls);
         Assert.Empty(world.Hotel.Failures);
@@ -368,4 +368,110 @@ public sealed class TextAskTests
         Assert.Empty(world.Azure.TranslateCalls);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(90), $"It took {clock.Elapsed}.");
     }
+
+    [Theory]
+    [InlineData("en", "de", "en>de")]
+    [InlineData("en", "zh-Hans", "en>zh-hans")]
+    [InlineData("zh-Hans", "de", "zh-hans>de")]
+    public async Task ASavedTranslationHasTheLanguageItCameFromInItsId(string hotelLanguage, string language, string pair)
+    {
+        await using var world = await StartAsync(("languages", "en,de,zh-Hans"), ("hotel_language", hotelLanguage));
+        var hans = await world.Hotel.JoinAsync("Hans", language);
+
+        await world.Hotel.TranslateTextsAsync(hans, Door);
+
+        var row = await world.Hotel.Storage.Table<TextRow>().GetAsync($"{pair}:{HashOf(Door)}");
+        Assert.Equal($"[{language}] {Door}", row?.Text);
+        Assert.Equal(1, await world.Hotel.Storage.Table<TextRow>().CountAsync());
+    }
+
+    [Fact]
+    public async Task AfterAChangeOfTheHotelLanguageATextIsTranslatedAgainFromTheNewLanguage()
+    {
+        await using var world = await StartAsync();
+        var hans = await world.Hotel.JoinAsync("Hans", "de");
+        Assert.Equal(["[de] Open the door"], await world.Hotel.TranslateTextsAsync(hans, Door));
+        world.Azure.Answer = (_, _) => "Aus dem Niederlaendischen";
+
+        await world.Hotel.ChangeAsync("hotel_language", "nl");
+        await world.Hotel.SettleTextsAsync();
+
+        Assert.Equal(["Aus dem Niederlaendischen"], await world.Hotel.TranslateTextsAsync(hans, Door));
+        Assert.Equal(["en", "nl"], world.Azure.TextCalls().Select(call => call.Query["from"]));
+
+        // The translation from the old language is still there for it.
+        await world.Hotel.ChangeAsync("hotel_language", "en");
+        await world.Hotel.SettleTextsAsync();
+        Assert.Equal(["[de] Open the door"], await world.Hotel.TranslateTextsAsync(hans, Door));
+        Assert.Equal(2, world.Azure.TextCalls().Count);
+    }
+
+    [Fact]
+    public async Task ARowWithoutTheSourceLanguageInItsIdIsNotUsed()
+    {
+        await using var world = await StartAsync();
+        await world.Hotel.Storage.Table<TextRow>().UpsertAsync(new TextRow { Id = $"de:{HashOf(Door)}", Text = "Alt" });
+        var hans = await world.Hotel.JoinAsync("Hans", "de");
+
+        Assert.Equal(["[de] Open the door"], await world.Hotel.TranslateTextsAsync(hans, Door));
+    }
+
+    /// <summary>Asks twice for a text with a saved translation and returns both answers.</summary>
+    private static async Task<List<string?>> SavedAnswersAsync(string source, string saved)
+    {
+        await using var world = await StartAsync([source]);
+        await world.Hotel.SaveAsync("de", source, saved);
+        var hans = await world.Hotel.JoinAsync("Hans", "de");
+
+        var first = await world.Hotel.TranslateTextsAsync(hans, source);
+        var again = await world.Hotel.TranslateTextsAsync(hans, source);
+
+        Assert.Empty(world.Azure.TranslateCalls);
+
+        return [.. first, .. again];
+    }
+
+    public static TheoryData<string, string> BrokenRows => new()
+    {
+        { "Hello", "<script>x</script>" },
+        { "Hello", "Hallo <script" },
+        { "Hello", "http://evil.example" },
+        { "Hello", "/close" },
+        { "Hello", "${x} Hallo" },
+        { "Hello", "Hallo %evil%" },
+        { "Hello", "Hallo {name}" },
+        { "Hello", "Hal\nlo" },
+        { "Hello", "   " },
+        { "Hello", "\u200B" },
+        { "Hello", "Hal\u001Blo" },
+        { "Hello", new string('b', 66) },
+        { "Hello %name%", "Hallo" },
+        { "<b>Hi</b>", "<i>Hallo</i>" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BrokenRows))]
+    public async Task ASavedTranslationThatBreaksARuleIsSentAsNoTranslationAndNotAskedAgain(string source, string saved) =>
+        Assert.Equal(["", ""], await SavedAnswersAsync(source, saved));
+
+    public static TheoryData<string, string> GoodRows => new()
+    {
+        { "Hello", "Hallo" },
+        { "Hello", new string('b', 65) },
+        { "Hello %name%", "Hallo %name%" },
+        { "%a% and %b%", "%b% und %a%" },
+        { "Tom & Jerry", "Tom & \"Jerry\" 'x' >" },
+        { "A & B", "A &lt; B" },
+        { "a < b", "b > a" },
+        { "<b>Tom &amp; Jerry</b> run", "<b>Tom &amp; Jerri</b> rennt" },
+        { "Read <a href=\"event:help\">the help</a> now", "Lies <a href=\"event:help\">die Hilfe</a> jetzt" },
+        { "<a href=\"event:shop/%id%\">Buy %item% & go</a>", "<a href=\"event:shop/%id%\">Kaufe %item% & los</a>" },
+        { "<span class=\"notranslate\">%name%</span> is here", "<span class=\"notranslate\">%name%</span> ist da" },
+        { "One\nTwo", "Eins\nZwei" },
+    };
+
+    [Theory]
+    [MemberData(nameof(GoodRows))]
+    public async Task ASavedTranslationThatKeepsTheRulesIsSentAsItIs(string source, string saved) =>
+        Assert.Equal([saved, saved], await SavedAnswersAsync(source, saved));
 }
