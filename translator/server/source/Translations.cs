@@ -43,10 +43,10 @@ public sealed class Translations(
     // A timestamp of the clock. Null while Azure is asked and after it gave its languages.
     private long? _languagesFailedAt;
     private IReadOnlyList<string> _droppedCodes = [];
-    private volatile Task[] _running = [];
+    private readonly SideWork _calls = new();
 
     /// <summary>Ends when the calls that run beside the plugin's queue are done and have handed their results to it.</summary>
-    public Task IdleAsync() => Task.WhenAll(_running);
+    public Task IdleAsync() => _calls.IdleAsync();
 
     /// <summary>Does again what did not work: the question for the languages, and a state that did not reach a player.</summary>
     public ValueTask RunAsync(CancellationToken cancellation) => RefreshAsync();
@@ -65,7 +65,7 @@ public sealed class Translations(
             && (connection.Endpoint != _languagesFrom || _languagesFailedAt is { } failedAt && clock.GetElapsedTime(failedAt) >= LanguagesRetry)) {
             _languagesFrom = connection.Endpoint;
             _languagesFailedAt = null;
-            Run(() => AskLanguagesAsync(connection));
+            _calls.Run(() => AskLanguagesAsync(connection));
         }
 
         if (now.DroppedCodes.Except(_droppedCodes).ToList() is { Count: > 0 } dropped) {
@@ -108,7 +108,7 @@ public sealed class Translations(
             }
 
             var keys = unknown.Select(delivery => delivery.Key).ToList();
-            Run(() => AskAsync(connection, line, keys, reservation, now.Timeout));
+            _calls.Run(() => AskAsync(connection, line, keys, reservation, now.Timeout));
         }
 
         await Task.WhenAll(known.Select(answer => DeliverAsync(answer.Delivery, answer.Translation)));
@@ -127,8 +127,6 @@ public sealed class Translations(
     }
 
     private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && !player.IsIdle && client.IsReady(player) && player.Data<Choice>().Chat;
-
-    private void Run(Func<Task> call) => _running = [.. _running.Where(task => !task.IsCompleted), Task.Run(call)];
 
     private async Task AskLanguagesAsync(Connection connection)
     {
@@ -160,12 +158,7 @@ public sealed class Translations(
 
     private async ValueTask FinishAsync(Connection connection, List<LineKey> keys, Reservation reservation, TranslateReply reply)
     {
-        if (reply.Unbilled) {
-            budget.GiveBack(reservation);
-        }
-        else if (reply.Metered is { } metered) {
-            budget.Correct(reservation, metered);
-        }
+        budget.Settle(reservation, reply);
 
         // An answer to an old key says nothing about the new one.
         if (connection == config.Value.Connection) {

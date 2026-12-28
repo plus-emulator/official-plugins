@@ -107,15 +107,17 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         return reservation;
     }
 
-    /// <summary>Takes over the number of characters that Azure counted for the call. A wrong number of Azure must not empty or fill the count.</summary>
-    public void Correct(Reservation reservation, long metered) =>
-        Count(reservation, Math.Clamp(metered, reservation.Characters, 2 * reservation.Characters));
-
-    /// <summary>Takes the characters of a call that Azure did not bill out of every count.</summary>
-    public void GiveBack(Reservation reservation)
+    /// <summary>Counts what Azure billed for the call: nothing, the number that Azure gives, or else what was reserved.</summary>
+    public void Settle(Reservation reservation, TranslateReply reply)
     {
-        reservation.LineCharacters = 0;
-        Count(reservation, 0);
+        if (reply.Unbilled) {
+            reservation.LineCharacters = 0;
+            Count(reservation, 0);
+        }
+        else if (reply.Metered is { } metered) {
+            // A wrong number of Azure must not empty or fill the count.
+            Count(reservation, Math.Clamp(metered, reservation.Characters, 2 * reservation.Characters));
+        }
     }
 
     public ValueTask RunAsync(CancellationToken cancellation) => SaveAsync();
