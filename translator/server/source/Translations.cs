@@ -1,7 +1,176 @@
+using Plus.Plugin;
+
 namespace Translator;
 
-public sealed class Translations
+/// <summary>
+/// Sends each chat line to the players in the room who read another language. The calls to Azure run beside the plugin's queue,
+/// so a slow Azure never holds up the chat. Everything else, and every field, belongs to the queue.
+/// </summary>
+public sealed class Translations(
+    CurrentConfig config,
+    AzureTranslator azure,
+    TranslationCache cache,
+    Budget budget,
+    ServiceHealth health,
+    Picks picks,
+    IPlayers players,
+    IClientMessages client,
+    IWordFilter filter,
+    IPluginQueue queue) : IEventHandler<PlayerChatted>
 {
+    /// <summary>A line for the players who read the same language.</summary>
+    private sealed record Delivery(PlayerChatted Chat, string Language, IReadOnlyList<IPlayer> Listeners)
+    {
+        public LineKey Key => new(Chat.Text, Language);
+    }
+
+    // The key of each running call, with the deliveries that wait for its answer.
+    private readonly Dictionary<LineKey, List<Delivery>> _underWay = [];
+    private Connection? _connection;
+    private string? _languagesFrom;
+    private volatile Task[] _running = [];
+
     /// <summary>Ends when the calls that run beside the plugin's queue are done and have handed their results to it.</summary>
-    public Task IdleAsync() => Task.CompletedTask;
+    public Task IdleAsync() => Task.WhenAll(_running);
+
+    /// <summary>Follows the settings: at the start, after a change of the owner and when Azure named its languages.</summary>
+    public async ValueTask RefreshAsync()
+    {
+        var now = config.Value;
+
+        if (now.Connection != _connection) {
+            _connection = now.Connection;
+            health.Reset();
+        }
+
+        if (now.ChatConnection is { } connection && connection.Endpoint != _languagesFrom) {
+            _languagesFrom = connection.Endpoint;
+            Run(() => AskLanguagesAsync(connection));
+        }
+
+        await picks.AnnounceAsync();
+    }
+
+    public async ValueTask HandleAsync(PlayerChatted e, EventContext context)
+    {
+        var now = config.Value;
+
+        if (now.ChatConnection is not { } connection || e.Kind == ChatKind.Whisper && !now.TranslateWhispers || !LineText.HasWords(e.Text)) {
+            return;
+        }
+
+        var hearers = e.Kind != ChatKind.Whisper ? players.Online : e.Target is { } target ? [target] : [];
+        var known = new List<(Delivery Delivery, Translation? Translation)>();
+        var unknown = new List<Delivery>();
+
+        foreach (var delivery in DeliveriesOf(e, hearers, now)) {
+            if (cache.TryGet(delivery.Key, out var translation)) {
+                known.Add((delivery, translation));
+            }
+            else if (_underWay.TryGetValue(delivery.Key, out var waiting)) {
+                waiting.Add(delivery);
+            }
+            else {
+                unknown.Add(delivery);
+            }
+        }
+
+        // The call goes out first, so the answers from memory do not hold it up.
+        if (unknown.Count > 0 && health.Pause == null && budget.Reserve((long)e.Text.EnumerateRunes().Count() * unknown.Count) is { } reservation) {
+            foreach (var delivery in unknown) {
+                _underWay[delivery.Key] = [delivery];
+            }
+
+            var keys = unknown.Select(delivery => delivery.Key).ToList();
+            Run(() => AskAsync(connection, e.Text, keys, reservation, now.Timeout));
+        }
+
+        await Task.WhenAll(known.Select(line => DeliverAsync(line.Delivery, line.Translation)));
+    }
+
+    private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, IEnumerable<IPlayer> hearers, Config now)
+    {
+        var spoken = now.LanguageOf(chat.Player);
+
+        return hearers.Where(player => player.Id != chat.Player.Id && Listens(player, chat.RoomId))
+            .GroupBy(now.LanguageOf)
+            .Where(group => !LineText.SameLanguage(group.Key, spoken))
+            .Select(group => new Delivery(chat, group.Key, group.ToList()));
+    }
+
+    private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && client.IsReady(player) && player.Data<Choice>().Chat;
+
+    private void Run(Func<Task> call) => _running = [.. _running.Where(task => !task.IsCompleted), Task.Run(call)];
+
+    private async Task AskLanguagesAsync(Connection connection)
+    {
+        if (await azure.LanguagesAsync(connection) is { } codes) {
+            queue.Post(_ =>
+            {
+                config.Limit(codes);
+
+                return RefreshAsync();
+            });
+        }
+    }
+
+    private async Task AskAsync(Connection connection, string line, List<LineKey> keys, Reservation reservation, TimeSpan timeout)
+    {
+        var reply = await azure.TranslateAsync(connection, line, keys.Select(key => key.Language).ToList(), timeout);
+        queue.Post(_ => FinishAsync(connection, keys, reservation, reply));
+    }
+
+    private async ValueTask FinishAsync(Connection connection, List<LineKey> keys, Reservation reservation, TranslateReply reply)
+    {
+        if (reply.Metered is { } metered) {
+            budget.Correct(reservation, metered);
+        }
+
+        // An answer to an old key says nothing about the new one.
+        if (connection == config.Value.Connection) {
+            health.Record(reply);
+        }
+
+        var deliveries = new List<Task>();
+
+        for (var i = 0; i < keys.Count; i++) {
+            _underWay.Remove(keys[i], out var waiting);
+
+            if (reply.Result is CallResult.Done or CallResult.Refused) {
+                var translation = reply.Result == CallResult.Done ? Translation.Of(keys[i].Line, keys[i].Language, reply.DetectedLanguage, reply.Texts[i]) : null;
+                cache.Add(keys[i], translation);
+                deliveries.AddRange(waiting!.Select(delivery => DeliverAsync(delivery, translation)));
+            }
+        }
+
+        await Task.WhenAll(deliveries);
+    }
+
+    private async Task DeliverAsync(Delivery delivery, Translation? translation)
+    {
+        var now = config.Value;
+        var chat = delivery.Chat;
+
+        if (translation == null || now.ChatConnection == null) {
+            return;
+        }
+
+        // A listener can leave the room or pick another language while the call runs.
+        var listeners = delivery.Listeners.Where(player => Listens(player, chat.RoomId) && now.LanguageOf(player) == delivery.Language).ToList();
+
+        if (listeners.Count == 0) {
+            return;
+        }
+
+        var filtered = await filter.CheckAsync(translation.Text, chat.Kind == ChatKind.Whisper ? null : chat.RoomId);
+        var text = LineText.Clean(filtered.Text);
+
+        if (filtered.HasBannedWord || text == "") {
+            return;
+        }
+
+        foreach (var player in listeners) {
+            await client.SendAsync(player, new LineMessage(chat.Player.Id, chat.Text, text, translation.From));
+        }
+    }
 }
