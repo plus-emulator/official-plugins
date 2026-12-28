@@ -48,7 +48,7 @@ public sealed class ServiceHealth(TimeProvider clock, IPluginLog log)
 
                 if (!_warned) {
                     _warned = true;
-                    log.Warning("Azure did not accept the key. Check the settings azure_key, azure_region and azure_endpoint. Chat is not translated until the key works.");
+                    log.Warning("Azure did not accept the key. Check the settings azure_key, azure_region and azure_endpoint. Nothing new is translated until the key works.");
                 }
 
                 break;
