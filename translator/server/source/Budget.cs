@@ -70,6 +70,20 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     public bool IsDayUsedUp =>
         _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, Day.Characters + LineText.FewestLetters);
 
+    /// <summary>The characters of hotel texts that still fit in this minute.</summary>
+    public long TextRoom
+    {
+        get
+        {
+            DropOldCalls();
+            var limits = config.Value;
+            var ofTexts = limits.TextCharactersPerMinute - _lastMinute.Where(call => call.Speaker == null).Sum(call => call.Characters);
+
+            // Chat can use more than its half.
+            return limits.CharactersPerMinute == 0 ? ofTexts : Math.Min(ofTexts, limits.CharactersPerMinute - _lastMinute.Sum(call => call.Characters));
+        }
+    }
+
     public async ValueTask LoadAsync()
     {
         _month = await storage.Table<UsageRow>().GetAsync(MonthNow) ?? new UsageRow { Month = MonthNow };
@@ -119,11 +133,7 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     private Reservation? Reserve(PlayerId? speaker, long lineCharacters, long characters)
     {
         var limits = config.Value;
-
-        while (_lastMinute.TryPeek(out var first) && clock.GetElapsedTime(first.At) >= Window) {
-            _lastMinute.Dequeue();
-        }
-
+        DropOldCalls();
         var passesMonth = Passes(limits.MonthlyCharacters, Month.Characters + characters);
         var passesDay = Passes(limits.DailyCharacters, Day.Characters + characters);
 
@@ -151,6 +161,13 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         _lastMinute.Enqueue(reservation);
 
         return reservation;
+    }
+
+    private void DropOldCalls()
+    {
+        while (_lastMinute.TryPeek(out var first) && clock.GetElapsedTime(first.At) >= Window) {
+            _lastMinute.Dequeue();
+        }
     }
 
     private void Count(Reservation reservation, long characters)

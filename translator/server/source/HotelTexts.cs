@@ -63,14 +63,13 @@ public sealed class HotelTexts(
 
     private readonly SideWork _calls = new();
     private readonly AskLimit _limit = new(clock);
+    private readonly PlayerDays _days = new(clock);
     private readonly RareWarning _saveWarning = new(clock, log);
     private readonly RareWarning _callWarning = new(clock, log);
 
-    private readonly PlayerDays _days = new(clock);
-
-    // Each text that waits for the next job or for the answer of Azure.
+    // Each text that waits for a later job or for the answer of Azure.
     private readonly Dictionary<TextKey, Outgoing> _waiting = [];
-    private readonly List<Outgoing> _next = [];
+    private List<Outgoing> _next = [];
 
     // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
     private readonly HashSet<TextKey> _unanswered = [];
@@ -128,24 +127,32 @@ public sealed class HotelTexts(
         await SendAsync(player, language, answers);
     }
 
-    /// <summary>Sends the waiting texts to Azure. Texts that no call can take are forgotten, and the client asks for them again.</summary>
+    /// <summary>
+    /// Sends the waiting texts to Azure. Texts that do not fit in this minute stay for a later run.
+    /// Other texts that no call can take are forgotten, and the client asks for them again.
+    /// </summary>
     public ValueTask RunAsync(CancellationToken cancellation)
     {
         var now = config.Value;
         var connection = health.Pause == null ? now.TextConnection : null;
-        var ready = new List<Outgoing>();
+        var (ready, later, room) = (new List<Outgoing>(), new List<Outgoing>(), budget.TextRoom);
 
         foreach (var text in _next) {
-            if (connection != null && text.Key.From == now.HotelLanguage && PayerOf(text, now) is { } payer) {
-                text.Charge = _days.Take(payer.Id, text.Characters);
-                ready.Add(text);
+            if (connection == null || text.Key.From != now.HotelLanguage || text.Characters > now.TextCharactersPerMinute || PayerOf(text, now) is not { } payer) {
+                Forget(text);
+            }
+            else if (later.Count > 0 || text.Characters > room) {
+                // The texts keep their order, so that short ones never hold up a long one for ever.
+                later.Add(text);
             }
             else {
-                Forget(text);
+                text.Charge = _days.Take(payer.Id, text.Characters);
+                room -= text.Characters;
+                ready.Add(text);
             }
         }
 
-        _next.Clear();
+        _next = later;
 
         foreach (var texts in ready.GroupBy(text => text.Key.Language).SelectMany(InCalls)) {
             if (budget.ReserveTexts(texts.Sum(text => text.Characters)) is { } reservation) {

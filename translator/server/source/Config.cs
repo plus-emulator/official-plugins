@@ -62,6 +62,9 @@ public sealed record Config
     /// <summary>Every address of the setting, also those that the plugin does not read.</summary>
     public required IReadOnlyList<TextFile> TextFiles { get; init; }
 
+    /// <summary>The part of a minute that hotel texts can use. The other half is always there for chat.</summary>
+    public long TextCharactersPerMinute => CharactersPerMinute == 0 ? long.MaxValue : CharactersPerMinute / 2;
+
     /// <summary>The Azure that translates, or null when nothing is translated.</summary>
     public Connection? ServiceConnection => Mode == TranslatorMode.Off ? null : Connection;
 
