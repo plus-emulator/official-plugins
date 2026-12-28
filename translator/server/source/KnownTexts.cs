@@ -33,12 +33,14 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     private long _filesReadAt;
     private long _filesTriedAt;
     private bool _isFull;
-    private bool _isCatalogueMissing;
 
     public bool IsLoading => _loading != null;
 
     /// <summary>False while a text that is not found can still come, because something is not read.</summary>
-    public bool IsComplete => !IsLoading && !_isCatalogueMissing && _loaded.IsCatalogueRead && _loaded.Failed.Count == 0;
+    public bool IsComplete => !IsLoading && _loaded.IsCatalogueRead && _loaded.Failed.Count == 0;
+
+    /// <summary>True from the time that the catalogue could not be read until the plugin has read it again.</summary>
+    public bool IsCatalogueMissing { get; private set; }
 
     public int Count => _loaded.Texts.Count;
 
@@ -200,21 +202,27 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         if (files.Count == ReadableFiles.Count) {
             _filesReadAt = clock.GetTimestamp();
         }
+
+        FollowCatalogue();
+    }
+
+    private void FollowCatalogue()
+    {
+        if (!_loaded.IsCatalogueRead && !IsCatalogueMissing) {
+            log.Warning("The catalogue could not be read. Texts that are new in it are not translated until the plugin can read it.");
+        }
+
+        IsCatalogueMissing = !_loaded.IsCatalogueRead;
     }
 
     private async Task<int?> RevisionAsync()
     {
         try {
-            var revision = await catalog.RevisionAsync();
-            _isCatalogueMissing = false;
-
-            return revision;
+            return await catalog.RevisionAsync();
         }
         catch (PluginCallException) {
-            if (!_isCatalogueMissing) {
-                _isCatalogueMissing = true;
-                log.Warning("The catalogue could not be read. Its texts are not translated until it can.");
-            }
+            _loaded = _loaded with { Revision = null, IsCatalogueRead = false };
+            FollowCatalogue();
 
             return null;
         }

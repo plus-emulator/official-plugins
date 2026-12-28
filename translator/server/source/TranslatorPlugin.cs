@@ -60,8 +60,8 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
 
     private string KnownNow(Config now, DayUsageRow day)
     {
-        var found = known.IsLoading ? "The texts are being read" : $"{known.Count} texts are known, from {known.FileCount} files and the catalogue";
-        var unread = string.Join(", ", known.UnreadFiles);
+        var found = known.IsLoading ? "The texts are being read" : $"{known.Count} texts are known, from {known.FileCount} files{(known.IsCatalogueMissing ? "" : " and the catalogue")}";
+        var unread = string.Join(", ", known.IsCatalogueMissing ? known.UnreadFiles.Append("the catalogue") : known.UnreadFiles);
 
         return $" {found}. Characters on {day.Day}: {day.TextCharacters} ({Limit(now.UiDailyCharacters)}).{(unread == "" ? "" : $" Not read: {unread}")}";
     }
