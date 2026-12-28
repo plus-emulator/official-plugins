@@ -16,10 +16,15 @@ public sealed class Translations(
     IPlayers players,
     IClientMessages client,
     IWordFilter filter,
-    IPluginQueue queue) : IEventHandler<PlayerChatted>
+    IPluginQueue queue,
+    TimeProvider clock) : IEventHandler<PlayerChatted>
 {
+    /// <summary>Added to the timeout of a call. The chat has moved on when a translation comes later than that after its line.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromSeconds(1);
+
     /// <summary>A line for the players who read the same language.</summary>
-    private sealed record Delivery(PlayerChatted Chat, LineKey Key, IReadOnlyList<IPlayer> Listeners);
+    /// <param name="At">When the line came in, as a timestamp of the clock.</param>
+    private sealed record Delivery(PlayerChatted Chat, long At, LineKey Key, IReadOnlyList<IPlayer> Listeners);
 
     // The key of each running call, with the deliveries that wait for its answer.
     private readonly Dictionary<LineKey, List<Delivery>> _underWay = [];
@@ -50,7 +55,7 @@ public sealed class Translations(
 
     public async ValueTask HandleAsync(PlayerChatted e, EventContext context)
     {
-        var now = config.Value;
+        var (now, at) = (config.Value, clock.GetTimestamp());
 
         if (now.ChatConnection is not { } connection || e.Kind == ChatKind.Whisper && !now.TranslateWhispers || !LineText.HasWords(e.Text)) {
             return;
@@ -61,7 +66,7 @@ public sealed class Translations(
         var known = new List<(Delivery Delivery, Translation? Translation)>();
         var unknown = new List<Delivery>();
 
-        foreach (var delivery in DeliveriesOf(e, line, hearers, now)) {
+        foreach (var delivery in DeliveriesOf(e, at, line, hearers, now)) {
             if (cache.TryGet(delivery.Key, out var translation)) {
                 known.Add((delivery, translation));
             }
@@ -86,14 +91,14 @@ public sealed class Translations(
         await Task.WhenAll(known.Select(answer => DeliverAsync(answer.Delivery, answer.Translation)));
     }
 
-    private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, string line, IEnumerable<IPlayer> hearers, Config now)
+    private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, long at, string line, IEnumerable<IPlayer> hearers, Config now)
     {
         var spoken = now.LanguageOf(chat.Player);
 
         return hearers.Where(player => player.Id != chat.Player.Id && Listens(player, chat.RoomId))
             .GroupBy(now.LanguageOf)
             .Where(group => !LineText.SameLanguage(group.Key, spoken))
-            .Select(group => new Delivery(chat, new LineKey(line, group.Key), group.ToList()));
+            .Select(group => new Delivery(chat, at, new LineKey(line, group.Key), group.ToList()));
     }
 
     private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && !player.IsIdle && client.IsReady(player) && player.Data<Choice>().Chat;
@@ -156,7 +161,7 @@ public sealed class Translations(
         var now = config.Value;
         var chat = delivery.Chat;
 
-        if (translation == null || now.ChatConnection == null) {
+        if (translation == null || now.ChatConnection == null || clock.GetElapsedTime(delivery.At) > now.Timeout + Grace) {
             return;
         }
 
@@ -175,7 +180,7 @@ public sealed class Translations(
         }
 
         foreach (var player in listeners) {
-            await client.SendAsync(player, new LineMessage(chat.Player.Id, default, chat.Text, text, translation.From));
+            await client.SendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Text, text, translation.From));
         }
     }
 }
