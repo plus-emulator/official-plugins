@@ -219,7 +219,7 @@ The log has one warning with the address and the reason, such as `status 404`. T
 
 - Values that the client uses itself: addresses, commands, file names, and texts with `${`, `%{` or `<!` in them.
 - Texts without a letter, texts longer than 4,000 characters, and texts with two or more links.
-- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, and that it is not an address or a command. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again.
+- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, and that it is not an address or a command. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again.
 
 To let the plugin translate a text again, delete its row from `plg_translator_texts`. To start again with one language, delete all its rows:
 

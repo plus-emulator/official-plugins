@@ -57,6 +57,8 @@ public static partial class HotelText
             && !IsAddress(text)
             && tags.SequenceEqual(sourceTags)
             && !words.Any(OpenTag().IsMatch)
+            && text.AsSpan().Count('<') <= source.AsSpan().Count('<')
+            && text.AsSpan().Count('{') <= source.AsSpan().Count('{')
             && IsSameSet(Names(source), Names(text))
             && LineBreak().Count(text) <= LineBreak().Count(source);
 
