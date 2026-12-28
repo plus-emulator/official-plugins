@@ -55,6 +55,7 @@ public static partial class HotelText
             && text.Length <= Math.Min(LongestTranslation, 5 * source.Length + 40)
             && JsonBytes(text) <= LargestTranslation
             && !IsAddress(text)
+            && !WebUtility.HtmlDecode(text).Any(IsControl)
             && tags.SequenceEqual(sourceTags)
             && !words.Any(OpenTag().IsMatch)
             && text.AsSpan().Count('<') <= source.AsSpan().Count('<')
@@ -78,6 +79,8 @@ public static partial class HotelText
 
     private static bool IsSameSet(IEnumerable<string> one, IEnumerable<string> other) =>
         one.Order(StringComparer.Ordinal).SequenceEqual(other.Order(StringComparer.Ordinal));
+
+    private static bool IsControl(char sign) => char.IsControl(sign) && sign is not ('\t' or '\n' or '\r');
 
     /// <summary>True for a text that the client or a browser can read as an address or a command.</summary>
     private static bool IsAddress(string text)
