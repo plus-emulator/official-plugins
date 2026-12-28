@@ -26,7 +26,7 @@ public sealed class HotelTexts(
     private const int MostCharactersInCall = 10_000;
 
     /// <summary>The texts without an answer that the plugin remembers.</summary>
-    private const int MostUnanswered = 10_000;
+    private const int MostWithoutAnswer = 10_000;
 
     /// <summary>Storage answers a query with at most 1 MB, and a row can have 24 KB.</summary>
     private const int RowsInQuery = 40;
@@ -72,7 +72,7 @@ public sealed class HotelTexts(
     private List<Outgoing> _next = [];
 
     // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
-    private readonly HashSet<TextKey> _unanswered = [];
+    private readonly HashSet<TextKey> _withoutAnswer = [];
 
     /// <summary>Ends when the downloads and calls that run beside the plugin's queue are done and have handed their results to it.</summary>
     public Task IdleAsync() => Task.WhenAll(known.IdleAsync(), _calls.IdleAsync());
@@ -109,7 +109,7 @@ public sealed class HotelTexts(
                 // The rules can be newer than the row.
                 answers.Add(new TextAnswer(key.Hash, HotelText.Check(text, translation) ?? ""));
             }
-            else if (_unanswered.Contains(key)) {
+            else if (_withoutAnswer.Contains(key)) {
                 answers.Add(new TextAnswer(key.Hash, ""));
             }
             else if (_waiting.TryGetValue(key, out var waiting)) {
@@ -232,8 +232,8 @@ public sealed class HotelTexts(
             if (translation != null) {
                 saves.Add(SaveAsync(new TextRow { Id = text.Key.RowId, Text = translation }));
             }
-            else if (_unanswered.Count < MostUnanswered) {
-                _unanswered.Add(text.Key);
+            else if (_withoutAnswer.Count < MostWithoutAnswer) {
+                _withoutAnswer.Add(text.Key);
             }
         }
 
