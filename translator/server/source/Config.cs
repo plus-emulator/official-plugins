@@ -35,6 +35,9 @@ public sealed record Config
     /// <summary>The languages that a player can pick.</summary>
     public required IReadOnlyList<string> Languages { get; init; }
 
+    /// <summary>The codes in the settings that are not offered, because they are no language code or Azure does not know them.</summary>
+    public required IReadOnlyList<string> DroppedCodes { get; init; }
+
     public required string HotelLanguage { get; init; }
     public required long MonthlyCharacters { get; init; }
     public required long DailyCharacters { get; init; }
@@ -52,11 +55,11 @@ public sealed record Config
     public static Config From(TranslatorSettings settings, IReadOnlySet<string>? valid)
     {
         var (setup, connection) = Connect(settings);
-        var languages = $"{settings.Languages},{settings.HotelLanguage}"
+        var codes = $"{settings.Languages},{settings.HotelLanguage}"
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(code => code.Length <= LongestCode && valid?.Contains(code) != false)
             .ToList();
+        var languages = codes.Where(code => code.Length <= LongestCode && LineText.IsLanguageCode(code) && valid?.Contains(code) != false).ToList();
 
         return new Config
         {
@@ -64,6 +67,7 @@ public sealed record Config
             Connection = connection,
             Setup = setup,
             Languages = languages,
+            DroppedCodes = codes.Except(languages).ToList(),
             HotelLanguage = Find(languages, settings.HotelLanguage.Trim()) ?? languages.FirstOrDefault() ?? "",
             MonthlyCharacters = Math.Max(settings.MonthlyCharacters, 0),
             DailyCharacters = Math.Max(settings.DailyCharacters, 0),

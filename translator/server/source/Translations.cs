@@ -18,7 +18,8 @@ public sealed class Translations(
     IClientMessages client,
     IWordFilter filter,
     IPluginQueue queue,
-    TimeProvider clock) : IEventHandler<PlayerChatted>, IScheduledJob
+    TimeProvider clock,
+    IPluginLog log) : IEventHandler<PlayerChatted>, IScheduledJob
 {
     /// <summary>Added to the timeout of a call. The chat has moved on when a translation comes later than that after its line.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(1);
@@ -36,6 +37,7 @@ public sealed class Translations(
 
     // A timestamp of the clock. Null while Azure is asked and after it gave its languages.
     private long? _languagesFailedAt;
+    private IReadOnlyList<string> _droppedCodes = [];
     private volatile Task[] _running = [];
 
     /// <summary>Ends when the calls that run beside the plugin's queue are done and have handed their results to it.</summary>
@@ -61,6 +63,11 @@ public sealed class Translations(
             Run(() => AskLanguagesAsync(connection));
         }
 
+        if (now.DroppedCodes.Except(_droppedCodes).ToList() is { Count: > 0 } dropped) {
+            log.Warning(LineText.Clean($"The settings languages and hotel_language have codes that Azure Translator does not know. Players cannot pick them: {string.Join(", ", dropped)}"));
+        }
+
+        _droppedCodes = now.DroppedCodes;
         await picks.AnnounceAsync();
     }
 
