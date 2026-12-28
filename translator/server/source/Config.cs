@@ -1,0 +1,141 @@
+using Plus.Plugin;
+
+namespace Translator;
+
+public enum Setup
+{
+    Ready,
+    NoKey,
+    BadKey,
+    EndpointRefused,
+}
+
+/// <param name="Endpoint">Without a slash at the end.</param>
+/// <param name="Region">Empty for a resource that needs no region.</param>
+public sealed record Connection(string Endpoint, string Key, string Region)
+{
+    // A record writes all its values, and the key must never reach a log line.
+    public override string ToString() => Endpoint;
+}
+
+/// <summary>The settings of the owner at one moment, checked and kept within their limits.</summary>
+public sealed record Config
+{
+    public static readonly TimeSpan LongestTimeout = TimeSpan.FromSeconds(5);
+
+    private const int LongestCode = 16;
+
+    public required TranslatorMode Mode { get; init; }
+
+    /// <summary>Null when <see cref="Setup"/> is not <see cref="Setup.Ready"/>.</summary>
+    public required Connection? Connection { get; init; }
+
+    public required Setup Setup { get; init; }
+
+    /// <summary>The languages that a player can pick.</summary>
+    public required IReadOnlyList<string> Languages { get; init; }
+
+    public required string HotelLanguage { get; init; }
+    public required long MonthlyCharacters { get; init; }
+    public required int CharactersPerMinute { get; init; }
+    public required bool TranslateWhispers { get; init; }
+    public required TimeSpan Timeout { get; init; }
+    public required int CacheLines { get; init; }
+    public required TimeSpan CacheTime { get; init; }
+
+    /// <summary>Where chat goes for translation, or null when chat is not translated.</summary>
+    public Connection? ChatConnection => Mode is TranslatorMode.Chat or TranslatorMode.Both ? Connection : null;
+
+    /// <param name="valid">The codes that Azure knows, or null when they are not known.</param>
+    public static Config From(TranslatorSettings settings, IReadOnlySet<string>? valid)
+    {
+        var (setup, connection) = Connect(settings);
+        var languages = $"{settings.Languages},{settings.HotelLanguage}"
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(code => code.Length <= LongestCode && valid?.Contains(code) != false)
+            .ToList();
+
+        return new Config
+        {
+            Mode = settings.Mode,
+            Connection = connection,
+            Setup = setup,
+            Languages = languages,
+            HotelLanguage = Find(languages, settings.HotelLanguage.Trim()) ?? languages.FirstOrDefault() ?? "",
+            MonthlyCharacters = Math.Max(settings.MonthlyCharacters, 0),
+            CharactersPerMinute = Math.Max(settings.CharactersPerMinute, 0),
+            TranslateWhispers = settings.TranslateWhispers,
+            Timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 300, (int)LongestTimeout.TotalMilliseconds)),
+            CacheLines = Math.Clamp(settings.CacheLines, 0, 200_000),
+            CacheTime = TimeSpan.FromMinutes(Math.Max(settings.CacheMinutes, 0)),
+        };
+    }
+
+    /// <summary>The offered language with this code, ignoring case, or null.</summary>
+    public string? Offered(string code) => Find(Languages, code);
+
+    public string LanguageOf(IPlayer player) => Offered(player.Data<Choice>().Language) ?? HotelLanguage;
+
+    private static string? Find(IReadOnlyList<string> languages, string code) =>
+        languages.FirstOrDefault(language => language.Equals(code, StringComparison.OrdinalIgnoreCase));
+
+    private static (Setup, Connection?) Connect(TranslatorSettings settings)
+    {
+        var (key, region) = (settings.AzureKey.Trim(), settings.AzureRegion.Trim());
+
+        if (Endpoint(settings.AzureEndpoint) is not { } endpoint) {
+            return (Setup.EndpointRefused, null);
+        }
+
+        if (key == "") {
+            return (Setup.NoKey, null);
+        }
+
+        return IsHeaderText(key) && IsHeaderText(region) ? (Setup.Ready, new Connection(endpoint, key, region)) : (Setup.BadKey, null);
+    }
+
+    /// <summary>The key goes to this address, so only an address of Azure or of this machine is taken.</summary>
+    private static string? Endpoint(string address)
+    {
+        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) || uri.UserInfo != "") {
+            return null;
+        }
+
+        var azure = uri.Scheme == Uri.UriSchemeHttps
+            && (uri.Host.EndsWith(".microsofttranslator.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".cognitiveservices.azure.com", StringComparison.OrdinalIgnoreCase));
+        var local = uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
+
+        return azure || local ? uri.GetLeftPart(UriPartial.Path).TrimEnd('/') : null;
+    }
+
+    private static bool IsHeaderText(string text) => text.All(character => character is > ' ' and < '\u007f');
+}
+
+/// <summary>Gives the config that belongs to the settings of this moment. Only code on the plugin's queue uses it.</summary>
+public sealed class CurrentConfig(ISettings<TranslatorSettings> settings)
+{
+    private (TranslatorSettings Settings, Config Config)? _read;
+    private IReadOnlySet<string>? _valid;
+
+    public Config Value
+    {
+        get
+        {
+            var now = settings.Value;
+
+            if (_read is not { } read || !ReferenceEquals(read.Settings, now)) {
+                _read = read = (now, Config.From(now, _valid));
+            }
+
+            return read.Config;
+        }
+    }
+
+    /// <summary>Offers only languages with these codes from now on.</summary>
+    public void Limit(IReadOnlySet<string> valid)
+    {
+        _valid = valid;
+        _read = null;
+    }
+}
