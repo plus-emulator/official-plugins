@@ -57,7 +57,7 @@ public static partial class HotelText
     /// <summary>The translation without hidden characters, or null when the client cannot show it in the place of the source.</summary>
     public static string? Check(string source, string translation)
     {
-        var text = LineText.WithoutHidden(translation);
+        var text = HiddenReference().Replace(LineText.WithoutHidden(translation), "");
         var (sourceTags, _) = Split(source);
         var (tags, words) = Split(text);
         var usable = text != source
@@ -66,6 +66,8 @@ public static partial class HotelText
             && JsonBytes(text) <= LargestTranslation
             && !IsAddress(text)
             && !WebUtility.HtmlDecode(text).Any(IsControl)
+            && !HiddenReference().IsMatch(text)
+            && HasOnlyReferencesOf(source, text)
             && tags.SequenceEqual(sourceTags)
             && !words.Any(OpenTag().IsMatch)
             && text.AsSpan().Count('<') <= source.AsSpan().Count('<')
@@ -89,6 +91,15 @@ public static partial class HotelText
 
     private static bool IsSameSet(IEnumerable<string> one, IEnumerable<string> other) =>
         one.Order(StringComparer.Ordinal).SequenceEqual(other.Order(StringComparer.Ordinal));
+
+    private static bool HasOnlyReferencesOf(string source, string text)
+    {
+        var left = References(source).ToList();
+
+        return References(text).All(left.Remove);
+    }
+
+    private static IEnumerable<string> References(string text) => Reference().Matches(text).Select(match => match.Value.ToLowerInvariant());
 
     private static bool IsControl(char sign) => char.IsControl(sign) && sign is not ('\t' or '\n' or '\r');
 
@@ -131,6 +142,14 @@ public static partial class HotelText
 
     [GeneratedRegex(@"<span class=""notranslate"">(%[a-zA-Z0-9_.-]+%)</span>")]
     private static partial Regex Protected();
+
+    /// <summary>A character reference by number, also when it is not complete.</summary>
+    [GeneratedRegex(@"&#(?:(?:[0-9]+|x[0-9a-f]+);?)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Reference();
+
+    /// <summary>The character references by name for the signs that <see cref="LineText.WithoutHidden"/> removes.</summary>
+    [GeneratedRegex("&(?:lrm|rlm|ZeroWidthSpace|Negative(?:VeryThin|Thin|Medium|Thick)Space|NoBreak);")]
+    private static partial Regex HiddenReference();
 
     /// <summary>Signs at the start that show nothing.</summary>
     [GeneratedRegex(@"^[\s\p{C}\p{M}]+")]
