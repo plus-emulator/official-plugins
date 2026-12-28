@@ -1,0 +1,203 @@
+# Translator: server part
+
+The part of the Translator that runs in the PlusEMU emulator. It keeps the language of each player, asks Azure for the translation of chat lines, counts the characters and sends each translation to the players who need it.
+
+Version 1.0.0.
+
+## What you need
+
+- PlusEMU with plugin SDK 1.9 or later. An emulator with an older SDK does not load the plugin, and its log says which SDK it needs.
+- An Azure account with a Translator resource. The free plan is enough to start.
+- The emulator server must reach `https://api.cognitive.microsofttranslator.com` (outgoing HTTPS, port 443), or the address of your own resource.
+- Access to the server: SSH on Linux, Remote Desktop on Windows.
+
+The client part for Volt is not released yet. Until it is, players see no translations, and the plugin makes no translate calls, because it translates only for players whose client part is ready.
+
+Not sure where to type a command? See [Where you type things](../README.md#where-you-type-things).
+
+## Install
+
+The steps use the folders that the PlusEMU installer makes. A hotel without the installer: the `plugins` folder is next to `Plus Emulator.dll`. Make the folder when it is not there.
+
+1. Download `translator.dll` into the `plugins` folder of the emulator, and restart the emulator. Players are disconnected for a few seconds.
+
+   Linux, in a terminal on the server:
+
+   ```bash
+   sudo curl -fL -o /var/www/hotel/emulator/plugins/translator.dll https://github.com/plus-emulator/official-plugins/raw/main/translator/server/dist/translator.dll
+   sudo systemctl restart plusemu
+   ```
+
+   Windows, in PowerShell as Administrator:
+
+   ```powershell
+   Invoke-WebRequest https://github.com/plus-emulator/official-plugins/raw/main/translator/server/dist/translator.dll -OutFile C:\Hotel\emulator\plugins\translator.dll
+   Restart-Service PlusEMU
+   ```
+
+2. Type `:plugins list` in the chat of any room, as staff. The line `translator` must show version 1.0.0 and the state `Active`.
+
+The first start adds the settings to the table `server_settings` and makes the tables of the plugin. Nothing goes to Azure until you set a key.
+
+## Connect to Azure
+
+1. Log in to the [Azure portal](https://portal.azure.com), choose **Create a resource**, search for `Translator` and create it.
+   - **Region:** `Global`, or a region near your server.
+   - **Pricing tier:** `Free F0` to start. An Azure subscription can have one free Translator resource.
+2. Open the new resource and go to **Keys and Endpoint**. Copy **KEY 1** and look at **Location/Region**.
+3. Save the key. Put your own key in this SQL:
+
+   ```sql
+   UPDATE server_settings SET value = 'YOUR-KEY' WHERE `key` = 'plugin.translator.azure_key';
+   ```
+
+4. When **Location/Region** is not `global`, save it too, for example:
+
+   ```sql
+   UPDATE server_settings SET value = 'westeurope' WHERE `key` = 'plugin.translator.azure_region';
+   ```
+
+5. Set your languages. `hotel_language` is the language of a player who did not pick one:
+
+   ```sql
+   UPDATE server_settings SET value = 'en,nl,de' WHERE `key` = 'plugin.translator.languages';
+   UPDATE server_settings SET value = 'nl' WHERE `key` = 'plugin.translator.hotel_language';
+   ```
+
+6. Type `:update settings` in the hotel chat. The plugin uses the new values at once, without a restart.
+7. Type `:translator`. The first line must say `Chat translation: on`. The plugin finds out whether Azure accepts the key at the first line that it translates.
+
+### The endpoint
+
+Keep the default of `azure_endpoint` unless you need another address:
+
+| Address | Use it when |
+|---|---|
+| `https://api.cognitive.microsofttranslator.com` | The default. Azure chooses the data centre. |
+| `https://api-eur.cognitive.microsofttranslator.com` | Azure must handle the chat lines in Europe. `api-nam` is for the Americas and `api-apc` for Asia Pacific. |
+| `https://<name>.cognitiveservices.azure.com/translator/text/v3.0` | Your resource has its own address. Add the path `/translator/text/v3.0` to the address that the portal shows. |
+
+The plugin sends the key only to an `https` address that ends in `.microsofttranslator.com` or `.cognitiveservices.azure.com`. It refuses every other address, except an `http` address of the server itself, which is for tests.
+
+## Who may see the state
+
+`:translator` needs the permission key `translator.status`. The emulator adds the key at the start. Give it to a rank with a row in `role_permissions`, then type `:update permissions` in the hotel chat:
+
+```sql
+INSERT INTO role_permissions (role_id, permission_key) VALUES (9, 'translator.status');
+```
+
+Use the id of your rank from the table `roles`: for example 9 is "Owner" in a new hotel. To take the key away, delete the row and type `:update permissions` again:
+
+```sql
+DELETE FROM role_permissions WHERE role_id = 9 AND permission_key = 'translator.status';
+```
+
+## Command
+
+| Command | Who | What it does |
+|---|---|---|
+| `:translator` | ranks with `translator.status` | Whispers whether chat translation is on, off or paused and why, the mode, whether a key is set, the languages, and the characters and calls of this month. |
+
+## Settings
+
+The settings are in the table `server_settings` with the key `plugin.translator.<name>`. After a change, type `:update settings` in the hotel chat.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `mode` | `Chat` | `Chat` and `Both` translate chat, `Off` and `Ui` do not. `Ui` is for the texts of the client. The plugin does not translate these yet. |
+| `azure_key` | empty | The key of your Translator resource. It is plain text in the database. Without a key, nothing is translated. |
+| `azure_region` | empty | The region of the resource, such as `westeurope`. Leave it empty for a global resource. |
+| `azure_endpoint` | `https://api.cognitive.microsofttranslator.com` | The address of Azure Translator. See [The endpoint](#the-endpoint). |
+| `languages` | `en,de,es,fi,fr,it,nl,pt,tr` | The languages that players can pick, as [language codes of Azure](https://learn.microsoft.com/azure/ai-services/translator/language-support) with commas between them. The plugin leaves out codes that Azure does not know. |
+| `hotel_language` | `en` | The language of a player who did not pick one. The plugin offers it also when it is missing in `languages`. |
+| `monthly_characters` | 1900000 | The most characters that go to Azure in a month. 0 means no limit. |
+| `characters_per_minute` | 30000 | The most characters that go to Azure in 60 seconds. 0 means no limit. |
+| `translate_whispers` | `true` | `false` keeps whispers out of Azure. |
+| `timeout_ms` | 1500 | How long a translation may take, in milliseconds: 300 to 5000. A later answer is dropped, because the chat has moved on. |
+| `cache_lines` | 20000 | How many translations the plugin remembers, 0 to 200000. One line in two languages counts as two. A high number needs more memory. |
+| `cache_minutes` | 720 | How long the plugin remembers a translation, in minutes. |
+
+## Limits and cost
+
+Azure counts the characters of each line once for each language that it is translated to. "Hello" for players who read German and Italian is 10 characters. The plugin counts the same way, and takes over the count of Azure when Azure sends it.
+
+The defaults stay just below the limits of the free plan (F0):
+
+| Limit of the free plan | Setting | Default |
+|---|---|---|
+| 2,000,000 characters a month | `monthly_characters` | 1,900,000 |
+| about 33,300 characters a minute | `characters_per_minute` | 30,000 |
+
+When a limit is reached, new lines are not translated. Lines that the plugin remembers still are. A new month starts at 0, in UTC time. With a paid plan, set `monthly_characters` to the amount that you want to pay for: 0 means that the plugin never stops. Check the current limits and prices on the [Azure page about Translator limits](https://learn.microsoft.com/azure/ai-services/translator/service-limits).
+
+These lines never go to Azure:
+
+- a line in a room where every listener has the same language as the speaker
+- a line with fewer than two letters, such as `?` or a smiley
+- a line that starts with `:`, because it looks like a command
+
+## When Azure says no
+
+The plugin does not try a failed call again. After these answers it stops asking for a while. `:translator` shows the pause and the reason:
+
+| What happened | Pause |
+|---|---|
+| Azure got too many calls (429) | as long as Azure says, or 60 seconds |
+| The free plan is used up, or the resource is blocked (403) | 1 hour |
+| Azure did not accept the key (401) | 10 minutes, with one warning in the log |
+| Five failures in a row, such as no answer in time | 30 seconds |
+
+A change of the key, the region or the endpoint ends the pause.
+
+A translation with a word that the hotel bans players for is not sent.
+
+## Where the data is
+
+| Table | What it has |
+|---|---|
+| `plg_translator_choice` | One row for each player who picked a language: the language, and whether the player wants translations of chat. |
+| `plg_translator_usage` | One row for each month: the characters and the calls. The plugin saves it once a minute and when it stops. |
+
+The translations are in memory only. They are gone after a restart.
+
+## Update
+
+1. Download the new `translator.dll` over the old one, and restart the emulator, as in [Install](#install) step 1.
+2. Check with `:plugins list` in the hotel chat that the new version is `Active`.
+
+## Remove
+
+1. Delete the plugin:
+   - Linux: `sudo rm /var/www/hotel/emulator/plugins/translator.dll`
+   - Windows: `Remove-Item C:\Hotel\emulator\plugins\translator.dll`
+2. Restart the emulator: `sudo systemctl restart plusemu` on Linux, `Restart-Service PlusEMU` on Windows.
+3. Delete the key from the database, because it stays there:
+
+   ```sql
+   DELETE FROM server_settings WHERE `key` = 'plugin.translator.azure_key';
+   ```
+
+The tables `plg_translator_*` stay in the database. Delete them when you do not use the plugin any more.
+
+## Messages between the parts
+
+| Name | Direction | Content |
+|---|---|---|
+| `translator.state` | server to client | The mode, the languages that the player can pick, the language of the player, and whether the player wants translations of chat. |
+| `translator.pick` | client to server | The language that the player picked, and whether the player wants translations of chat. A language that is not offered changes nothing. |
+| `translator.line` | server to client | The player who said the line, the line as the room saw it, the translation as plain text, and the language that Azure detected. |
+
+No message to a client has the Azure key.
+
+## Build and test from source
+
+You need the .NET SDK 11.0.100 or a later patch. From the root of this repository:
+
+```bash
+dotnet test translator/server/tests
+dotnet build translator/server/source -c Release
+cp translator/server/source/bin/Release/net11.0/translator.dll translator/server/dist/
+```
+
+The build uses the plugin SDK and test packages in `packages/` of this repository (see `nuget.config`). The tests run the plugin in the fake hotel of `Plus.Plugin.Testing`, with a fake Azure on a local port. The DLL has `plugin.json` inside it, so you copy only the one file. The build also writes `source/messages.json`.

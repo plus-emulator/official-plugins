@@ -1,0 +1,40 @@
+# Translator
+
+Translates room chat while players talk. Each player has a language. When somebody says a line in another language, the hotel sends the translation with the original line, so the player can read the chat in their own language. The translations come from Azure Translator, a service of Microsoft.
+
+**The client part is not released yet.** You can install and test the server part now, but players see no translations until the client part is there.
+
+- Talk, shout and whispers are translated. A whisper is translated only for the player that it is for. You can turn whispers off.
+- The hotel sends a line to Azure once, also when many players need it. It remembers translations, so a line that comes again needs no new call and arrives at once.
+- The chat never waits for Azure. When Azure is slow or does not answer, the chat goes on without the translation.
+- You set a limit for the characters of a month and of a minute, so the free plan of Azure does not run out by surprise.
+- The word filter of the hotel and of the room checks each translation before a player sees it.
+
+## Before you turn it on
+
+- **Chat lines go to Microsoft.** When players in a room read different languages, the hotel sends the text of their lines to Azure for translation, whispers too. It does not send names or player ids. Tell your players, for example in the privacy text of your website. To keep whispers in the hotel, set `translate_whispers` to `false`.
+- **The Azure key is plain text in the database**, in the table `server_settings`. Everybody who can read that table can use your key. The plugin never shows the key in the log, in the chat or in the client.
+
+## The parts
+
+| Part | Runs in | Version | Install guide |
+|---|---|---|---|
+| Server part | the PlusEMU emulator | 1.0.0 | [server/README.md](server/README.md) |
+| Client part | the Volt client | not released yet | |
+
+## Where you type things
+
+The guides use four places. This is what each one means:
+
+| What you see in the guide | Where you type it |
+|---|---|
+| A command that starts with `sudo` | **Linux server:** a terminal on the server. From your own PC, log in with SSH, for example `ssh root@203.0.113.7` (use your server's address). |
+| A PowerShell command | **Windows server:** PowerShell as Administrator. Open the Start menu, type `PowerShell`, right-click "Windows PowerShell" and choose "Run as administrator". |
+| A command that starts with `:`, such as `:translator` | **In the hotel:** log in to your hotel as a staff member, enter any room and type it in the chat bar. |
+| SQL, such as `UPDATE ...` | **A database tool:** HeidiSQL on your PC, or `mariadb` on the server. The [installer README](https://github.com/plus-emulator/plusemu-installer#retrieve-passwords-and-connect-to-mariadb) shows how to connect. |
+
+## Install
+
+1. Install the [server part](server/README.md#install) in the emulator.
+2. Make a Translator resource in Azure and give its key to the plugin: see [Connect to Azure](server/README.md#connect-to-azure).
+3. Give your rank the permission key for `:translator`: see [Who may see the state](server/README.md#who-may-see-the-state).
