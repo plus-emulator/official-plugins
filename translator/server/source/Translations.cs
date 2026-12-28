@@ -3,7 +3,7 @@ using Plus.Plugin;
 namespace Translator;
 
 /// <summary>
-/// Sends each chat line to the players in the room who read another language. The calls to Azure run beside the plugin's queue,
+/// Sends each chat line to the players who heard it and read another language. The calls to Azure run beside the plugin's queue,
 /// so a slow Azure never holds up the chat. Everything else, and every field, belongs to the queue.
 /// </summary>
 [Schedule("00:00:15")]
@@ -79,7 +79,7 @@ public sealed class Translations(
             return;
         }
 
-        var hearers = e.Kind != ChatKind.Whisper ? players.Online : e.Target is { } target ? [target] : [];
+        var hearers = e.HeardBy.Where(id => e.Kind != ChatKind.Whisper || id == e.Target?.Id).Select(players.Find).OfType<IPlayer>();
         var line = LineText.OneSpaced(e.Text);
         var known = new List<(Delivery Delivery, Translation? Translation)>();
         var unknown = new List<Delivery>();
