@@ -24,8 +24,8 @@ public static partial class LineText
     /// <summary>False for a command and for a line without a word, such as a number or a smiley.</summary>
     public static bool HasWords(string line) => !line.StartsWith(':') && line.EnumerateRunes().Count(Rune.IsLetter) >= 2;
 
-    /// <summary>One line of plain text without spaces around it, short enough for a chat bubble.</summary>
-    public static string Clean(string text) => Cut(Breaks().Replace(text, " ").Trim(), LongestTranslation).TrimEnd();
+    /// <summary>One line of plain text without spaces around it and without hidden characters, short enough for a chat bubble.</summary>
+    public static string Clean(string text) => Cut(Breaks().Replace(Hidden().Replace(text, ""), " ").Trim(), LongestTranslation).TrimEnd();
 
     /// <summary>Cuts a text without splitting a character that takes two places.</summary>
     public static string Cut(string text, int longest) =>
@@ -47,4 +47,8 @@ public static partial class LineText
 
     [GeneratedRegex(@"[\p{Cc}\p{Zl}\p{Zp}]+")]
     private static partial Regex Breaks();
+
+    // The joiners U+200C and U+200D are not here, because some scripts and emoji need them.
+    [GeneratedRegex(@"[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B\u2060\uFEFF]")]
+    private static partial Regex Hidden();
 }
