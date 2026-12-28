@@ -93,6 +93,10 @@
         {
           "name": "picked",
           "type": "bool"
+        },
+        {
+          "name": "textsPerMinute",
+          "type": "int"
         }
       ]
     },

@@ -54,4 +54,7 @@ public sealed class TranslatorSettings
 
     /// <summary>The hashes that one player can ask for in a minute. 0 means no limit.</summary>
     public int PlayerTextsPerMinute { get; set; } = 600;
+
+    /// <summary>The characters of hotel texts that go to Azure in one day because one player asked for them. 0 means no limit.</summary>
+    public long PlayerTextCharactersPerDay { get; set; } = 10_000;
 }

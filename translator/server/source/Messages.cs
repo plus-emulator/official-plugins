@@ -6,11 +6,13 @@ namespace Translator;
 /// <param name="Chat">The player gets translations of chat lines.</param>
 /// <param name="HotelLanguage">The language of the hotel texts. A player with this language needs no translation of them.</param>
 /// <param name="Picked">The player picked a language before.</param>
+/// <param name="TextsPerMinute">The hashes that the player can ask for in a minute. 0 means no limit.</param>
 [Message("translator.state")]
 public sealed record StateMessage(TranslatorMode Mode, IReadOnlyList<string> Languages, string Language, bool Chat)
 {
     public string HotelLanguage { get; init; } = "";
     public bool Picked { get; init; }
+    public int TextsPerMinute { get; init; }
 }
 
 [Message("translator.pick")]
