@@ -27,7 +27,11 @@ public sealed record LineMessage(PlayerId Sender, RoomId Room, string Text, stri
 public sealed record TextsAskMessage(IReadOnlyList<string> Hashes);
 
 /// <param name="Text">The translation. Empty when this text has no translation, so the client does not ask again.</param>
-public sealed record TextAnswer(string Hash, string Text);
+public sealed record TextAnswer(string Hash, string Text)
+{
+    // A record writes all its values, and a hotel text must not reach a log line.
+    public override string ToString() => Hash;
+}
 
 /// <param name="Language">The language of the translations.</param>
 [Message("translator.texts")]
