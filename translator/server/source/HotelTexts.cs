@@ -83,7 +83,7 @@ public sealed class HotelTexts(
             if (known.Find(hash) is { } text) {
                 unanswered.Add((new TextKey(language, hash), text));
             }
-            else if (!known.IsLoading) {
+            else if (known.IsComplete) {
                 answers.Add(new TextAnswer(hash, ""));
             }
         }

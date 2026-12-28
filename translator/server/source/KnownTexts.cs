@@ -18,9 +18,10 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     /// <summary>What one load found. It never changes, so the queue can use it while the next load runs.</summary>
     /// <param name="Texts">A part for each file, and then the part of the catalogue.</param>
     /// <param name="Revision">The load of the catalogue that was read, or null when it must be read again.</param>
-    private sealed record Loaded(TextCollection Texts, int? Revision, IReadOnlyList<FailedFile> Failed)
+    /// <param name="IsCatalogueRead">False while the texts of the newest catalogue are missing.</param>
+    private sealed record Loaded(TextCollection Texts, int? Revision, bool IsCatalogueRead, IReadOnlyList<FailedFile> Failed)
     {
-        public static readonly Loaded Nothing = new(new TextCollection([new TextIndex()]), null, []);
+        public static readonly Loaded Nothing = new(new TextCollection([new TextIndex()]), null, false, []);
     }
 
     private readonly SideWork _loads = new();
@@ -34,8 +35,10 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     private bool _isFull;
     private bool _isCatalogueMissing;
 
-    /// <summary>A text that is not found now can still come.</summary>
     public bool IsLoading => _loading != null;
+
+    /// <summary>False while a text that is not found can still come, because something is not read.</summary>
+    public bool IsComplete => !IsLoading && !_isCatalogueMissing && _loaded.IsCatalogueRead && _loaded.Failed.Count == 0;
 
     public int Count => _loaded.Texts.Count;
 
@@ -136,7 +139,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
         texts.Keep(before.Texts.Parts[^1]);
 
-        return new Loaded(texts, before.Revision, failed);
+        return before with { Texts = texts, Failed = failed };
     }
 
     /// <param name="done">The files that the load read, or null when it still goes on.</param>
@@ -206,11 +209,11 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
                 texts.Add(text);
             }
 
-            return before with { Texts = texts, Revision = pages.Revision };
+            return before with { Texts = texts, Revision = pages.Revision, IsCatalogueRead = true };
         }
         catch (Exception e) {
             // A page that is too large stays too large until the hotel loads another catalogue.
-            return before with { Revision = e is PluginCallException { Error: CallError.Invalid } ? revision : null };
+            return before with { Revision = e is PluginCallException { Error: CallError.Invalid } ? revision : null, IsCatalogueRead = false };
         }
     }
 
