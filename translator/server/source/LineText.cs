@@ -27,6 +27,9 @@ public static partial class LineText
     /// <summary>One line of plain text without spaces around it and without hidden characters, short enough for a chat bubble.</summary>
     public static string Clean(string text) => Cut(Breaks().Replace(Hidden().Replace(text, ""), " ").Trim(), LongestTranslation).TrimEnd();
 
+    /// <summary>The line without spaces around it and with one space between words, so that extra spaces do not make another line.</summary>
+    public static string OneSpaced(string line) => Spaces().Replace(line, " ").Trim();
+
     /// <summary>Cuts a text without splitting a character that takes two places.</summary>
     public static string Cut(string text, int longest) =>
         text.Length <= longest ? text : text[..(char.IsHighSurrogate(text[longest - 1]) ? longest - 1 : longest)];
@@ -47,6 +50,9 @@ public static partial class LineText
 
     [GeneratedRegex(@"[\p{Cc}\p{Zl}\p{Zp}]+")]
     private static partial Regex Breaks();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     // The joiners U+200C and U+200D are not here, because some scripts and emoji need them.
     [GeneratedRegex(@"[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B\u2060\uFEFF]")]

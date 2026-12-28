@@ -2,7 +2,8 @@ using Plus.Plugin;
 
 namespace Translator;
 
-/// <summary>A line as the room saw it, and the language that it is translated to.</summary>
+/// <param name="Line">The line as <see cref="LineText.OneSpaced"/> writes it.</param>
+/// <param name="Language">The language that the line is translated to.</param>
 public readonly record struct LineKey(string Line, string Language);
 
 /// <summary>

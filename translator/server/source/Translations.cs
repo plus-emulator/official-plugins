@@ -19,10 +19,7 @@ public sealed class Translations(
     IPluginQueue queue) : IEventHandler<PlayerChatted>
 {
     /// <summary>A line for the players who read the same language.</summary>
-    private sealed record Delivery(PlayerChatted Chat, string Language, IReadOnlyList<IPlayer> Listeners)
-    {
-        public LineKey Key => new(Chat.Text, Language);
-    }
+    private sealed record Delivery(PlayerChatted Chat, LineKey Key, IReadOnlyList<IPlayer> Listeners);
 
     // The key of each running call, with the deliveries that wait for its answer.
     private readonly Dictionary<LineKey, List<Delivery>> _underWay = [];
@@ -60,10 +57,11 @@ public sealed class Translations(
         }
 
         var hearers = e.Kind != ChatKind.Whisper ? players.Online : e.Target is { } target ? [target] : [];
+        var line = LineText.OneSpaced(e.Text);
         var known = new List<(Delivery Delivery, Translation? Translation)>();
         var unknown = new List<Delivery>();
 
-        foreach (var delivery in DeliveriesOf(e, hearers, now)) {
+        foreach (var delivery in DeliveriesOf(e, line, hearers, now)) {
             if (cache.TryGet(delivery.Key, out var translation)) {
                 known.Add((delivery, translation));
             }
@@ -76,26 +74,26 @@ public sealed class Translations(
         }
 
         // The call goes out first, so the answers from memory do not hold it up.
-        if (unknown.Count > 0 && health.Pause == null && budget.Reserve(e.Player.Id, e.Text.EnumerateRunes().Count(), unknown.Count) is { } reservation) {
+        if (unknown.Count > 0 && health.Pause == null && budget.Reserve(e.Player.Id, line.EnumerateRunes().Count(), unknown.Count) is { } reservation) {
             foreach (var delivery in unknown) {
                 _underWay[delivery.Key] = [delivery];
             }
 
             var keys = unknown.Select(delivery => delivery.Key).ToList();
-            Run(() => AskAsync(connection, e.Text, keys, reservation, now.Timeout));
+            Run(() => AskAsync(connection, line, keys, reservation, now.Timeout));
         }
 
-        await Task.WhenAll(known.Select(line => DeliverAsync(line.Delivery, line.Translation)));
+        await Task.WhenAll(known.Select(answer => DeliverAsync(answer.Delivery, answer.Translation)));
     }
 
-    private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, IEnumerable<IPlayer> hearers, Config now)
+    private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, string line, IEnumerable<IPlayer> hearers, Config now)
     {
         var spoken = now.LanguageOf(chat.Player);
 
         return hearers.Where(player => player.Id != chat.Player.Id && Listens(player, chat.RoomId))
             .GroupBy(now.LanguageOf)
             .Where(group => !LineText.SameLanguage(group.Key, spoken))
-            .Select(group => new Delivery(chat, group.Key, group.ToList()));
+            .Select(group => new Delivery(chat, new LineKey(line, group.Key), group.ToList()));
     }
 
     private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && client.IsReady(player) && player.Data<Choice>().Chat;
@@ -163,7 +161,7 @@ public sealed class Translations(
         }
 
         // A listener can leave the room or pick another language while the call runs.
-        var listeners = delivery.Listeners.Where(player => Listens(player, chat.RoomId) && now.LanguageOf(player) == delivery.Language).ToList();
+        var listeners = delivery.Listeners.Where(player => Listens(player, chat.RoomId) && now.LanguageOf(player) == delivery.Key.Language).ToList();
 
         if (listeners.Count == 0) {
             return;
