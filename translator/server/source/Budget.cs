@@ -28,6 +28,8 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     private readonly HashSet<DayUsageRow> _unsavedDays = [];
     private UsageRow _month = new();
     private DayUsageRow _day = new();
+    private Refusal? _monthRefusal;
+    private Refusal? _dayRefusal;
 
     private string MonthNow => clock.GetUtcNow().ToString("yyyy-MM", CultureInfo.InvariantCulture);
     private string DayNow => clock.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -59,11 +61,13 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         }
     }
 
-    /// <summary>Not even the shortest line fits in the limit of the month any more.</summary>
-    public bool IsMonthUsedUp => Passes(config.Value.MonthlyCharacters, Month.Characters + LineText.FewestLetters);
+    /// <summary>The limit of the month refused a line, or not even the shortest line fits in it any more.</summary>
+    public bool IsMonthUsedUp =>
+        _monthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters) || Passes(config.Value.MonthlyCharacters, Month.Characters + LineText.FewestLetters);
 
-    /// <summary>Not even the shortest line fits in the limit of the day any more.</summary>
-    public bool IsDayUsedUp => Passes(config.Value.DailyCharacters, Day.Characters + LineText.FewestLetters);
+    /// <summary>The same for the limit of the day.</summary>
+    public bool IsDayUsedUp =>
+        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, Day.Characters + LineText.FewestLetters);
 
     public async ValueTask LoadAsync()
     {
@@ -80,8 +84,16 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
             _lastMinute.Dequeue();
         }
 
-        if (Passes(limits.MonthlyCharacters, Month.Characters + characters)
-            || Passes(limits.DailyCharacters, Day.Characters + characters)
+        if (Passes(limits.MonthlyCharacters, Month.Characters + characters)) {
+            _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
+        }
+
+        if (Passes(limits.DailyCharacters, Day.Characters + characters)) {
+            _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
+        }
+
+        if (IsMonthUsedUp
+            || IsDayUsedUp
             || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters) + characters)
             || Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters) + lineCharacters)) {
             return null;
@@ -120,6 +132,9 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
             _unsavedDays.Remove(day);
         }
     }
+
+    /// <summary>A limit that refused a line. It stays reached for that month or day.</summary>
+    private sealed record Refusal(string Period, long Limit);
 
     private static bool Passes(long limit, long characters) => limit > 0 && characters > limit;
 

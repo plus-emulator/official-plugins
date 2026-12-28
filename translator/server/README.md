@@ -121,7 +121,7 @@ The first line of `:translator` starts with `Chat translation:` and one of these
 |---|---|
 | `on` | New lines are translated. |
 | `off, because ...` | A setting stops the translation. The line names the setting. |
-| `at the limit in monthly_characters` | The month has no characters left. Until the next month, players get only translations that the plugin remembers. |
+| `at the limit in monthly_characters` | A line did not fit in the rest of the month. Until the next month, players get only translations that the plugin remembers. |
 | `at the limit in daily_characters` | The same for the day. New lines are translated again after midnight, UTC time. |
 | `paused until ...` | Azure refused a call or did not answer well. See [When Azure says no](#when-azure-says-no). |
 
@@ -159,7 +159,7 @@ Two limits stay just below the limits of the free plan (F0):
 | 2,000,000 characters a month | `monthly_characters` | 1,900,000 |
 | about 33,300 characters a minute | `characters_per_minute` | 30,000 |
 
-When a limit is reached, new lines are not translated. Lines that the plugin remembers still are, and they cost nothing. A new month starts at 0, in UTC time. With a paid plan, set `monthly_characters` to the amount that you want to pay for, and raise `daily_characters` too. 0 means that the limit is off. Check the current limits and prices on the [Azure page about Translator limits](https://learn.microsoft.com/azure/ai-services/translator/service-limits).
+When a line does not fit in the rest of the day or the month, that limit is reached. From then on no new line is translated, also not a shorter one, until the next day or month or until you change the limit. Lines that the plugin remembers are still translated, and they cost nothing. A new month starts at 0, in UTC time. With a paid plan, set `monthly_characters` to the amount that you want to pay for, and raise `daily_characters` too. 0 means that the limit is off. Check the current limits and prices on the [Azure page about Translator limits](https://learn.microsoft.com/azure/ai-services/translator/service-limits).
 
 ### How much chat this is
 
