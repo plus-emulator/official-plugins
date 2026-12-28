@@ -1,0 +1,14 @@
+{
+    "translator.title": "Käännös",
+    "translator.language": "Kielesi",
+    "translator.language.chat": "Chat käännetään tälle kielelle.",
+    "translator.language.ui": "Hotelli näytetään tällä kielellä.",
+    "translator.language.both": "Hotelli ja chat näytetään tällä kielellä.",
+    "translator.search": "Etsi kieltä",
+    "translator.search.none": "Kieltä ei löytynyt.",
+    "translator.chat": "Käännä chat",
+    "translator.original.mouse": "Näet alkuperäisen tekstin, kun pidät hiirtä käännetyn rivin päällä.",
+    "translator.original.touch": "Näet alkuperäisen tekstin, kun avaat chat-historian.",
+    "translator.off": "Tämä hotelli on poistanut käännöksen käytöstä.",
+    "translator.started": "Käännös on päällä. Kielesi on %language%. Voit vaihtaa sen täällä: %settings% > %title%."
+}
