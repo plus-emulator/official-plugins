@@ -51,6 +51,9 @@ public sealed record Config
     /// <summary>The hashes of hotel texts that one player can ask for in a minute.</summary>
     public required int PlayerTextsPerMinute { get; init; }
 
+    /// <summary>The characters of hotel texts that go to Azure in a day because of one player.</summary>
+    public required long PlayerTextCharactersPerDay { get; init; }
+
     public required bool TranslateWhispers { get; init; }
     public required TimeSpan Timeout { get; init; }
     public required int CacheLines { get; init; }
@@ -92,6 +95,7 @@ public sealed record Config
             CharactersPerMinute = Math.Max(settings.CharactersPerMinute, 0),
             PlayerCharactersPerMinute = Math.Max(settings.PlayerCharactersPerMinute, 0),
             PlayerTextsPerMinute = Math.Max(settings.PlayerTextsPerMinute, 0),
+            PlayerTextCharactersPerDay = Math.Max(settings.PlayerTextCharactersPerDay, 0),
             TranslateWhispers = settings.TranslateWhispers,
             Timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 300, (int)LongestTimeout.TotalMilliseconds)),
             CacheLines = Math.Clamp(settings.CacheLines, 0, 200_000),

@@ -50,6 +50,11 @@ public sealed class HotelTexts(
     /// <param name="html">The text as it goes to Azure.</param>
     private sealed class Outgoing(TextKey key, string source, string html)
     {
+        /// <summary>The players who asked for the text, the first one first.</summary>
+        public List<IPlayer> Players { get; } = [];
+
+        public TextCharge? Charge { get; set; }
+
         public TextKey Key => key;
         public string Source => source;
         public string Html => html;
@@ -61,8 +66,10 @@ public sealed class HotelTexts(
     private readonly RareWarning _saveWarning = new(clock, log);
     private readonly RareWarning _callWarning = new(clock, log);
 
-    // Each text that waits for the next job or for the answer of Azure, with the players who asked for it.
-    private readonly Dictionary<TextKey, HashSet<IPlayer>> _waiting = [];
+    private readonly PlayerDays _days = new(clock);
+
+    // Each text that waits for the next job or for the answer of Azure.
+    private readonly Dictionary<TextKey, Outgoing> _waiting = [];
     private readonly List<Outgoing> _next = [];
 
     // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
@@ -106,12 +113,15 @@ public sealed class HotelTexts(
             else if (_unanswered.Contains(key)) {
                 answers.Add(new TextAnswer(key.Hash, ""));
             }
-            else if (_waiting.TryGetValue(key, out var players)) {
-                players.Add(player);
+            else if (_waiting.TryGetValue(key, out var waiting)) {
+                if (!waiting.Players.Contains(player)) {
+                    waiting.Players.Add(player);
+                }
             }
             else if (health.Pause == null) {
-                _waiting[key] = [player];
-                _next.Add(new Outgoing(key, text, HotelText.Prepare(text)));
+                var outgoing = new Outgoing(key, text, HotelText.Prepare(text)) { Players = { player } };
+                _waiting[key] = outgoing;
+                _next.Add(outgoing);
             }
         }
 
@@ -122,26 +132,40 @@ public sealed class HotelTexts(
     public ValueTask RunAsync(CancellationToken cancellation)
     {
         var now = config.Value;
+        var connection = health.Pause == null ? now.TextConnection : null;
+        var ready = new List<Outgoing>();
 
-        foreach (var texts in _next.GroupBy(text => (text.Key.From, text.Key.Language)).SelectMany(InCalls).ToList()) {
-            if (now.TextConnection is { } connection
-                && texts[0].Key.From == now.HotelLanguage
-                && health.Pause == null
-                && budget.ReserveTexts(texts.Sum(text => text.Characters)) is { } reservation) {
-                _calls.Run(() => AskAsync(connection, texts, reservation));
-
-                continue;
+        foreach (var text in _next) {
+            if (connection != null && text.Key.From == now.HotelLanguage && PayerOf(text, now) is { } payer) {
+                text.Charge = _days.Take(payer.Id, text.Characters);
+                ready.Add(text);
             }
-
-            foreach (var text in texts) {
-                _waiting.Remove(text.Key);
+            else {
+                Forget(text);
             }
         }
 
         _next.Clear();
 
+        foreach (var texts in ready.GroupBy(text => text.Key.Language).SelectMany(InCalls)) {
+            if (budget.ReserveTexts(texts.Sum(text => text.Characters)) is { } reservation) {
+                _calls.Run(() => AskAsync(connection!, texts, reservation));
+            }
+            else {
+                texts.ForEach(GiveBack);
+                texts.ForEach(Forget);
+            }
+        }
+
         return ValueTask.CompletedTask;
     }
+
+    /// <summary>The first player who asked and still has room for the text in the limit of the day, or null.</summary>
+    private IPlayer? PayerOf(Outgoing text, Config now) => text.Players.Find(player => _days.Fits(player.Id, text.Characters, now.PlayerTextCharactersPerDay));
+
+    private void GiveBack(Outgoing text) => _days.GiveBack(text.Charge!);
+
+    private void Forget(Outgoing text) => _waiting.Remove(text.Key);
 
     private static IEnumerable<List<Outgoing>> InCalls(IEnumerable<Outgoing> texts)
     {
@@ -183,8 +207,12 @@ public sealed class HotelTexts(
     /// <param name="translations">The translation of each text, with null where Azure gave an empty answer. It has nothing when the call failed.</param>
     private async ValueTask FinishAsync(Connection connection, string language, List<Outgoing> texts, Reservation reservation, TranslateReply reply, List<string?> translations)
     {
-        var asked = texts.Select(text => _waiting.Remove(text.Key, out var players) ? players : []).ToList();
+        texts.ForEach(Forget);
         budget.Settle(reservation, reply);
+
+        if (reply.Unbilled) {
+            texts.ForEach(GiveBack);
+        }
 
         // An answer to an old key says nothing about the new one.
         if (connection == config.Value.Connection) {
@@ -203,7 +231,7 @@ public sealed class HotelTexts(
         }
 
         await Task.WhenAll(saves);
-        var answers = translations.SelectMany((translation, index) => asked[index].Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation ?? ""))));
+        var answers = translations.SelectMany((translation, index) => texts[index].Players.Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation ?? ""))));
 
         foreach (var own in answers.GroupBy(answer => answer.Player, answer => answer.Answer)) {
             await SendAsync(own.Key, language, own);
