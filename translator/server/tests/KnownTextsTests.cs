@@ -11,7 +11,7 @@ using static Translator.Tests.TextHotels;
 namespace Translator.Tests;
 
 /// <summary>A hotel whose catalogue is loaded before the plugin starts.</summary>
-public sealed class PluginWithCatalogue : SteadyPlugin
+public sealed class PluginWithCatalogue : TranslatorPlugin
 {
     public override ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
     {
@@ -45,7 +45,7 @@ public sealed class CountingCatalog(ICatalog hotel) : ICatalog
     }
 }
 
-public sealed class PluginWithCountingCatalog : SteadyPlugin
+public sealed class PluginWithCountingCatalog : TranslatorPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
@@ -63,7 +63,7 @@ public sealed class MissingCatalog : ICatalog
     public ValueTask<int> RevisionAsync() => ValueTask.FromException<int>(new PluginCallException(CallError.Unavailable, "The hotel has no catalogue."));
 }
 
-public sealed class PluginWithoutCatalogue : SteadyPlugin
+public sealed class PluginWithoutCatalogue : TranslatorPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {

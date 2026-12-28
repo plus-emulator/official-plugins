@@ -18,7 +18,7 @@ internal static class Hotels
     public static Task<FakeHotel> StartAsync(FakeAzure azure, params (string Name, string Value)[] settings) => StartAsync(azure, null, settings);
 
     public static Task<FakeHotel> StartAsync(FakeAzure azure, DateTimeOffset? startsAt, params (string Name, string Value)[] settings) =>
-        StartAsync<SteadyPlugin>(azure, startsAt, true, settings);
+        StartAsync<TranslatorPlugin>(azure, startsAt, true, settings);
 
     /// <summary>A hotel that runs a plugin class of a test, which replaces a part of the hotel or adds rows before the start.</summary>
     public static Task<FakeHotel> StartAsync<TPlugin>(FakeAzure azure, params (string Name, string Value)[] settings) where TPlugin : TranslatorPlugin, new() =>

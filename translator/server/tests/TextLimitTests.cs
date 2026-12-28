@@ -7,7 +7,7 @@ using static Translator.Tests.TextHotels;
 namespace Translator.Tests;
 
 /// <summary>A plugin that starts with a day on which hotel texts used 29990 characters already.</summary>
-public sealed class PluginWithUsedTextDay : SteadyPlugin
+public sealed class PluginWithUsedTextDay : TranslatorPlugin
 {
     public const long Used = 29_990;
 

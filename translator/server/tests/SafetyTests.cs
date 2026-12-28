@@ -318,7 +318,7 @@ public sealed class SafetyTests
     public async Task ADetectedLanguageThatIsNotALanguageCodeFailsTheCall(string detected)
     {
         await using var azure = new FakeAzure { DetectedLanguage = int.TryParse(detected, out var length) ? new string('x', length) : detected };
-        await using var hotel = await Hotels.StartRecordingFailuresAsync<SteadyPlugin>(azure);
+        await using var hotel = await Hotels.StartRecordingFailuresAsync<TranslatorPlugin>(azure);
         hotel.AddBannedWord("badhotel");
         var (frank, hans) = await TalkersAsync(hotel);
 
