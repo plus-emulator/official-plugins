@@ -22,6 +22,9 @@ public sealed class Translations(
     TimeProvider clock,
     IPluginLog log) : IEventHandler<PlayerChatted>, IScheduledJob
 {
+    /// <summary>A setting value from this length on can be a key that is in the wrong setting, so it must not reach the log.</summary>
+    private const int ShortestSecret = 32;
+
     /// <summary>Added to the timeout of a call. The chat has moved on when a translation comes later than that after its line.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(1);
 
@@ -66,7 +69,7 @@ public sealed class Translations(
         }
 
         if (now.DroppedCodes.Except(_droppedCodes).ToList() is { Count: > 0 } dropped) {
-            log.Warning(LineText.Clean($"The settings languages and hotel_language have codes that Azure Translator does not know. Players cannot pick them: {string.Join(", ", dropped)}"));
+            log.Warning(LineText.Clean($"The settings languages and hotel_language have codes that Azure Translator does not know. Players cannot pick them: {string.Join(", ", dropped.Select(Shown))}"));
         }
 
         _droppedCodes = now.DroppedCodes;
@@ -110,6 +113,8 @@ public sealed class Translations(
 
         await Task.WhenAll(known.Select(answer => DeliverAsync(answer.Delivery, answer.Translation)));
     }
+
+    private static string Shown(string code) => code.Length < ShortestSecret ? code : $"a text of {code.Length} characters";
 
     private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, long at, string line, IEnumerable<IPlayer> hearers, Config now)
     {
