@@ -150,9 +150,10 @@ The settings are in the table `server_settings` with the key `plugin.translator.
 | `monthly_characters` | 1900000 | The most characters that go to Azure in a month. 0 means no limit. |
 | `daily_characters` | 100000 | The most characters that go to Azure in a day, in UTC time, for chat and hotel texts together. 0 means no limit. |
 | `ui_daily_characters` | 30000 | The most characters of hotel texts that go to Azure in a day, in UTC time. They count in `daily_characters` and `monthly_characters` too. 0 means no own limit. |
-| `characters_per_minute` | 30000 | The most characters that go to Azure in 60 seconds. 0 means no limit. |
+| `characters_per_minute` | 30000 | The most characters that go to Azure in 60 seconds. Hotel texts use at most half of it, and chat can use all of it. 0 means no limit. |
 | `player_characters_per_minute` | 600 | The most characters of the lines of one player that go to Azure in 60 seconds. A line counts once here, also when it is translated to many languages. 0 means no limit. |
-| `player_texts_per_minute` | 600 | The most hotel texts that one player can ask for in 60 seconds, also when the translation is saved already. The client asks for the rest later. 0 means no limit. |
+| `player_texts_per_minute` | 600 | The most hotel texts that one player can ask for in 60 seconds, also when the translation is saved already. The plugin tells the client this number, and the client asks for the rest later. 0 means no limit. |
+| `player_text_characters_per_day` | 10000 | The most characters of hotel texts that go to Azure in a day, in UTC time, because one player asked for them. Saved translations do not count. 0 means no limit. |
 | `text_files` | empty | The addresses of the text files of your hotel, with spaces, commas or line breaks between them. See [Hotel texts](#hotel-texts). |
 | `translate_whispers` | `true` | `false` keeps whispers out of Azure. |
 | `timeout_ms` | 1500 | How long a translation of chat may take, in milliseconds: 300 to 5000. A later answer is dropped, because the chat has moved on. A call for hotel texts always gets 10 seconds. |
@@ -161,7 +162,7 @@ The settings are in the table `server_settings` with the key `plugin.translator.
 
 ## Hotel texts
 
-Hotel texts are the texts that your hotel has itself: the interface, the names and descriptions of furni and products, and the names and texts of the catalogue pages. With `mode` on `Ui` or `Both`, a player with another language than `hotel_language` gets them translated.
+Hotel texts are the texts that your hotel has itself: the interface, the names and descriptions of furni and products, and the names and texts of the catalogue pages that every player can open. With `mode` on `Ui` or `Both`, a player with another language than `hotel_language` gets them translated.
 
 ### How it works
 
@@ -199,6 +200,8 @@ Hotel texts are the texts that your hotel has itself: the interface, the names a
 
 The catalogue needs no address. The plugin gets it from the emulator, and reads it again within about a minute after you update it.
 
+Staff pages of the catalogue are not translated, so that their texts stay private. These are pages that need a permission, and all pages below them. Pages below a page that is switched off are not translated either. A text that is also on an open page or in a text file is translated.
+
 The plugin reads the files when it starts, and then again once a day. It also reads them at once when you change `text_files` or turn hotel texts on, and type `:update settings`. So a text that you change in a file is known after a day at the latest. To use it at once, restart the emulator.
 
 ### Rules for the addresses
@@ -207,6 +210,7 @@ The plugin reads the files when it starts, and then again once a day. It also re
 - An address has no user name and no password. A query such as `?token=...` works, and the plugin never shows it.
 - The plugin does not follow a redirect. Write the address that the file really has.
 - The plugin reads the first 20 addresses. Each file has at most 32 MB and must arrive within 30 seconds.
+- One value, name or comment in a file has at most 1 MB. When one is longer, the plugin does not read the file.
 - A file is JSON. Comments and a comma after the last entry are fine.
 
 The plugin holds at most 300,000 texts with 16,000,000 characters together. When a hotel has more, the log has one warning and the rest is not translated.
@@ -215,16 +219,21 @@ The plugin holds at most 300,000 texts with 16,000,000 characters together. When
 
 The log has one warning with the address and the reason, such as `status 404`. The last line of `:translator` names the file after `Not read:`. The texts of the other files work. When the plugin read the file before, the texts from that time work too. The plugin tries a failed file again about every 10 minutes. It does not try an address that breaks a rule. Correct that one in `text_files`.
 
+While a file fails, or while the plugin cannot read the catalogue, the plugin does not answer a text that it does not know. The text can be in the part that is missing. So when an address never works, correct it or remove it from `text_files`. Otherwise players never get an answer for unknown texts, and their clients ask for them again at each visit.
+
 ### Texts that stay as they are
 
 - Values that the client uses itself: addresses, commands, file names, and texts with `${`, `%{` or `<!` in them.
 - Texts without a letter, texts longer than 4,000 characters, and texts with two or more links.
-- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, and that it is not an address or a command. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again.
+- Texts longer than half of `characters_per_minute`, counted as they go to Azure. With the default, this is 15,000 characters, so it matters only when you set a low limit.
+- Texts of [staff pages](#turn-hotel-texts-on) of the catalogue.
+- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
+- Texts for which Azure gave an empty answer. The plugin does not save this, and asks Azure again after the next restart of the emulator.
 
-To let the plugin translate a text again, delete its row from `plg_translator_texts`. To start again with one language, delete all its rows:
+To let the plugin translate a text again, delete its row from `plg_translator_texts`. To start again with one language, such as German, delete all its rows:
 
 ```sql
-DELETE FROM plg_translator_texts WHERE Id LIKE 'de:%';
+DELETE FROM plg_translator_texts WHERE Id LIKE '%>de:%';
 ```
 
 The new translations cost characters again. Players can see the old ones for longer, because their client keeps them too.
@@ -264,15 +273,17 @@ When every day reaches its limit, the characters of the month last 19 days.
 
 `ui_daily_characters` keeps hotel texts from using up the characters for chat. The default of 30,000 characters a day is about 750 new texts, when a text has 40 characters. With two languages, it is about 375 texts for each. The other new texts keep the language of the hotel until a later day. Each day, more translations are saved, so after some days few new ones are needed.
 
-- Hotel texts and chat share the limits of the month, the day and the minute. With the defaults, about 70,000 characters of the day stay for chat.
-- When a group of texts does not fit in `ui_daily_characters`, in the day or in the month, only hotel texts wait. Chat goes on. A smaller group can still fit.
-- To translate faster in the first days, raise `ui_daily_characters`, and `daily_characters` with it.
+- `player_text_characters_per_day` keeps one player from using up the day for all others. The default of 10,000 characters is a third of `ui_daily_characters`. A text counts for the first player who asked for it and has room. When a text does not fit for a player, another player can still get it translated. Then it is saved, and the first player gets it too. The count is in memory, so a restart of the emulator sets it back to 0.
+- Hotel texts use at most half of `characters_per_minute`, so chat always has room. Texts that do not fit in this minute wait and go to Azure later.
+- Hotel texts and chat share the limits of the month and the day. With the defaults, about 70,000 characters of the day stay for chat.
+- When a group of texts does not fit in `ui_daily_characters`, in the day or in the month, only hotel texts stop. Chat goes on. A smaller group can still fit.
+- To translate faster in the first days, raise `ui_daily_characters`, and `daily_characters` with it. In a hotel with few players, raise `player_text_characters_per_day` too.
 - A parameter such as `%name%` costs about 33 characters more, because the plugin marks it so that Azure does not change it.
 
 ### What counts
 
 - A call counts when it goes to Azure. When Azure says how many characters it counted, the plugin takes that number over, up to two times its own number.
-- A call does not count when Azure refuses it (400, 401, 403, 404 or 429) or when the plugin cannot connect to Azure.
+- A call does not count when Azure refuses it (400, 401, 403, 404 or 429) or when the plugin cannot connect to Azure. The player gets the characters back too.
 - A call without an answer in time, a lost connection and an error of Azure (500 and higher) do count, because Azure may have translated the text.
 
 These lines never go to Azure:
@@ -313,7 +324,7 @@ The characters of the line count, because Azure translated it.
 | `plg_translator_choice` | One row for each player who picked a language: the language, and whether the player wants translations of chat. |
 | `plg_translator_usage` | One row for each month: the characters and the calls. The plugin saves it once a minute and when it stops. |
 | `plg_translator_usage_day` | One row for each day: the characters, and how many of them were for hotel texts. The plugin saves it at the same times. |
-| `plg_translator_texts` | One row for each hotel text and language: the language with the hash of the text, and the translation. It is empty when the text has no translation that can be shown. The table has no data of players. The rows stay for ever, also when the text leaves the hotel. |
+| `plg_translator_texts` | One row for each hotel text and language. `Id` has the hotel language, the language of the translation and the hash of the text, such as `en>de:0123456789abcdef`. So after a change of `hotel_language`, the plugin translates the texts again from the new language. `Text` has the translation. It is empty when the text has no translation that can be shown. The table has no data of players. The rows stay for ever, also when the text leaves the hotel. |
 
 The plugin remembers chat lines and their translations in memory, for as long as `cache_minutes` says. It never writes them to disk, and they are gone after a restart.
 
@@ -342,13 +353,13 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 
 | Name | Direction | Content |
 |---|---|---|
-| `translator.state` | server to client | The mode, the languages that the player can pick, the language of the player, whether the player wants translations of chat, the language of the hotel, and whether the player picked a language before. |
+| `translator.state` | server to client | The mode, the languages that the player can pick, the language of the player, whether the player wants translations of chat, the language of the hotel, whether the player picked a language before, and how many hotel texts the client can ask for in 60 seconds (0 means no limit). |
 | `translator.pick` | client to server | The language that the player picked, and whether the player wants translations of chat. A language that is not offered changes nothing. |
 | `translator.line` | server to client | The player who said the line, the room, the line as the room saw it, the translation as plain text, and the language that Azure detected. |
 | `translator.texts.ask` | client to server | The hashes of at most 300 hotel texts. A message with more, or with something that is not a hash, changes nothing. |
 | `translator.texts` | server to client | The language, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
 
-The plugin does not answer a hash when it cannot translate the text now, for example at a limit or while it reads the files. The client then asks again later.
+The plugin does not answer a hash when it cannot translate the text now, for example at a limit, while it reads the files, or when a file failed and it does not know the text. The client then asks again later.
 
 No message to a client has the Azure key.
 

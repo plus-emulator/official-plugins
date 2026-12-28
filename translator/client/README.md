@@ -96,6 +96,7 @@ It sends nothing to Microsoft or to another website. The server part does send t
 
 - The device keeps the translated texts of the hotel, so the next visit needs no new request. They take at most 200 KB of the 256 KB that Volt gives a plugin. When they are full, the texts that were not used for the longest time go first.
 - The client asks for at most 300 texts in one message, and sends at most 2 of these messages in a second.
+- The server part tells the client how many texts it can ask for in a minute (`player_texts_per_minute`, by default 600). The other texts wait in the client and are asked later.
 - When no answer comes, the client asks again after 30 seconds, and once more 2 minutes later. After that, the text stays in the language of the hotel until the player loads the page again.
 - Volt refuses a translation that is not safe to show, for example one that changes a link. The player then sees the original text.
 
