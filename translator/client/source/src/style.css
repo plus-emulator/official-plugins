@@ -1,0 +1,159 @@
+/*
+ * Volt colours every span, p and button in a window, so the texts are div elements.
+ * The colours come from the values that every theme sets. A theme can also set the --translator-* values that README.md lists.
+ */
+.translator {
+    --tr-text: var(--translator-text, var(--volt-card-text, #151515));
+    --tr-muted: var(--translator-muted, color-mix(in srgb, var(--tr-text) 72%, transparent));
+    --tr-line: var(--translator-line, color-mix(in srgb, var(--tr-text) 24%, transparent));
+    --tr-list: var(--translator-list, var(--habbo-panel, #f7f7f2));
+    --tr-select: var(--translator-select, var(--habbo-select, #63c5e9));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px;
+    color: var(--tr-text);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.translator-off {
+    padding: 12px 8px;
+}
+
+.translator-heading {
+    font-weight: bold;
+}
+
+.translator-note {
+    color: var(--tr-muted);
+}
+
+.translator-search {
+    display: block;
+    margin-top: 6px;
+}
+
+.translator-search input:not(:focus) {
+    border-color: var(--tr-line);
+}
+
+.translator-search input::placeholder {
+    color: var(--tr-muted);
+    opacity: 1;
+}
+
+.translator-list {
+    margin-top: 6px;
+    overflow: hidden;
+    border: 1px solid var(--tr-line);
+    border-radius: 4px;
+    background: var(--tr-list);
+}
+
+.translator-list :has(> .translator-row) {
+    gap: 0;
+}
+
+.translator-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 12px;
+    align-items: center;
+    column-gap: 8px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 8px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.translator-row input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+}
+
+/* The scroll bar of Volt lies over the list. */
+.translator-list--scrolls .translator-row {
+    margin-right: 17px;
+}
+
+.translator-other-name {
+    overflow: hidden;
+    color: var(--tr-muted);
+    font-size: 11px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.translator-name {
+    white-space: nowrap;
+}
+
+.translator-mark {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    visibility: hidden;
+}
+
+.translator-row:has(:checked) {
+    background: color-mix(in srgb, var(--tr-select) 34%, transparent);
+    font-weight: bold;
+}
+
+.translator-row:has(:checked) .translator-other-name {
+    font-weight: normal;
+}
+
+.translator-row:has(:checked) .translator-mark {
+    visibility: visible;
+}
+
+.translator-row:has(:focus-visible) {
+    outline: 2px solid var(--tr-text);
+    outline-offset: -2px;
+}
+
+.translator-none {
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    color: var(--tr-muted);
+}
+
+.translator-chat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--tr-line);
+}
+
+.translator-note--touch {
+    display: none;
+}
+
+@media (hover: hover) {
+    .translator-row:not(:has(:checked)):hover {
+        background: color-mix(in srgb, var(--tr-select) 14%, transparent);
+    }
+}
+
+@media (hover: none) {
+    .translator-note--mouse {
+        display: none;
+    }
+
+    .translator-note--touch {
+        display: block;
+    }
+}
