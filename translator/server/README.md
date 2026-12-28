@@ -12,7 +12,7 @@ Version 1.0.0.
 - For [hotel texts](#hotel-texts), the emulator server must also reach the text files of your hotel over HTTPS.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
-The client part for Volt is not released yet. Until it is, players see no translations. The plugin can still make calls to Azure: it translates for each player whose client says that it is ready or asks for hotel texts, and a player can change their client to do so. The [limits](#limits-and-cost) protect you, so keep them on.
+Players see translations only when the [client part](../client/README.md) is in your Volt client, so install both parts. The plugin translates for each player whose client says that it is ready or asks for hotel texts, and a player can change their client to do so. The [limits](#limits-and-cost) protect you, so keep them on.
 
 Not sure where to type a command? See [Where you type things](../README.md#where-you-type-things).
 
