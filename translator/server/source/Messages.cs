@@ -15,9 +15,26 @@ public sealed record PickMessage(string Language, bool Chat);
 [Message("translator.line")]
 public sealed record LineMessage(PlayerId Sender, RoomId Room, string Text, string Translation, string From);
 
+internal static class ClientMessages
+{
+    /// <summary>Sends a message and says whether it went out, so that one player who cannot be reached does not stop the others.</summary>
+    public static async ValueTask<bool> TrySendAsync(this IClientMessages client, IPlayer player, object message)
+    {
+        try {
+            await client.SendAsync(player, message);
+
+            return true;
+        }
+        catch (PluginCallException) {
+            return false;
+        }
+    }
+}
+
 /// <summary>Keeps the language that each player picked, and tells the client parts what they can pick.</summary>
 public sealed class Picks(CurrentConfig config, IClientMessages client, IPlayers players) : IEventHandler<ClientPartReady>, IMessageHandler<PickMessage>
 {
+    private readonly HashSet<PlayerId> _missed = [];
     private (TranslatorMode Mode, string Languages, string HotelLanguage)? _announced;
 
     public ValueTask HandleAsync(ClientPartReady e, EventContext context) => SendStateAsync(e.Player);
@@ -34,23 +51,32 @@ public sealed class Picks(CurrentConfig config, IClientMessages client, IPlayers
         await SendStateAsync(context.Player);
     }
 
-    /// <summary>Sends the state to every ready client part when the mode or the languages changed since the last time.</summary>
+    /// <summary>
+    /// Sends the state to every ready client part when the mode or the languages changed since the last time.
+    /// Without a change, only the players whom the last state did not reach get it.
+    /// </summary>
     public async ValueTask AnnounceAsync()
     {
         var now = config.Value;
         var offer = (now.Mode, string.Join(',', now.Languages), now.HotelLanguage);
 
-        if (_announced == offer) {
-            return;
-        }
-
+        var changed = _announced != offer;
         _announced = offer;
 
-        foreach (var player in players.Online.Where(client.IsReady)) {
+        foreach (var player in players.Online.Where(player => client.IsReady(player) && (changed || _missed.Contains(player.Id)))) {
             await SendStateAsync(player);
         }
     }
 
-    private ValueTask SendStateAsync(IPlayer player) =>
-        client.SendAsync(player, new StateMessage(config.Value.Mode, config.Value.Languages, config.Value.LanguageOf(player), player.Data<Choice>().Chat));
+    private async ValueTask SendStateAsync(IPlayer player)
+    {
+        var state = new StateMessage(config.Value.Mode, config.Value.Languages, config.Value.LanguageOf(player), player.Data<Choice>().Chat);
+
+        if (await client.TrySendAsync(player, state)) {
+            _missed.Remove(player.Id);
+        }
+        else {
+            _missed.Add(player.Id);
+        }
+    }
 }
