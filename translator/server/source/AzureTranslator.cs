@@ -37,7 +37,7 @@ public sealed record TranslateReply(CallResult Result)
 }
 
 /// <summary>The calls to Azure Translator v3. It keeps no state, so any thread may use it.</summary>
-public sealed class AzureTranslator(TimeProvider clock)
+public class AzureTranslator(TimeProvider clock)
 {
     private static readonly TimeSpan ShortestRetry = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestRetry = TimeSpan.FromHours(1);
@@ -71,7 +71,7 @@ public sealed class AzureTranslator(TimeProvider clock)
         CallAsync(connection, $"to={string.Join("&to=", languages.Select(Uri.EscapeDataString))}", [line], timeout, body => Read(body, languages));
 
     /// <summary>Translates hotel texts, as <see cref="HotelText.Prepare"/> writes them, to one language.</summary>
-    public Task<TranslateReply> TranslateTextsAsync(Connection connection, IReadOnlyList<string> texts, string from, string to, TimeSpan timeout) =>
+    public virtual Task<TranslateReply> TranslateTextsAsync(Connection connection, IReadOnlyList<string> texts, string from, string to, TimeSpan timeout) =>
         CallAsync(connection, $"from={Uri.EscapeDataString(from)}&to={Uri.EscapeDataString(to)}&textType=html", texts, timeout, body => ReadTexts(body, texts.Count, to));
 
     private async Task<TranslateReply> CallAsync(Connection connection, string query, IEnumerable<string> texts, TimeSpan timeout, Func<string, TranslateReply> read)
