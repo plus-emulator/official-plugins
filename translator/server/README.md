@@ -123,7 +123,7 @@ The first line of `:translator` starts with `Chat translation:`, and the last li
 |---|---|
 | `on` | New lines or new hotel texts are translated. |
 | `off, because ...` | A setting stops the translation. The line names the setting. |
-| `at the limit in monthly_characters` | A line or a group of hotel texts did not fit in the rest of the month. Until the next month, players get only translations of chat that the plugin remembers and saved translations of hotel texts. |
+| `at the limit in monthly_characters` | A line did not fit in the rest of the month. Until the next month, players get only translations of chat that the plugin remembers and saved translations of hotel texts. |
 | `at the limit in daily_characters` | The same for the day. New translations come again after midnight, UTC time. |
 | `paused until ...` | Azure refused a call or did not answer well. See [When Azure says no](#when-azure-says-no). |
 
@@ -265,7 +265,7 @@ When every day reaches its limit, the characters of the month last 19 days.
 `ui_daily_characters` keeps hotel texts from using up the characters for chat. The default of 30,000 characters a day is about 750 new texts, when a text has 40 characters. With two languages, it is about 375 texts for each. The other new texts keep the language of the hotel until a later day. Each day, more translations are saved, so after some days few new ones are needed.
 
 - Hotel texts and chat share the limits of the month, the day and the minute. With the defaults, about 70,000 characters of the day stay for chat.
-- When a group of texts does not fit in `ui_daily_characters`, only hotel texts wait. Chat goes on. When it does not fit in the day or the month, that limit is reached for chat too.
+- When a group of texts does not fit in `ui_daily_characters`, in the day or in the month, only hotel texts wait. Chat goes on. A smaller group can still fit.
 - To translate faster in the first days, raise `ui_daily_characters`, and `daily_characters` with it.
 - A parameter such as `%name%` costs about 33 characters more, because the plugin marks it so that Azure does not change it.
 

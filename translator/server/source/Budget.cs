@@ -124,15 +124,21 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
             _lastMinute.Dequeue();
         }
 
-        if (Passes(limits.MonthlyCharacters, Month.Characters + characters)) {
+        var passesMonth = Passes(limits.MonthlyCharacters, Month.Characters + characters);
+        var passesDay = Passes(limits.DailyCharacters, Day.Characters + characters);
+
+        // A call for hotel texts can be much larger than a line, so lines can still fit after it.
+        if (passesMonth && speaker != null) {
             _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
         }
 
-        if (Passes(limits.DailyCharacters, Day.Characters + characters)) {
+        if (passesDay && speaker != null) {
             _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
         }
 
-        if (IsMonthUsedUp
+        if (passesMonth
+            || passesDay
+            || IsMonthUsedUp
             || IsDayUsedUp
             || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters) + characters)
             || speaker != null && Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters) + lineCharacters)) {
