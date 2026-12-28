@@ -15,10 +15,13 @@ public static partial class HotelText
     /// <summary>A translation in one message must stay well below the largest message to a client.</summary>
     private const int LargestTranslation = 40_000;
 
-    /// <summary>False for a text that the client uses as a value, such as an address, and for a text whose tags are not safe to tell from its words.</summary>
+    /// <summary>
+    /// False for a text that the client uses as a value, such as an address, for a placeholder of furni,
+    /// and for a text whose tags are not safe to tell from its words.
+    /// </summary>
     public static bool CanTranslate(string text)
     {
-        if (text.Length > LongestSource || !text.EnumerateRunes().Any(Rune.IsLetter) || Logic().IsMatch(text)) {
+        if (text.Length > LongestSource || !text.EnumerateRunes().Any(Rune.IsLetter) || Logic().IsMatch(text) || Placeholder().IsMatch(text)) {
             return false;
         }
 
@@ -103,6 +106,10 @@ public static partial class HotelText
     /// <summary>Values that the client opens, parses or uses as a command.</summary>
     [GeneratedRegex(@"^[\s\p{C}]*(?:event:|https?://|[/:])|\$\{|%\{|<!", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Logic();
+
+    /// <summary>The name or description of furni that nobody wrote yet, such as <c>hween_c21_chair desc</c>.</summary>
+    [GeneratedRegex(@"^[a-zA-Z0-9*]+(?:_[a-zA-Z0-9*]+)+ (?:desc|name)\z")]
+    private static partial Regex Placeholder();
 
     [GeneratedRegex(@"</?[a-zA-Z][a-zA-Z0-9]*(?:\s+[a-zA-Z][a-zA-Z-]*(?:\s*=\s*(?:""[^""<>]*""|'[^'<>]*'|[^\s""'<>=`]+))?)*\s*/?>")]
     private static partial Regex Tag();
