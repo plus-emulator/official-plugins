@@ -5,16 +5,17 @@ Translates room chat while players talk. Each player has a language. When somebo
 **The client part is not released yet.** You can install and test the server part now, but players see no translations until the client part is there.
 
 - Talk, shout and whispers are translated. A whisper is translated only for the player that it is for. You can turn whispers off.
+- A player gets a translation only for a line that the hotel sent to them. This respects tents, the chat distance of the room, Wired rules and ignore lists.
 - The hotel sends a line to Azure once, also when many players need it. It remembers translations, so a line that comes again needs no new call and arrives at once.
 - The chat never waits for Azure. When Azure is slow or does not answer, the chat goes on without the translation.
 - Limits for each player, minute, day and month keep the free plan of Azure from running out by surprise. You can change every limit.
 - Players who are idle get no translation, so they cost nothing.
-- The word filter of the hotel and of the room checks each translation before a player sees it.
+- The word filter of the hotel checks each translation before a player sees it. For a talk or a shout, the word filter of the room does too.
 
 ## Before you turn it on
 
-- **Chat lines go to Microsoft.** When players in a room read different languages, the hotel sends the text of their lines to Azure for translation, whispers too. It does not send names or player ids. Tell your players, for example in the privacy text of your website. To keep whispers in the hotel, set `translate_whispers` to `false`.
-- **Players cannot keep their own lines from Azure.** A player can turn translations off, but then they only stop getting them. Their own lines still go to Azure when somebody in the room needs a translation.
+- **Chat lines go to Microsoft.** When a player hears a line and reads another language than the speaker, the hotel sends the text of the line to Azure for translation, whispers too. It does not send names or player ids. Tell your players, for example in the privacy text of your website. To keep whispers in the hotel, set `translate_whispers` to `false`.
+- **Players cannot keep their own lines from Azure.** A player can turn translations off, but then they only stop getting them. Their own lines still go to Azure when a player who hears them needs a translation.
 - **The Azure key is plain text in the database**, in the table `server_settings`. Everybody who can read that table can use your key. The plugin never shows the key in the log, in the chat or in the client.
 
 ## The parts

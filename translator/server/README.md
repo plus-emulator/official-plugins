@@ -1,6 +1,6 @@
 # Translator: server part
 
-The part of the Translator that runs in the PlusEMU emulator. It keeps the language of each player, asks Azure for the translation of chat lines, counts the characters and sends each translation to the players who need it.
+The part of the Translator that runs in the PlusEMU emulator. It keeps the language of each player, asks Azure for the translation of chat lines, counts the characters and sends each translation to the players who need it. A player gets a translation only for a line that the hotel sent to them. This respects tents, the chat distance of the room, Wired rules and ignore lists.
 
 Version 1.0.0.
 
@@ -137,7 +137,7 @@ The settings are in the table `server_settings` with the key `plugin.translator.
 | `azure_key` | empty | The key of your Translator resource. It is plain text in the database. Without a key, nothing is translated. |
 | `azure_region` | empty | The region of the resource, such as `westeurope`. Leave it empty for a global resource. |
 | `azure_endpoint` | `https://api.cognitive.microsofttranslator.com` | The address of Azure Translator. See [The endpoint](#the-endpoint). |
-| `languages` | `en,de,es,fi,fr,it,nl,pt,tr` | The languages that players can pick, as [language codes of Azure](https://learn.microsoft.com/azure/ai-services/translator/language-support) with commas between them. The plugin leaves out a code that is not a language code. Once Azure has sent its list of languages, the plugin also leaves out codes that are not in it. The log names each code that is left out. When Azure does not send the list, the plugin asks again about once a minute. |
+| `languages` | `en,de,es,fi,fr,it,nl,pt,tr` | The languages that players can pick, as [language codes of Azure](https://learn.microsoft.com/azure/ai-services/translator/language-support) with commas between them. The plugin leaves out a code that is not a language code. Once Azure has sent its list of languages, the plugin also leaves out codes that are not in it. The log names each code that is left out. For a text of 32 characters or more, it shows only the length, because the text can be a key in the wrong setting. When Azure does not send the list, the plugin asks again about once a minute. |
 | `hotel_language` | `en` | The language of a player who did not pick one. The plugin offers it also when it is missing in `languages`. |
 | `monthly_characters` | 1900000 | The most characters that go to Azure in a month. 0 means no limit. |
 | `daily_characters` | 100000 | The most characters that go to Azure in a day, in UTC time. 0 means no limit. |
@@ -163,7 +163,7 @@ When a limit is reached, new lines are not translated. Lines that the plugin rem
 
 ### How much chat this is
 
-These numbers are for lines of 30 characters and one other language in the room. With two other languages, the characters last half as long.
+These numbers are for lines of 30 characters that are translated to one language. With two languages, the characters last half as long.
 
 | Characters | Chat lines |
 |---|---|
@@ -187,14 +187,10 @@ When every day reaches its limit, the characters of the month last 19 days.
 
 These lines never go to Azure:
 
-- a line in a room where every listener has the same language as the speaker
-- a line in a room where every listener who needs a translation is idle
+- a line that only players with the language of the speaker hear
+- a line for which every player who hears it and needs a translation is idle
 - a line with fewer than two letters, such as `?` or a smiley
 - a line that starts with `:`, because it looks like a command
-
-### Known limit: every reader in the room gets the translation
-
-The plugin does not know which players saw a talk or a shout. It translates the line for every reader in the room who needs it. This includes a player who is too far away to read the chat, a player outside the tent of the speaker, and a player who ignores the speaker. These translations count too.
 
 ## When Azure says no
 
@@ -209,7 +205,16 @@ The plugin does not try the call for a line again. After these answers it stops 
 
 A change of the key, the region or the endpoint ends the pause.
 
-A translation with a word that the hotel bans players for is not sent.
+## When a translation is not sent
+
+Azure can translate a line that a player then does not get. These are the reasons:
+
+- The player left the room, became idle, turned translations off or picked another language before the answer came.
+- The translation has a word that the hotel bans players for.
+- The word filter cannot check the translation. The log then has a warning, at most one a minute.
+- The hotel cannot send the message to the client of a player. The log then has a warning, at most one a minute. The other players still get the translation.
+
+The characters of the line count, because Azure translated it.
 
 ## Where the data is
 
