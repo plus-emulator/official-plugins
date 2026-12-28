@@ -37,7 +37,9 @@ public sealed record Config
 
     public required string HotelLanguage { get; init; }
     public required long MonthlyCharacters { get; init; }
+    public required long DailyCharacters { get; init; }
     public required int CharactersPerMinute { get; init; }
+    public required int PlayerCharactersPerMinute { get; init; }
     public required bool TranslateWhispers { get; init; }
     public required TimeSpan Timeout { get; init; }
     public required int CacheLines { get; init; }
@@ -64,7 +66,9 @@ public sealed record Config
             Languages = languages,
             HotelLanguage = Find(languages, settings.HotelLanguage.Trim()) ?? languages.FirstOrDefault() ?? "",
             MonthlyCharacters = Math.Max(settings.MonthlyCharacters, 0),
+            DailyCharacters = Math.Max(settings.DailyCharacters, 0),
             CharactersPerMinute = Math.Max(settings.CharactersPerMinute, 0),
+            PlayerCharactersPerMinute = Math.Max(settings.PlayerCharactersPerMinute, 0),
             TranslateWhispers = settings.TranslateWhispers,
             Timeout = TimeSpan.FromMilliseconds(Math.Clamp(settings.TimeoutMs, 300, (int)LongestTimeout.TotalMilliseconds)),
             CacheLines = Math.Clamp(settings.CacheLines, 0, 200_000),
