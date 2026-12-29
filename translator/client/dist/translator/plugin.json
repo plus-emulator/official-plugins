@@ -8,6 +8,7 @@
     "api": "1.11",
     "texts": {
         "en": "texts/en.json",
+        "da": "texts/da.json",
         "de": "texts/de.json",
         "es": "texts/es.json",
         "fi": "texts/fi.json",
@@ -18,7 +19,7 @@
         "tr": "texts/tr.json"
     },
     "messages": 1,
-    "entry": "index-C3MiMcGe.js",
+    "entry": "index-B6pfu89U.js",
     "styles": [
         "style-DCfuSmds.css"
     ]

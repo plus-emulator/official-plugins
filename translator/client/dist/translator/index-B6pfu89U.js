@@ -386,6 +386,7 @@ X = 12, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), re =
 // plugin.json
 ae = {
 	en: "texts/en.json",
+	da: "texts/da.json",
 	de: "texts/de.json",
 	es: "texts/es.json",
 	fi: "texts/fi.json",
