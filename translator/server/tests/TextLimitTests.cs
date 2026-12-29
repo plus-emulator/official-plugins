@@ -19,6 +19,30 @@ public sealed class PluginWithUsedTextDay : TranslatorPlugin
     }
 }
 
+/// <summary>A plugin that starts with a day of 100000 characters, of which 99990 were for hotel texts.</summary>
+public sealed class PluginWithUsedMixedDay : TranslatorPlugin
+{
+    public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
+    {
+        var storage = context.Services.GetRequiredService<IStorage>();
+        await storage.Table<DayUsageRow>().UpsertAsync(new DayUsageRow { Day = "2026-12-07", Characters = 100_000, TextCharacters = 99_990 });
+        await base.StartAsync(context, cancellation);
+    }
+}
+
+/// <summary>A plugin that starts with the row of a month that another hotel saved, as after a restart.</summary>
+public sealed class PluginWithSavedMonth : TranslatorPlugin
+{
+    public static UsageRow? Saved { get; set; }
+
+    public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
+    {
+        var storage = context.Services.GetRequiredService<IStorage>();
+        await storage.Table<UsageRow>().UpsertAsync(Saved!);
+        await base.StartAsync(context, cancellation);
+    }
+}
+
 public sealed class TextLimitTests
 {
     private sealed record World(FakeAzure Azure, TextServer Files, FakeHotel Hotel, FakePlayer Frank, FakePlayer Hans) : IAsyncDisposable
@@ -93,7 +117,6 @@ public sealed class TextLimitTests
 
     [Theory]
     [InlineData("monthly_characters")]
-    [InlineData("daily_characters")]
     [InlineData("characters_per_minute")]
     public async Task ACallThatWouldPassALimitIsNotMadeAndSavedRowsAreStillAnswered(string setting)
     {
@@ -109,12 +132,10 @@ public sealed class TextLimitTests
         Assert.Equal([$"[de] {Text(40)}"], await world.Hotel.TranslateTextsAsync(world.Hans, Text(40)));
     }
 
-    [Theory]
-    [InlineData("monthly_characters")]
-    [InlineData("daily_characters")]
-    public async Task AHotelTextCallThatDoesNotFitDoesNotMakeTheDayOrMonthLimitReached(string setting)
+    [Fact]
+    public async Task AHotelTextCallThatDoesNotFitDoesNotMakeTheMonthLimitReached()
     {
-        await using var world = await StartAsync([Text(150), Text(20, 'b')], (setting, "100"));
+        await using var world = await StartAsync([Text(150), Text(20, 'b')], ("monthly_characters", "100"));
         var staff = await world.Hotel.StaffAsync();
         await world.Hotel.ChatAsync(world.Frank, "Hello");
 
@@ -155,14 +176,14 @@ public sealed class TextLimitTests
     }
 
     [Fact]
-    public async Task HotelTextsGet30000CharactersADayByDefaultAndAgainOnTheNextDay()
+    public async Task HotelTextsWithAnOwnDailyLimitGetItAgainOnTheNextDay()
     {
         var large = Numbered(7, 4000);
         var (rest, more) = (Text(2000), Text(10, 'b'));
         var (azure, files) = (new FakeAzure(), new TextServer());
         var beforeMidnight = new DateTimeOffset(2026, 12, 7, 23, 50, 0, TimeSpan.Zero);
         var hotel = await Hotels.StartAsync(azure, beforeMidnight, ("mode", "Both"), ("characters_per_minute", "0"), ("player_text_characters_per_day", "0"),
-            ("text_files", files.Texts("/texts.json", [.. large, rest, more])));
+            ("ui_daily_characters", "30000"), ("text_files", files.Texts("/texts.json", [.. large, rest, more])));
         await hotel.SettleTextsAsync();
         await using var world = await JoinAsync(azure, files, hotel);
         Assert.All(await world.Hotel.TranslateTextsAsync(world.Hans, large), Assert.NotNull);
@@ -188,7 +209,7 @@ public sealed class TextLimitTests
     [Fact]
     public async Task TheCountOfHotelTextsOfTheDayIsStillThereAfterARestart()
     {
-        await using var world = await StartAsync<PluginWithUsedTextDay>([Text(5), Text(20, 'b')]);
+        await using var world = await StartAsync<PluginWithUsedTextDay>([Text(5), Text(20, 'b')], ("ui_daily_characters", "30000"));
 
         Assert.Equal([$"[de] {Text(5)}"], await world.Hotel.TranslateTextsAsync(world.Hans, Text(5)));
         Assert.Equal([null], await world.Hotel.TranslateTextsAsync(world.Hans, Text(20, 'b')));
@@ -278,17 +299,19 @@ public sealed class TextLimitTests
     private static Task<List<string?>> AsksAsync(World world, FakePlayer player, params string[] texts) => world.Hotel.TranslateTextsAsync(player, texts);
 
     [Fact]
-    public async Task APlayerGets10000CharactersOfHotelTextsADayByDefault()
+    public async Task APlayerGets50000CharactersOfHotelTextsADayByDefault()
     {
-        var (first, second, third, rest, more) = (Text(4000), Text(4000, 'b'), Text(4000, 'c'), Text(2000, 'd'), Text(10, 'e'));
-        await using var world = await StartAsync([first, second, third, rest, more], ("characters_per_minute", "0"));
+        var large = Numbered(12, 4000);
+        var (over, rest, more) = (Text(4000, 'b'), Text(2000, 'd'), Text(10, 'e'));
+        string[] asked = [.. large, over, rest];
+        await using var world = await StartAsync([.. asked, more], ("characters_per_minute", "0"));
 
-        var answers = await AsksAsync(world, world.Hans, first, second, third, rest);
+        var answers = await AsksAsync(world, world.Hans, asked);
 
-        // The third text does not fit in the day of the player, and the smaller one after it does.
-        Assert.Equal([Translated(first), Translated(second), null, Translated(rest)], answers);
+        // The text of 4000 after 48000 does not fit in the day of the player, and the smaller one after it does.
+        Assert.Equal([.. large.Select(Translated), null, Translated(rest)], answers);
         Assert.Equal([null], await AsksAsync(world, world.Hans, more));
-        Assert.Equal(10_000, Characters(world.Azure.SentTexts()));
+        Assert.Equal(50_000, Characters(world.Azure.SentTexts()));
     }
 
     [Fact]
@@ -297,11 +320,13 @@ public sealed class TextLimitTests
         var texts = Numbered(30, 4000);
         await using var world = await StartAsync(texts);
 
-        var answers = await AsksAsync(world, world.Hans, texts);
-        await world.Hotel.PassMinutesAsync(3);
+        await world.Hotel.AskAsync(world.Hans, texts);
+        await world.Hotel.SettleTextsAsync();
+        await world.Hotel.PassMinutesAsync(4);
 
-        Assert.Equal(2, answers.Count(answer => answer != null));
-        Assert.Equal(8000, Characters(world.Azure.SentTexts()));
+        // Three texts fit in the half of each minute, and twelve in the day of the player.
+        Assert.Equal(12, world.Hans.TextAnswers().Count);
+        Assert.Equal(48_000, Characters(world.Azure.SentTexts()));
     }
 
     [Theory]
@@ -613,7 +638,7 @@ public sealed class TextLimitTests
 
         await AsksAsync(world, world.Hans, Text(20, 'b'));
 
-        Assert.Equal($"{UiLimit} 2 texts are known, from 1 files and the catalogue. Characters on 2026-12-07: 90 (limit 100). Not read: {missing}",
+        Assert.Equal($"{UiLimit} 2 texts are known, from 1 files and the catalogue. Characters on 2026-12-07: 90 (limit 100). In 2026-12: 90 (limit 950000). Not read: {missing}",
             await TextsLineAsync(world, staff));
     }
 
@@ -653,7 +678,6 @@ public sealed class TextLimitTests
     [Theory]
     [InlineData("mode", "Chat", "Hotel texts: off, because of the mode.")]
     [InlineData("monthly_characters", "50", "Hotel texts: at the limit in monthly_characters.")]
-    [InlineData("daily_characters", "50", "Hotel texts: at the limit in daily_characters.")]
     public async Task AnotherStateComesBeforeTheDailyLimitOfHotelTexts(string setting, string value, string state)
     {
         var (world, staff) = await RefusedAsync();
@@ -692,8 +716,6 @@ public sealed class TextLimitTests
     }
 
     [Theory]
-    [InlineData("monthly_characters")]
-    [InlineData("daily_characters")]
     [InlineData("characters_per_minute")]
     [InlineData(PlayerDayLimit)]
     public async Task AHotelTextThatAnotherLimitStopsDoesNotPutTheStatusAtTheDailyLimitOfHotelTexts(string setting)
@@ -720,5 +742,448 @@ public sealed class TextLimitTests
         await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(2));
 
         Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    private static Task<string> ChatStateAsync(World world, FakePlayer staff) => StatusLineAsync(world, staff, 0);
+
+    private static Task<string> UsageLineAsync(World world, FakePlayer staff) => StatusLineAsync(world, staff, 2);
+
+    private static async Task<string> StatusLineAsync(World world, FakePlayer staff, int line) => (await world.Hotel.StatusAsync(staff)).Split('\n')[line];
+
+    private static async Task<World> StartAtAsync(DateTimeOffset startsAt, string[] known, params (string Name, string Value)[] settings)
+    {
+        var (azure, files) = (new FakeAzure(), new TextServer());
+        var hotel = await Hotels.StartAsync(azure, startsAt, [("mode", "Both"), ("text_files", files.Texts("/texts.json", known)), .. settings]);
+        await hotel.SettleTextsAsync();
+
+        return await JoinAsync(azure, files, hotel);
+    }
+
+    private static DateTimeOffset BeforeMidnight(int day) => new(2026, 12, day, 23, 50, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task HotelTextsHaveNoDailyLimitOfTheirOwnByDefault()
+    {
+        var texts = Numbered(9, 4000);
+        await using var world = await StartAsync(texts, ("characters_per_minute", "0"), (PlayerDayLimit, "0"));
+        var staff = await world.Hotel.StaffAsync();
+
+        Assert.Equal(texts.Select(Translated), await AsksAsync(world, world.Hans, texts));
+
+        var line = await TextsLineAsync(world, staff);
+        Assert.StartsWith("Hotel texts: on.", line);
+        Assert.Contains("Characters on 2026-12-07: 36000 (no limit).", line);
+    }
+
+    [Fact]
+    public async Task TheDailyLimitOfChatDoesNotStopHotelTexts()
+    {
+        await using var world = await StartAsync([Text(40)], ("daily_characters", "30"));
+
+        Assert.Equal([Translated(Text(40))], await AsksAsync(world, world.Hans, Text(40)));
+    }
+
+    [Fact]
+    public async Task HotelTextsStillGoOutWhenChatHasUsedUpTheDay()
+    {
+        await using var world = await StartAsync([Text(40)], ("daily_characters", "10"));
+        var staff = await world.Hotel.StaffAsync();
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+        await world.Hotel.ChatAsync(world.Frank, "World");
+        await world.Hotel.ChatAsync(world.Frank, "Again");
+        Assert.Equal(["[de] Hello", "[de] World"], world.Hans.Translated());
+
+        Assert.Equal([Translated(Text(40))], await AsksAsync(world, world.Hans, Text(40)));
+
+        Assert.StartsWith("Chat translation: at the limit in daily_characters.", await ChatStateAsync(world, staff));
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task HotelTextsDoNotUseUpTheDayOfChat()
+    {
+        var texts = Numbered(5, 1000);
+        await using var world = await StartAsync(texts, ("daily_characters", "1000"), ("characters_per_minute", "0"),
+            ("player_characters_per_minute", "0"), (PlayerDayLimit, "0"));
+        var staff = await world.Hotel.StaffAsync();
+        Assert.Equal(texts.Select(Translated), await AsksAsync(world, world.Hans, texts));
+        Assert.StartsWith("Chat translation: on.", await ChatStateAsync(world, staff));
+        var lines = "bcdef".Select(letter => Text(200, letter)).ToList();
+
+        foreach (var line in lines) {
+            await world.Hotel.ChatAsync(world.Frank, line);
+        }
+
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+
+        Assert.Equal(lines.Select(Translated), world.Hans.Translated());
+        Assert.StartsWith("Chat translation: at the limit in daily_characters.", await ChatStateAsync(world, staff));
+        Assert.EndsWith("On 2026-12-07: 1000 (limit 1000).", await UsageLineAsync(world, staff));
+        Assert.Contains("Characters on 2026-12-07: 5000 (no limit).", await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheNumberThatAzureCountedForHotelTextsStaysOutOfTheDayOfChat()
+    {
+        await using var world = await StartAsync([Text(40)], ("daily_characters", "10"));
+        world.Azure.MeteredUsage = "80";
+        Assert.Equal([Translated(Text(40))], await AsksAsync(world, world.Hans, Text(40)));
+        world.Azure.MeteredUsage = null;
+
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+        await world.Hotel.ChatAsync(world.Frank, "World");
+
+        Assert.Equal(["[de] Hello", "[de] World"], world.Hans.Translated());
+    }
+
+    [Fact]
+    public async Task TheCharactersOfHotelTextsStayOutOfTheDayOfChatAfterARestart()
+    {
+        await using var world = await StartAsync<PluginWithUsedMixedDay>([Text(5)], ("daily_characters", "20"));
+        var staff = await world.Hotel.StaffAsync();
+
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+        await world.Hotel.ChatAsync(world.Frank, "World");
+        await world.Hotel.ChatAsync(world.Frank, "Again");
+
+        Assert.Equal(["[de] Hello", "[de] World"], world.Hans.Translated());
+        Assert.EndsWith("On 2026-12-07: 20 (limit 20).", await UsageLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheStatusShowsTheCharactersOfChatForTheDayAndAllCharactersForTheMonth()
+    {
+        await using var world = await StartAsync([Text(40)]);
+        var staff = await world.Hotel.StaffAsync();
+        await AsksAsync(world, world.Hans, Text(40));
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+
+        Assert.Equal("Characters in 2026-12: 45 (limit 1900000), in 2 calls. On 2026-12-07: 5 (limit 100000).", await UsageLineAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData("100", 50, true)]
+    [InlineData("100", 51, false)]
+    [InlineData("101", 50, true)]
+    [InlineData("101", 51, false)]
+    public async Task HotelTextsUseAtMostHalfOfTheMonth(string month, int length, bool sent)
+    {
+        await using var world = await StartAsync([Text(length)], ("monthly_characters", month));
+
+        var answers = await AsksAsync(world, world.Hans, Text(length));
+
+        Assert.Equal([sent ? Translated(Text(length)) : null], answers);
+        Assert.Equal(sent ? length : 0, Characters(world.Azure.SentTexts()));
+    }
+
+    [Fact]
+    public async Task TheHalfOfTheMonthCountsTheHotelTextsOfAllCallsAndLanguages()
+    {
+        var (first, second, rest, over) = (Text(30), Text(30, 'b'), Text(20, 'c'), Text(10, 'd'));
+        await using var world = await StartAsync([first, second, rest, over], ("monthly_characters", "100"));
+        var luca = await world.Hotel.JoinAsync("Luca", "it");
+        await world.Hotel.AskAsync(world.Hans, first);
+        await world.Hotel.AskAsync(luca, second);
+        await world.Hotel.SettleTextsAsync();
+
+        Assert.Equal(30, Characters(world.Azure.SentTexts()));
+        Assert.Single([.. world.Hans.TextAnswers(), .. luca.TextAnswers()]);
+
+        Assert.Equal([Translated(rest)], await AsksAsync(world, world.Hans, rest));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, over));
+    }
+
+    [Fact]
+    public async Task ChatDoesNotCountInTheHalfOfTheMonthOfHotelTexts()
+    {
+        await using var world = await StartAsync([Text(40)], ("monthly_characters", "100"));
+        await world.Hotel.ChatAsync(world.Frank, Text(60, 'z'));
+        Assert.Single(world.Hans.Lines());
+
+        Assert.Equal([Translated(Text(40))], await AsksAsync(world, world.Hans, Text(40)));
+    }
+
+    [Fact]
+    public async Task HotelTextsStopAtTheWholeMonthAlsoWithinTheirHalfAndTheStatusDoesNotNameTheHalf()
+    {
+        var (over, fits) = (Text(40), Text(30, 'b'));
+        await using var world = await StartAsync([over, fits], ("monthly_characters", "100"));
+        var staff = await world.Hotel.StaffAsync();
+        await world.Hotel.ChatAsync(world.Frank, Text(70, 'z'));
+
+        Assert.Equal([null], await AsksAsync(world, world.Hans, over));
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+
+        Assert.Equal([Translated(fits)], await AsksAsync(world, world.Hans, fits));
+    }
+
+    [Fact]
+    public async Task ChatCanUseAllOfTheMonthThatHotelTextsLeave()
+    {
+        var (half, over) = (Text(50), Text(10, 'b'));
+        await using var world = await StartAsync([half, over], ("monthly_characters", "100"));
+        Assert.Equal([Translated(half)], await AsksAsync(world, world.Hans, half));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, over));
+
+        await world.Hotel.ChatAsync(world.Frank, Text(50, 'z'));
+        await world.Hotel.ChatAsync(world.Frank, "Hi");
+
+        Assert.Equal([Translated(Text(50, 'z'))], world.Hans.Translated());
+    }
+
+    [Fact]
+    public async Task ACallThatTheHalfOfTheMonthStopsLeavesTheLineAndGivesThePlayerTheCharactersBack()
+    {
+        var (large, saved) = (Text(55), Text(20, 's'));
+        await using var world = await StartAsync([large, saved], ("monthly_characters", "100"), (PlayerDayLimit, "60"));
+        await world.Hotel.SaveAsync("de", saved, "Gespeichert");
+
+        Assert.Equal([null, "Gespeichert"], await AsksAsync(world, world.Hans, large, saved));
+
+        await world.Hotel.ChangeAsync("monthly_characters", "1000");
+        await world.Hotel.PassMinutesAsync(2);
+        Assert.Empty(world.Azure.TextCalls());
+        Assert.Equal([Translated(large)], await AsksAsync(world, world.Hans, large));
+    }
+
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(500, false)]
+    public async Task TheHalfOfTheMonthGetsBackOnlyWhatAzureDidNotBill(int status, bool room)
+    {
+        await using var world = await StartAsync([Text(50)], ("monthly_characters", "100"));
+        world.Azure.FailWith = status;
+        await AsksAsync(world, world.Hans, Text(50));
+        world.Azure.FailWith = null;
+        Assert.Single(world.Azure.TextCalls());
+
+        var answers = await AsksAsync(world, world.Hans, Text(50));
+
+        Assert.Equal([room ? Translated(Text(50)) : null], answers);
+    }
+
+    [Fact]
+    public async Task TheNumberThatAzureCountedCountsInTheHalfOfTheMonth()
+    {
+        var (first, over, fits) = (Text(40), Text(30, 'b'), Text(20, 'c'));
+        await using var world = await StartAsync([first, over, fits], ("monthly_characters", "200"));
+        world.Azure.MeteredUsage = "80";
+        Assert.Equal([Translated(first)], await AsksAsync(world, world.Hans, first));
+        world.Azure.MeteredUsage = null;
+
+        Assert.Equal([null], await AsksAsync(world, world.Hans, over));
+        Assert.Equal([Translated(fits)], await AsksAsync(world, world.Hans, fits));
+    }
+
+    [Fact]
+    public async Task TheHalfOfTheMonthIsNotNewOnTheNextDay()
+    {
+        var (half, next) = (Text(50), Text(10, 'b'));
+        await using var world = await StartAtAsync(BeforeMidnight(7), [half, next], ("monthly_characters", "100"));
+        var staff = await world.Hotel.StaffAsync();
+        Assert.Equal([Translated(half)], await AsksAsync(world, world.Hans, half));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, next));
+
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(11));
+
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, next));
+    }
+
+    [Fact]
+    public async Task ANewUtcMonthGivesHotelTextsTheirHalfAgain()
+    {
+        var (half, next) = (Text(50), Text(10, 'b'));
+        await using var world = await StartAtAsync(BeforeMidnight(31), [half, next], ("monthly_characters", "100"));
+        var staff = await world.Hotel.StaffAsync();
+        Assert.Equal([Translated(half)], await AsksAsync(world, world.Hans, half));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, next));
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(11));
+
+        var line = await TextsLineAsync(world, staff);
+        Assert.StartsWith("Hotel texts: on.", line);
+        Assert.Contains("In 2027-01: 0 (limit 50).", line);
+        Assert.Equal([Translated(next)], await AsksAsync(world, world.Hans, next));
+    }
+
+    [Fact]
+    public async Task TheHotelTextsOfTheMonthStillCountAfterARestart()
+    {
+        var (before, over, fits) = (Text(40), Text(11, 'b'), Text(10, 'c'));
+
+        await using (var first = await StartAsync([before], ("monthly_characters", "100"))) {
+            Assert.Equal([Translated(before)], await AsksAsync(first, first.Hans, before));
+            await first.Hotel.AdvanceAsync(TimeSpan.FromSeconds(61));
+            PluginWithSavedMonth.Saved = await first.Hotel.Storage.Table<UsageRow>().GetAsync("2026-12");
+        }
+
+        await using var world = await StartAsync<PluginWithSavedMonth>([over, fits], ("monthly_characters", "100"));
+
+        Assert.Equal([null], await AsksAsync(world, world.Hans, over));
+        Assert.Equal([Translated(fits)], await AsksAsync(world, world.Hans, fits));
+    }
+
+    private const string MonthShare =
+        "Hotel texts: at the limit for hotel texts in monthly_characters. Until the next month (UTC), only saved texts are translated.";
+
+    /// <summary>A month of which hotel texts get 100 characters, 90 of them used, and a text of 20 that was not sent.</summary>
+    private static async Task<(World World, FakePlayer Staff)> ShareRefusedAsync()
+    {
+        var world = await StartAsync([Text(90), Text(20, 'b'), Text(5, 'c')], ("monthly_characters", "200"));
+        var staff = await world.Hotel.StaffAsync();
+        Assert.Equal([Translated(Text(90))], await AsksAsync(world, world.Hans, Text(90)));
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, Text(20, 'b')));
+
+        return (world, staff);
+    }
+
+    [Fact]
+    public async Task TheStatusSaysThatHotelTextsAreAtTheirHalfOfTheMonthAndKeepsTheRestOfTheLine()
+    {
+        var (azure, files) = (new FakeAzure(), new TextServer());
+        var missing = files.Address("/missing.json");
+        var hotel = await TextHotels.StartAsync(azure, $"{files.Texts("/texts.json", Text(90), Text(20, 'b'))} {missing}", ("monthly_characters", "200"));
+        await using var world = await JoinAsync(azure, files, hotel);
+        var staff = await world.Hotel.StaffAsync();
+        await AsksAsync(world, world.Hans, Text(90));
+
+        await AsksAsync(world, world.Hans, Text(20, 'b'));
+
+        Assert.Equal($"{MonthShare} 2 texts are known, from 1 files and the catalogue. Characters on 2026-12-07: 90 (no limit). In 2026-12: 90 (limit 100). Not read: {missing}",
+            await TextsLineAsync(world, staff));
+        Assert.StartsWith("Chat translation: on.", await ChatStateAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task AFullHalfOfTheMonthWithoutARefusedCallStillSaysOn()
+    {
+        await using var world = await StartAsync([Text(50)], ("monthly_characters", "100"));
+        var staff = await world.Hotel.StaffAsync();
+
+        Assert.Equal([Translated(Text(50))], await AsksAsync(world, world.Hans, Text(50)));
+
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheStatusStaysAtTheHalfOfTheMonthWhenASmallerTextStillFits()
+    {
+        var (world, staff) = await ShareRefusedAsync();
+        await using var _ = world;
+
+        Assert.Equal([Translated(Text(5, 'c'))], await AsksAsync(world, world.Hans, Text(5, 'c')));
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+        await world.Hotel.AdvanceAsync(TimeSpan.FromHours(1));
+        await world.Hotel.SettleTextsAsync();
+
+        Assert.Equal(["[de] Hello"], world.Hans.Translated());
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+        Assert.StartsWith("Chat translation: on.", await ChatStateAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData("1000")]
+    [InlineData("150")]
+    [InlineData("0")]
+    public async Task AChangeOfMonthlyCharactersEndsTheHalfOfTheMonthState(string month)
+    {
+        var (world, staff) = await ShareRefusedAsync();
+        await using var _ = world;
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+
+        await world.Hotel.ChangeAsync("monthly_characters", month);
+
+        Assert.StartsWith("Hotel texts: on.", await TextsLineAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData("daily_characters", "5000")]
+    [InlineData("ui_daily_characters", "1000")]
+    [InlineData("timeout_ms", "4000")]
+    public async Task AChangeOfAnotherSettingKeepsTheHalfOfTheMonthState(string setting, string value)
+    {
+        var (world, staff) = await ShareRefusedAsync();
+        await using var _ = world;
+
+        await world.Hotel.ChangeAsync(setting, value);
+
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheModeAndTheWholeMonthComeBeforeTheHalfOfTheMonth()
+    {
+        var (world, staff) = await ShareRefusedAsync();
+        await using var _ = world;
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+
+        await world.Hotel.ChatAsync(world.Frank, Text(110, 'z'));
+
+        Assert.StartsWith("Hotel texts: at the limit in monthly_characters.", await TextsLineAsync(world, staff));
+        await world.Hotel.ChangeAsync("mode", "Chat");
+        Assert.Equal("Hotel texts: off, because of the mode.", await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task APauseComesBeforeTheHalfOfTheMonthWhichShowsAgainAfterIt()
+    {
+        var (world, staff) = await ShareRefusedAsync();
+        await using var _ = world;
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+        world.Azure.FailWith = 401;
+
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+
+        Assert.StartsWith("Hotel texts: paused until ", await TextsLineAsync(world, staff));
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(11));
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheHalfOfTheMonthComesBeforeTheDailyLimitOfHotelTexts()
+    {
+        await using var world = await StartAsync([Text(90), Text(20, 'b'), Text(70, 'c')], ("monthly_characters", "200"), ("ui_daily_characters", "150"));
+        var staff = await world.Hotel.StaffAsync();
+        Assert.Equal([Translated(Text(90))], await AsksAsync(world, world.Hans, Text(90)));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, Text(20, 'b')));
+        Assert.Equal([null], await AsksAsync(world, world.Hans, Text(70, 'c')));
+
+        Assert.StartsWith(MonthShare, await TextsLineAsync(world, staff));
+
+        await world.Hotel.ChangeAsync("monthly_characters", "1000");
+        Assert.StartsWith(UiLimit, await TextsLineAsync(world, staff));
+    }
+
+    [Theory]
+    [InlineData(null, "limit 950000")]
+    [InlineData("200", "limit 100")]
+    [InlineData("201", "limit 100")]
+    [InlineData("0", "no limit")]
+    public async Task TheStatusShowsTheHotelTextsOfTheMonthWithHalfOfTheMonthAsTheirLimit(string? month, string limit)
+    {
+        await using var world = await StartAsync([Text(40)], month == null ? [] : [("monthly_characters", month)]);
+        var staff = await world.Hotel.StaffAsync();
+        await world.Hotel.ChatAsync(world.Frank, "Hello");
+
+        Assert.Equal([Translated(Text(40))], await AsksAsync(world, world.Hans, Text(40)));
+
+        Assert.EndsWith($" Characters on 2026-12-07: 40 (no limit). In 2026-12: 40 ({limit}).", await TextsLineAsync(world, staff));
+    }
+
+    [Fact]
+    public async Task TheStatusAddsUpTheHotelTextsOfTheDaysOfTheMonth()
+    {
+        var (first, second) = (Text(40), Text(30, 'b'));
+        await using var world = await StartAtAsync(BeforeMidnight(7), [first, second]);
+        var staff = await world.Hotel.StaffAsync();
+        await AsksAsync(world, world.Hans, first);
+
+        await world.Hotel.AdvanceAsync(TimeSpan.FromMinutes(11));
+        await AsksAsync(world, world.Hans, second);
+
+        Assert.EndsWith(" Characters on 2026-12-08: 30 (no limit). In 2026-12: 70 (limit 950000).", await TextsLineAsync(world, staff));
     }
 }
