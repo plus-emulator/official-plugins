@@ -148,6 +148,8 @@ public sealed class TextCallTests
         { "Hi %a.b_c-d%, 50% sure & %x%", $"Hi {Span("%a.b_c-d%")}, 50% sure &amp; {Span("%x%")}" },
         { "<a href=\"event:shop/%id%\">Buy %item% & go</a>", $"<a href=\"event:shop/%id%\">Buy {Span("%item%")} & go</a>" },
         { "You were banned: {reason}. Ends {expiryDate}.", $"You were banned: {Span("{reason}")}. Ends {Span("{expiryDate}")}." },
+        { "%minutes%m ago", $"{Span("%minutes%m")} ago" },
+        { "Showing %from%-%to% of %total%", $"Showing {Span("%from%-%to%")} of {Span("%total%")}" },
     };
 
     [Theory]
@@ -224,6 +226,8 @@ public sealed class TextCallTests
         { "<b>Hello&#33;</b>", "<b>Hallo&#33;</b>", "<b>Hallo&#33;</b>" },
         { "Customize your horse with %productName%.", $"Passen Sie Ihr Pferd mit {Span("%productName%")}an.", "Passen Sie Ihr Pferd mit %productName% an." },
         { "Ban: {reason}", $"Bann: {Span("{reason}")}", "Bann: {reason}" },
+        { "Next sanction: %hours%h mute.", $"Nächste Sanktion: {Span("%hours%h")}stumm.", "Nächste Sanktion: %hours%h stumm." },
+        { "Showing %from%-%to% of %total%", $"Zeige {Span("%from%-%to%")} von {Span("%total%")}", "Zeige %from%-%to% von %total%" },
     };
 
     [Theory]
@@ -277,6 +281,8 @@ public sealed class TextCallTests
         { "Set {x} now", "Setze {x} {y}" },
         { "Ban: {reason}", "Bann: {grund}" },
         { "Ban: {reason}", "Bann: {reason}" },
+        { "%minutes%m ago", $"vor {Span("%minutes%")} Monaten" },
+        { "Showing %from%-%to%", $"Zeige {Span("%from%")}-{Span("%to%")}" },
         { "One\nTwo", "java\nscript:x" },
         { "One\nTwo", "\n:mute all" },
         { Bold, "<b></b>" },

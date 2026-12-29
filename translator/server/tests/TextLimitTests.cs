@@ -118,6 +118,21 @@ public sealed class TextLimitTests
         Assert.Equal((units, 1), await world.Hotel.UsageAsync());
     }
 
+    [Fact]
+    public async Task AJoinedPairCostsTheLengthOfItsOneMark()
+    {
+        const string text = "%from%-%to% of %total% seen";
+        const string prepared = "<span class=\"notranslate\">%from%-%to%</span> of <span class=\"notranslate\">%total%</span> seen";
+        await using var world = await StartAsync([text], ("player_text_characters_per_day", $"{prepared.Length}"));
+
+        var answers = await world.Hotel.TranslateTextsAsync(world.Hans, text);
+
+        Assert.Equal([$"[de] {text}"], answers);
+        Assert.Equal([prepared], world.Azure.SentTexts());
+        long units = prepared.Length;
+        Assert.Equal((units, units, units), await CountedAsync(world.Hotel));
+    }
+
     // The half of a limit of 34 is 17, which is one less than two of these texts.
     [Theory]
     [InlineData("player_text_characters_per_day", "17")]

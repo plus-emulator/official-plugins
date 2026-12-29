@@ -130,7 +130,7 @@ public sealed class HotelTextTests
     [Fact]
     public void AParameterThatTheTextGluesItselfStaysGlued()
     {
-        AssertRead("%amount%x Möbel", "%amount%x furni", $"{Span("%amount%")}x Möbel");
+        AssertRead("%amount%fach Möbel", "%amount%fold furni", $"{Span("%amount%")}fach Möbel");
 
         AssertRead("%amount% Möbel", "%amount% furni", $"{Span("%amount%")}Möbel");
     }
@@ -139,28 +139,28 @@ public sealed class HotelTextTests
     {
         {
             "VIP: %months%m %days% left",
-            $"VIP: {Span("%months%")}m {Span("%days%")}übrig",
+            $"VIP: {Span("%months%m")} {Span("%days%")}übrig",
             "VIP: %months%m %days% übrig"
         },
         {
             "VIP: %months%m %days%d for %name%",
-            $"VIP: {Span("%months%")}Mon. {Span("%days%")}d für {Span("%name%")}allein",
-            "VIP: %months%Mon. %days%d für %name% allein"
+            $"VIP: {Span("%months%m")} {Span("%days%d")} für {Span("%name%")}allein",
+            "VIP: %months%m %days%d für %name% allein"
         },
         // One glued use in the text is enough for each use of that parameter.
         {
-            "%count%x chair, %count% left for %name%",
-            $"{Span("%count%")}x Stuhl, {Span("%count%")}übrig für {Span("%name%")}allein",
-            "%count%x Stuhl, %count%übrig für %name% allein"
+            "%count%chairs, %count% left for %name%",
+            $"{Span("%count%")}Stühle, {Span("%count%")}übrig für {Span("%name%")}allein",
+            "%count%Stühle, %count%übrig für %name% allein"
         },
         {
-            "Room %floor%2 of %name%",
+            "Room %floor%2000 of %name%",
             $"Raum {Span("%floor%")}B von {Span("%name%")}allein",
             "Raum %floor%B von %name% allein"
         },
         {
             "Speed {speed}x for {name}",
-            $"Tempo {Span("{speed}")}x für {Span("{name}")}allein",
+            $"Tempo {Span("{speed}x")} für {Span("{name}")}allein",
             "Tempo {speed}x für {name} allein"
         },
     };
@@ -250,5 +250,196 @@ public sealed class HotelTextTests
         Assert.Equal("{key}: {a b} drücken", HotelText.Check(source, "{key}: {a b} drücken"));
         Assert.Null(HotelText.Check(source, "Drücke {a b} { } für {key}"));
         Assert.Null(HotelText.Check(source, "Drücke {a b} für {taste}"));
+    }
+
+    public static TheoryData<string, string> Units => new()
+    {
+        {
+            "Next sanction: %hours%h mute. Frank is worried.",
+            $"Next sanction: {Span("%hours%h")} mute. Frank is worried."
+        },
+        { "%minutes%m ago", $"{Span("%minutes%m")} ago" },
+        { "%amount%x furni", $"{Span("%amount%x")} furni" },
+        { "Buy more (max %amount%x)", $"Buy more (max {Span("%amount%x")})" },
+        { "HC %days%d %months%m", $"HC {Span("%days%d")} {Span("%months%m")}" },
+        { "{count}x left", $"{Span("{count}x")} left" },
+        { "Size %size%px.", $"Size {Span("%size%px")}." },
+        { "Wait %time%sec, please", $"Wait {Span("%time%sec")}, please" },
+        { "Take %n%2 x", $"Take {Span("%n%2")} x" },
+        { "Осталось %hours%ч", $"Осталось {Span("%hours%ч")}" },
+        { "Wait %hours%h & see", $"Wait {Span("%hours%h")} &amp; see" },
+        { "<b>%hours%h</b> left", $"<b>{Span("%hours%h")}</b> left" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Units))]
+    public void AShortUnitThatIsGluedToAParameterIsMarkedWithIt(string source, string prepared) =>
+        Assert.Equal(prepared, HotelText.Prepare(source));
+
+    public static TheoryData<string, string> NotUnits => new()
+    {
+        {
+            "%amount%credits left, %hours%h mute",
+            $"{Span("%amount%")}credits left, {Span("%hours%h")} mute"
+        },
+        { "%n%1000 or %days%d", $"{Span("%n%")}1000 or {Span("%days%d")}" },
+        { "%name%'s room for %days%d", $"{Span("%name%")}'s room for {Span("%days%d")}" },
+        { "%name% s and %days%d", $"{Span("%name%")} s and {Span("%days%d")}" },
+        {
+            "{name}'s {total}coins for {days}d",
+            $"{Span("{name}")}'s {Span("{total}")}coins for {Span("{days}d")}"
+        },
+        { "%x%<b>h</b> and %days%d", $"{Span("%x%")}<b>h</b> and {Span("%days%d")}" },
+        { "%a%-%b%items for %days%d", $"{Span("%a%-%b%")}items for {Span("%days%d")}" },
+    };
+
+    [Theory]
+    [MemberData(nameof(NotUnits))]
+    public void OnlyOneToThreeLettersOrDigitsThatAreGluedToAParameterAreAUnit(string source, string prepared) =>
+        Assert.Equal(prepared, HotelText.Prepare(source));
+
+    private const string Sanction = "Next sanction: %hours%h mute. Frank is worried.";
+
+    public static TheoryData<string, string, string> ReadUnits => new()
+    {
+        { Sanction, $"Nächste Sanktion: {Span("%hours%h")} stumm.", "Nächste Sanktion: %hours%h stumm." },
+        { Sanction, $"Nächste Sanktion: {Span("%hours%h")}stumm.", "Nächste Sanktion: %hours%h stumm." },
+        { Sanction, $"{Span("%hours%h")}後にミュート", "%hours%h後にミュート" },
+        { "%minutes%m ago", $"vor {Span("%minutes%m")}", "vor %minutes%m" },
+        { "{count}x left", $"Noch {Span("{count}x")}übrig", "Noch {count}x übrig" },
+        {
+            "HC %days%d %months%m",
+            $"HC: {Span("%months%m")}und {Span("%days%d")}",
+            "HC: %months%m und %days%d"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReadUnits))]
+    public void AMarkedUnitStaysWithItsParameterAndTheWordAfterItGetsItsSpace(string source, string answer, string expected) =>
+        AssertRead(expected, source, answer);
+
+    public static TheoryData<string> AnswersWithAnotherUnit => new()
+    {
+        $"Nächste Sanktion: {Span("%hours%")}stumm.",
+        $"Nächste Sanktion: {Span("%hours%")}h stumm.",
+        $"Nächste Sanktion: {Span("%hours%")}Std stumm.",
+        $"Nächste Sanktion: {Span("%hours%Std")} stumm.",
+        $"Nächste Sanktion: {Span("%hours%m")} stumm.",
+        "Nächste Sanktion: %hours%h stumm.",
+    };
+
+    [Theory]
+    [MemberData(nameof(AnswersWithAnotherUnit))]
+    public void AnAnswerThatLostMovedOrChangedAUnitIsNotUsed(string answer)
+    {
+        AssertRead("Nächste Sanktion: %hours%h stumm.", Sanction, $"Nächste Sanktion: {Span("%hours%h")} stumm.");
+
+        Assert.Null(HotelText.Read(Sanction, answer));
+    }
+
+    public static TheoryData<string, string> Joined => new()
+    {
+        { "Showing %from%-%to% of %total%", $"Showing {Span("%from%-%to%")} of {Span("%total%")}" },
+        { "%minLength%-%maxLength% characters.", $"{Span("%minLength%-%maxLength%")} characters." },
+        { "%width%x%height% tiles", $"{Span("%width%x%height%")} tiles" },
+        { "%a%%b% left", $"{Span("%a%%b%")} left" },
+        { "%a%.%b% left", $"{Span("%a%.%b%")} left" },
+        { "%a%_%b% left", $"{Span("%a%_%b%")} left" },
+        { "%a%_to_%b% left", $"{Span("%a%_to_%b%")} left" },
+        { "%a%-%b%-%c% left", $"{Span("%a%-%b%-%c%")} left" },
+        { "%hours%h%minutes%m left", $"{Span("%hours%h%minutes%m")} left" },
+        { "%from%-%to%m away", $"{Span("%from%-%to%m")} away" },
+        { "<b>%from%-%to%</b> shown", $"<b>{Span("%from%-%to%")}</b> shown" },
+        { "%a%-%b% and %c%-%d%", $"{Span("%a%-%b%")} and {Span("%c%-%d%")}" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Joined))]
+    public void ParametersThatTouchOrAreJoinedLikeANameAreMarkedTogether(string source, string prepared) =>
+        Assert.Equal(prepared, HotelText.Prepare(source));
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(" - ")]
+    [InlineData("/")]
+    [InlineData(":")]
+    [InlineData(", ")]
+    [InlineData("+")]
+    [InlineData("\u2013")]
+    [InlineData("<br>")]
+    public void ParametersWithAnotherTextBetweenThemAreMarkedApart(string between) =>
+        Assert.Equal(
+            $"{Span("%a%")}{between}{Span("%b%")} of {Span("%c%-%d%")}",
+            HotelText.Prepare($"%a%{between}%b% of %c%-%d%"));
+
+    [Theory]
+    [InlineData("{a}-{b}", "{a}", "-", "{b}")]
+    [InlineData("{a}{b}", "{a}", "", "{b}")]
+    [InlineData("%a%-{b}", "%a%", "-", "{b}")]
+    [InlineData("{a}-%b%", "{a}", "-", "%b%")]
+    public void ANameInBracesIsNeverJoined(string pair, string first, string between, string second) =>
+        Assert.Equal(
+            $"{Span(first)}{between}{Span(second)} of {Span("%c%-%d%")}",
+            HotelText.Prepare($"{pair} of %c%-%d%"));
+
+    private const string Showing = "Showing %from%-%to% of %total%";
+
+    [Fact]
+    public void AJoinedPairIsReadWithItsJoiningTextWhichMustStayAsItIs()
+    {
+        AssertRead(
+            "Zeige %from%-%to% von %total%",
+            Showing,
+            $"Zeige {Span("%from%-%to%")} von {Span("%total%")}");
+
+        Assert.Null(HotelText.Check(Showing, "Zeige %from%\u2013%to% von %total%"));
+    }
+
+    public static TheoryData<string> AnswersWithAnotherPair => new()
+    {
+        $"Zeige {Span("%from%\u2013%to%")} von {Span("%total%")}",
+        $"Zeige {Span("%to%-%from%")} von {Span("%total%")}",
+        $"Zeige {Span("%from%")}-{Span("%to%")} von {Span("%total%")}",
+        $"Zeige {Span("%from%")}\u2013{Span("%to%")} von {Span("%total%")}",
+        $"Zeige %from%-%to% von {Span("%total%")}",
+    };
+
+    [Theory]
+    [MemberData(nameof(AnswersWithAnotherPair))]
+    public void AnAnswerThatChangedAJoinedPairIsNotUsed(string answer)
+    {
+        AssertRead(
+            "Zeige %from%-%to% von %total%",
+            Showing,
+            $"Zeige {Span("%from%-%to%")} von {Span("%total%")}");
+
+        Assert.Null(HotelText.Read(Showing, answer));
+    }
+
+    public static TheoryData<string, string, string> ReadGroups => new()
+    {
+        {
+            Showing,
+            $"{Span("%from%-%to%")}von {Span("%total%")}Zeilen",
+            "%from%-%to% von %total% Zeilen"
+        },
+        { "%a%-%b% items", $"{Span("%a%-%b%")}Stück", "%a%-%b% Stück" },
+        { "%a%-%b%items", $"{Span("%a%-%b%")}Stück", "%a%-%b%Stück" },
+        { "%from%-%to%m away", $"{Span("%from%-%to%m")}entfernt", "%from%-%to%m entfernt" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReadGroups))]
+    public void TheWordAfterAJoinedGroupGetsASpaceUnlessTheTextGluesOne(string source, string answer, string expected) =>
+        AssertRead(expected, source, answer);
+
+    [Fact]
+    public void TheUnitOfAJoinedGroupCannotLeaveItsMark()
+    {
+        const string source = "%from%-%to%m away";
+        AssertRead("%from%-%to%m entfernt", source, $"{Span("%from%-%to%m")} entfernt");
+
+        Assert.Null(HotelText.Read(source, $"{Span("%from%-%to%")}m entfernt"));
     }
 }
