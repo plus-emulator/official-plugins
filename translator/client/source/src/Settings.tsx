@@ -7,8 +7,14 @@ import type { Words } from './words';
 /** With fewer languages the whole list is in view, so a search field only takes room. */
 const SEARCH_FROM = 12;
 
-const listSize = () =>
-    matchMedia('(pointer: coarse)').matches ? { row: 40, most: Math.max(200, Math.round(window.innerHeight * 0.5)) } : { row: 27, most: 256 };
+/** The list shows whole rows only, so that no row is cut. */
+const listSize = () => {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const row = touch ? 40 : 27;
+    const rows = touch ? Math.max(5, Math.floor((window.innerHeight * 0.5) / row)) : SEARCH_FROM - 1;
+
+    return { row, most: row * rows };
+};
 
 interface SettingsProps {
     state: StateMessage | null;
