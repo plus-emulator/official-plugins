@@ -104,6 +104,41 @@ public sealed class TextLimitTests
     }
 
     [Fact]
+    public async Task AnEmojiCountsTwiceInAHotelTextAsItIsSentToAzure()
+    {
+        const string text = "Go & see %name% \U0001F600\U0001F600";
+        const string prepared = "Go &amp; see <span class=\"notranslate\">%name%</span> \U0001F600\U0001F600";
+        await using var world = await StartAsync([text]);
+
+        await world.Hotel.TranslateTextsAsync(world.Hans, text);
+
+        Assert.Equal([prepared], world.Azure.SentTexts());
+        long units = prepared.Length;
+        Assert.Equal((units, units, units), await CountedAsync(world.Hotel));
+        Assert.Equal((units, 1), await world.Hotel.UsageAsync());
+    }
+
+    // The half of a limit of 34 is 17, which is one less than two of these texts.
+    [Theory]
+    [InlineData("player_text_characters_per_day", "17")]
+    [InlineData("ui_daily_characters", "17")]
+    [InlineData("monthly_characters", "34")]
+    [InlineData("characters_per_minute", "34")]
+    public async Task AHotelTextWhoseEmojiPassTheEndOfALimitIsNotSent(string limit, string value)
+    {
+        const string first = "hi \U0001F600\U0001F600\U0001F600";
+        const string second = "yo \U0001F600\U0001F600\U0001F600";
+        await using var world = await StartAsync([first, second], (limit, value));
+
+        var sent = await world.Hotel.TranslateTextsAsync(world.Hans, first);
+        var refused = await world.Hotel.TranslateTextsAsync(world.Hans, second);
+
+        Assert.Equal([$"[de] {first}"], sent);
+        Assert.Equal([null], refused);
+        Assert.Equal([first], world.Azure.SentTexts());
+    }
+
+    [Fact]
     public async Task TheNumberThatAzureCountedIsTakenOver()
     {
         await using var world = await StartAsync([Text(10)]);

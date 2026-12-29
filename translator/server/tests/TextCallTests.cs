@@ -104,6 +104,17 @@ public sealed class TextCallTests
     }
 
     [Fact]
+    public async Task AnEmojiCountsTwiceInTheSizeOfACall()
+    {
+        var texts = "abcd".Select(letter => letter + string.Concat(Enumerable.Repeat("\U0001F600", 1500))).ToArray();
+
+        var made = await CallsForAsync(texts);
+
+        Assert.Equal(2, made.Count);
+        Assert.All(made, call => Assert.InRange(Characters(call.Texts), 1, 10_000));
+    }
+
+    [Fact]
     public async Task TextsFillACallInTheirOrderUntilTheNextOneDoesNotFit()
     {
         var (a, b, c, d) = (Letters('a', 4000), Letters('b', 4000), Letters('c', 4000), Letters('d', 2000));

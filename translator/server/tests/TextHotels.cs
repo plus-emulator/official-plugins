@@ -102,7 +102,7 @@ internal static class TextHotels
 
     public static List<string> SentTexts(this FakeAzure azure) => azure.TextCalls().SelectMany(call => call.Texts).ToList();
 
-    public static long Characters(IEnumerable<string> texts) => texts.Sum(text => (long)text.EnumerateRunes().Count());
+    public static long Characters(IEnumerable<string> texts) => texts.Sum(text => (long)text.Length);
 
     /// <summary>The key of a saved translation: the hotel language, the language of the translation and the hash of the text.</summary>
     public static string RowIdOf(string language, string text, string from = "en") => $"{from}>{language}:{HashOf(text)}";
