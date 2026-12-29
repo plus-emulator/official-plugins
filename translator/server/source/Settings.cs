@@ -19,7 +19,7 @@ public sealed class TranslatorSettings
     public string AzureEndpoint { get; set; } = "https://api.cognitive.microsofttranslator.com";
 
     /// <summary>Language codes, split by commas.</summary>
-    public string Languages { get; set; } = "en,de,es,fi,fr,it,nl,pt,tr";
+    public string Languages { get; set; } = "en,da,de,es,fi,fr,it,nl,pt,tr";
 
     public string HotelLanguage { get; set; } = "en";
 

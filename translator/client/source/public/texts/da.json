@@ -1,0 +1,15 @@
+{
+    "translator.title": "Oversættelse",
+    "translator.settings": "Indstillinger",
+    "translator.language": "Dit sprog",
+    "translator.language.chat": "Chatten bliver oversat til dette sprog.",
+    "translator.language.ui": "Hotellet bliver vist på dette sprog.",
+    "translator.language.both": "Hotellet og chatten bliver vist på dette sprog.",
+    "translator.search": "Søg efter et sprog",
+    "translator.search.none": "Intet sprog fundet.",
+    "translator.chat": "Oversæt chat",
+    "translator.original.mouse": "Hold musen over en oversat linje for at se den originale tekst.",
+    "translator.original.touch": "Åbn chathistorikken for at se den originale tekst.",
+    "translator.off": "Dette hotel har slået oversættelse fra.",
+    "translator.started": "Oversættelse er slået til. Dit sprog er %language%. Du kan ændre det her: %settings% > %title%."
+}

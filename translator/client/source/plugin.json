@@ -6,6 +6,7 @@
     "api": "1.11",
     "texts": {
         "en": "texts/en.json",
+        "da": "texts/da.json",
         "de": "texts/de.json",
         "es": "texts/es.json",
         "fi": "texts/fi.json",

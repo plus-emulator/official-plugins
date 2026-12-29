@@ -12,7 +12,7 @@ internal static class Hotels
     public static readonly RoomInfo Lobby = new(new(1), "Lobby", new(99), "Owner");
     public static readonly RoomInfo Garden = new(new(2), "Garden", new(99), "Owner");
 
-    public static readonly string[] DefaultLanguages = ["en", "de", "es", "fi", "fr", "it", "nl", "pt", "tr"];
+    public static readonly string[] DefaultLanguages = ["en", "da", "de", "es", "fi", "fr", "it", "nl", "pt", "tr"];
 
     /// <summary>A hotel with a key and the fake Azure as its endpoint. The long timeout keeps a busy machine from failing a call.</summary>
     public static Task<FakeHotel> StartAsync(FakeAzure azure, params (string Name, string Value)[] settings) => StartAsync(azure, null, settings);

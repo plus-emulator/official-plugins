@@ -38,7 +38,7 @@ public sealed class FakeAzure : IAsyncDisposable
     public string DetectedLanguage { get; set; } = "en";
 
     /// <summary>The codes that <c>/languages</c> lists. A translation to another code is refused with 400036.</summary>
-    public List<string> Languages { get; } = ["en", "de", "es", "fi", "fr", "it", "nl", "pt", "tr", "ja", "sr-Cyrl", "zh-Hans"];
+    public List<string> Languages { get; } = ["en", "da", "de", "es", "fi", "fr", "it", "nl", "pt", "tr", "ja", "sr-Cyrl", "zh-Hans"];
 
     /// <summary>Every answer of translate has this status and an error body, when set.</summary>
     public int? FailWith { get; set; }
