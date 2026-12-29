@@ -442,4 +442,57 @@ public sealed class HotelTextTests
 
         Assert.Null(HotelText.Read(source, $"{Span("%from%-%to%")}m entfernt"));
     }
+
+    public static TheoryData<string, string> UnspacedAfterAParameter => new()
+    {
+        { "欢迎%name%回来！", $"欢迎{Span("%name%")}回来！" },
+        { "%name%来了。", $"{Span("%name%")}来了。" },
+        { "%name%님이 입장했습니다", $"{Span("%name%")}님이 입장했습니다" },
+        { "%name%さん", $"{Span("%name%")}さん" },
+        { "%name%テ", $"{Span("%name%")}テ" },
+        { "%name%ｻﾝ", $"{Span("%name%")}ｻﾝ" },
+        { "สวัสดี %name%คะ", $"สวัสดี {Span("%name%")}คะ" },
+        { "%name%ກ", $"{Span("%name%")}ກ" },
+        { "%name%ក", $"{Span("%name%")}ក" },
+        { "%name%က", $"{Span("%name%")}က" },
+        { "%name%\U00020BB7", $"{Span("%name%")}\U00020BB7" },
+        { "%count%x个", $"{Span("%count%")}x个" },
+        { "%count%个x", $"{Span("%count%")}个x" },
+        { "{name}님", $"{Span("{name}")}님" },
+        { "%from%-%to%名", $"{Span("%from%-%to%")}名" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnspacedAfterAParameter))]
+    public void LettersOfAScriptWithoutSpacesAreNeverAUnit(string source, string prepared) =>
+        Assert.Equal(prepared, HotelText.Prepare(source));
+
+    [Fact]
+    public void AnAnswerCanMarkOnlyTheParameterBeforeAnUnspacedWord() =>
+        AssertRead("%name% ist da.", "%name%来了。", $"{Span("%name%")} ist da.");
+
+    [Theory]
+    [InlineData("%url%", "Open %url%")]
+    [InlineData("%hours%h", "%hours%h left")]
+    [InlineData("%hours%ч", "Осталось %hours%ч")]
+    [InlineData("%days%d %hours%h %minutes%m", "HC %days%d %months%m")]
+    [InlineData("%from%-%to%", "Showing %from%-%to% of %total%")]
+    [InlineData("%a%and%b%", "%a% and %b%")]
+    [InlineData("%width%x%height%", "%width%x%height% tiles")]
+    [InlineData("{reason}", "Ban: {reason}")]
+    [InlineData("{a}-{b}", "{a} to {b}")]
+    [InlineData("%amount%x", "%amount%x furni")]
+    [InlineData("(%seconds%s)", "Mute %m%m")]
+    [InlineData("%a% - %b%", "%amount%credits left")]
+    [InlineData("12 %count%", "%count%个")]
+    [InlineData("%name%", "%name%来了。")]
+    [InlineData("<b>%name%</b>", "<b>Note:</b> %name%")]
+    [InlineData("<i>(%amount%x)</i>", "<i>%amount%x</i> furni")]
+    [InlineData("<a href=\"event:help\">%name%</a>", "<a href=\"event:help\">Help</a> %name%")]
+    [InlineData("<b>12</b>", "<b>12</b> ducks")]
+    public void ATextNeedsAWordOfItsOwnToBeTranslated(string withoutWord, string withWord)
+    {
+        Assert.False(HotelText.CanTranslate(withoutWord));
+        Assert.True(HotelText.CanTranslate(withWord));
+    }
 }

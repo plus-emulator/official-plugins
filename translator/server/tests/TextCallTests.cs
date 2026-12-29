@@ -150,6 +150,7 @@ public sealed class TextCallTests
         { "You were banned: {reason}. Ends {expiryDate}.", $"You were banned: {Span("{reason}")}. Ends {Span("{expiryDate}")}." },
         { "%minutes%m ago", $"{Span("%minutes%m")} ago" },
         { "Showing %from%-%to% of %total%", $"Showing {Span("%from%-%to%")} of {Span("%total%")}" },
+        { "欢迎%name%回来！", $"欢迎{Span("%name%")}回来！" },
     };
 
     [Theory]

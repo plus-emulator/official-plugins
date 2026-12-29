@@ -379,6 +379,18 @@ public sealed class KnownTextsTests
     [InlineData("Hello <b world")]
     [InlineData("x </ y")]
     [InlineData("Is <?php here")]
+    [InlineData("%url%")]
+    [InlineData("%hours%h")]
+    [InlineData("%days%d %hours%h %minutes%m")]
+    [InlineData("%from%-%to%")]
+    [InlineData("{reason}")]
+    [InlineData("<b>%name%</b>")]
+    [InlineData("%amount%x")]
+    [InlineData("(%seconds%s)")]
+    [InlineData("%a% - %b%")]
+    [InlineData("%width%x%height%")]
+    [InlineData("<i>(%amount%x)</i>")]
+    [InlineData("12 %count%")]
     public async Task ATextThatTheClientNeverReplacesIsNotKnown(string text)
     {
         var (azure, answers) = await AskWithControlAsync(text);

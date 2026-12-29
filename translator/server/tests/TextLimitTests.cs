@@ -119,6 +119,19 @@ public sealed class TextLimitTests
     }
 
     [Fact]
+    public async Task ATextWithoutAWordOfItsOwnIsNotSentAndCostsNothing()
+    {
+        const string logic = "Cost ${price} now";
+        await using var world = await StartAsync(["%url%", logic]);
+
+        var answers = await world.Hotel.TranslateTextsAsync(world.Hans, "%url%", logic);
+
+        Assert.Equal(["", ""], answers);
+        Assert.Empty(world.Azure.TranslateCalls);
+        Assert.Equal((-1, -1, -1), await CountedAsync(world.Hotel));
+    }
+
+    [Fact]
     public async Task AJoinedPairCostsTheLengthOfItsOneMark()
     {
         const string text = "%from%-%to% of %total% seen";
