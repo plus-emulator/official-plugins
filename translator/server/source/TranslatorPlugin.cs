@@ -89,7 +89,7 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
     {
         PauseReason.TooManyCalls => "Azure got too many calls",
         PauseReason.NoQuota => "Azure gives this key no more translations. The free plan may be used up",
-        PauseReason.KeyRefused => "Azure did not accept the key",
+        PauseReason.KeyRefused => "Azure did not accept the key or the region",
         _ => "Azure did not answer well five times in a row",
     };
 }
