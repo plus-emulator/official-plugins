@@ -15,7 +15,15 @@ public static partial class HotelText
     /// <summary>A translation in one message must stay well below the largest message to a client.</summary>
     private const int LargestTranslation = 40_000;
 
-    private const string AnyParameter = @"%[a-zA-Z0-9_.-]+%|\{[a-zA-Z0-9_.-]+\}";
+    private const string Percent = "%[a-zA-Z0-9_.-]+%";
+
+    private const string Braces = @"\{[a-zA-Z0-9_.-]+\}";
+
+    /// <summary>The surrogates are the Han signs outside the basic plane.</summary>
+    private const string LetterOrDigit = @"(?:[\p{L}\p{Nd}]|[\uD840-\uD8BF][\uDC00-\uDFFF])";
+
+    /// <summary>Parameters that are joined like a name, with the short unit after them, such as <c>%from%-%to%</c> and <c>%hours%h</c>. A combining mark is a part of its letter.</summary>
+    private const string MarkedPart = "(?:" + Percent + "(?:[a-zA-Z0-9_.-]*" + Percent + ")*|" + Braces + ")(?:" + LetterOrDigit + "{1,3}(?!" + LetterOrDigit + @"|\p{M}))?";
 
     /// <summary>
     /// False for a text that the client uses as a value, such as an address, for a placeholder of furni,
@@ -152,14 +160,14 @@ public static partial class HotelText
     [GeneratedRegex(@"^<[aA][\s>]")]
     private static partial Regex Link();
 
-    [GeneratedRegex(AnyParameter)]
+    [GeneratedRegex(MarkedPart)]
     private static partial Regex Parameter();
 
     /// <summary>Two parameters can share a <c>%</c>, so each <c>%</c> that starts a name counts.</summary>
-    [GeneratedRegex($"(?=({AnyParameter}))")]
+    [GeneratedRegex($"(?=({Percent}|{Braces}))")]
     private static partial Regex ParameterStart();
 
-    [GeneratedRegex($"<span class=\"notranslate\">({AnyParameter})</span>")]
+    [GeneratedRegex($"<span class=\"notranslate\">({MarkedPart})</span>")]
     private static partial Regex Protected();
 
     /// <summary>Scripts that are written without spaces or that attach particles to a name. The surrogates are the Han signs outside the basic plane.</summary>
