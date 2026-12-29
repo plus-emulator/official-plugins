@@ -113,7 +113,7 @@ DELETE FROM role_permissions WHERE role_id = 9 AND permission_key = 'translator.
 
 | Command | Who | What it does |
 |---|---|---|
-| `:translator` | ranks with `translator.status` | Whispers four lines: the state of chat translation with the mode and whether a key is set, the languages, the characters and calls of this month with the characters of this day, and the state of hotel texts. |
+| `:translator` | ranks with `translator.status` | Whispers four lines: the state of chat translation with the mode and whether a key is set, the languages, the numbers of characters, and the state of hotel texts. The numbers are the characters and calls of this month for chat and hotel texts together, and the characters of chat of this day. |
 
 ### What the state means
 
@@ -123,8 +123,9 @@ The first line of `:translator` starts with `Chat translation:`, and the last li
 |---|---|
 | `on` | New lines or new hotel texts are translated. |
 | `off, because ...` | A setting stops the translation. The line names the setting. |
-| `at the limit in monthly_characters` | A line did not fit in the rest of the month. Until the next month, players get only translations of chat that the plugin remembers and saved translations of hotel texts. |
-| `at the limit in daily_characters` | The same for the day. New translations come again after midnight, UTC time. |
+| `at the limit in monthly_characters` | A chat line did not fit in the rest of the month. Until the next month, players get only translations of chat that the plugin remembers and saved translations of hotel texts. |
+| `at the limit in daily_characters` | Only in the line of chat. A chat line did not fit in the rest of the day. Until midnight, UTC time, players get only translations of chat that the plugin remembers. Hotel texts go on. |
+| `at the limit for hotel texts in monthly_characters` | Only in the line of hotel texts. Some new hotel texts did not fit in their half of the month, so they stay in the language of the hotel. Saved translations still work, and a smaller text can still fit. Chat goes on. The state ends with the next month, UTC time, or when you change `monthly_characters`. After a restart of the emulator, the line says `on` until new texts do not fit again. |
 | `at the limit in ui_daily_characters` | Only in the line of hotel texts. Some new hotel texts did not fit in the rest of the day, so they stay in the language of the hotel. Saved translations still work, and a smaller text can still fit. Chat goes on. The state ends after midnight, UTC time, or when you change the setting. After a restart of the emulator, the line says `on` until new texts do not fit again. |
 | `paused until ...` | Azure refused a call or did not answer well. See [When Azure says no](#when-azure-says-no). |
 
@@ -134,6 +135,7 @@ When hotel texts are not off, the last line also shows:
 
 - how many texts the plugin knows, and from how many files. It also says `and the catalogue`, but not while the plugin cannot read the catalogue. While the plugin reads the files or the catalogue, it says `The texts are being read` for a moment.
 - the characters of hotel texts of this day, with the limit in `ui_daily_characters`.
+- the characters of hotel texts of this month. Their limit is half of `monthly_characters`.
 - `Not read:` with the address of each file that the plugin could not read or does not accept. After the files, it says `the catalogue` when the plugin could not read the catalogue. See [When a file fails](#when-a-file-fails) and [When the catalogue fails](#when-the-catalogue-fails).
 
 ## Settings
@@ -148,13 +150,13 @@ The settings are in the table `server_settings` with the key `plugin.translator.
 | `azure_endpoint` | `https://api.cognitive.microsofttranslator.com` | The address of Azure Translator. See [The endpoint](#the-endpoint). |
 | `languages` | `en,de,es,fi,fr,it,nl,pt,tr` | The languages that players can pick, as [language codes of Azure](https://learn.microsoft.com/azure/ai-services/translator/language-support) with commas between them. The plugin leaves out a code that is not a language code. Once Azure has sent its list of languages, the plugin also leaves out codes that are not in it. The log names each code that is left out. For a text of 32 characters or more, it shows only the length, because the text can be a key in the wrong setting. When Azure does not send the list, the plugin asks again about once a minute. |
 | `hotel_language` | `en` | The language of your hotel texts, and of a player who did not pick one. Players with this language get the hotel texts as they are. The plugin offers it also when it is missing in `languages`. |
-| `monthly_characters` | 1900000 | The most characters that go to Azure in a month. 0 means no limit. |
-| `daily_characters` | 100000 | The most characters that go to Azure in a day, in UTC time, for chat and hotel texts together. 0 means no limit. |
-| `ui_daily_characters` | 30000 | The most characters of hotel texts that go to Azure in a day, in UTC time. They count in `daily_characters` and `monthly_characters` too. 0 means no own limit. |
+| `monthly_characters` | 1900000 | The most characters that go to Azure in a month, in UTC time, for chat and hotel texts together. Hotel texts use at most half of it, and chat can use everything that is left. 0 means no limit, so then nothing protects the free plan. |
+| `daily_characters` | 100000 | The most characters that go to Azure in a day, in UTC time, for chat lines only. Hotel texts do not count here. 0 means no limit. |
+| `ui_daily_characters` | 0 | The most characters of hotel texts that go to Azure in a day, in UTC time. 0 means no own limit. Set a number to spread hotel texts over more days. Hotel texts always count in `monthly_characters`. |
 | `characters_per_minute` | 30000 | The most characters that go to Azure in 60 seconds. Hotel texts use at most half of it, and chat can use all of it. 0 means no limit. |
 | `player_characters_per_minute` | 600 | The most characters of the lines of one player that go to Azure in 60 seconds. A line counts once here, also when it is translated to many languages. 0 means no limit. |
 | `player_texts_per_minute` | 3000 | The most hotel texts that one player can ask for in 60 seconds, also when the translation is saved already. The plugin tells the client this number, and the client asks for the rest later. 0 means no limit. |
-| `player_text_characters_per_day` | 10000 | The most characters of hotel texts that go to Azure in a day, in UTC time, because one player asked for them. Saved translations do not count. 0 means no limit. |
+| `player_text_characters_per_day` | 50000 | The most characters of hotel texts that go to Azure in a day, in UTC time, because one player asked for them. Saved translations do not count. 0 means no limit. |
 | `text_files` | empty | The addresses of the text files of your hotel, with spaces, commas or line breaks between them. See [Hotel texts](#hotel-texts). |
 | `translate_whispers` | `true` | `false` keeps whispers out of Azure. |
 | `timeout_ms` | 1500 | How long a translation of chat may take, in milliseconds: 300 to 5000. A later answer is dropped, because the chat has moved on. A call for hotel texts always gets 10 seconds. |
@@ -259,16 +261,28 @@ A translated word can be longer than the original, so a small button can cut it.
 
 ## Limits and cost
 
-Azure counts the characters of each line once for each language that it is translated to. "Hello" for players who read German and Italian is 10 characters. The plugin counts the same way.
+### How the plugin protects the free plan
 
-Two limits stay just below the limits of the free plan (F0):
+The free plan of Azure (F0) has 2,000,000 characters a month. Before every call, the plugin checks `monthly_characters`. The default is 1,900,000, so the plugin stops before the free plan is used up.
+
+- **Chat always has room.** Hotel texts use at most half of the month. With the default, that is 950,000 characters. Chat can use everything that hotel texts leave.
+- **The first days cost the most.** The plugin translates each hotel text once per language and saves it. So the first days use most characters, and later months use few.
+- **The plugin counts only its own calls.** When another program uses the same Translator resource, lower `monthly_characters` by the characters that this program needs.
+
+Azure counts the characters of each text once for each language that it is translated to. "Hello" for players who read German and Italian is 10 characters. The plugin counts the same way.
+
+Two settings stay just below the limits of the free plan:
 
 | Limit of the free plan | Setting | Default |
 |---|---|---|
 | 2,000,000 characters a month | `monthly_characters` | 1,900,000 |
 | about 33,300 characters a minute | `characters_per_minute` | 30,000 |
 
-When a line does not fit in the rest of the day or the month, that limit is reached. From then on no new line is translated, also not a shorter one, until the next day or month or until you change the limit. Lines that the plugin remembers are still translated, and they cost nothing. A new month starts at 0, in UTC time. With a paid plan, set `monthly_characters` to the amount that you want to pay for, and raise `daily_characters` too. 0 means that the limit is off. Check the current limits and prices on the [Azure page about Translator limits](https://learn.microsoft.com/azure/ai-services/translator/service-limits).
+When a chat line does not fit in the rest of the day or the month, that limit is reached. From then on no new line is translated, also not a shorter one, until the next day or month or until you change the limit. At the limit of the month, no new hotel texts are translated either. The limit of the day, `daily_characters`, is only for chat, so hotel texts go on.
+
+Lines that the plugin remembers and hotel texts that it saved are still translated, and they cost nothing. A new month starts at 0, in UTC time.
+
+With a paid plan, set `monthly_characters` to the amount that you want to pay for, and raise `daily_characters` too. 0 means that the limit is off. Check the current limits and prices on the [Azure page about Translator limits](https://learn.microsoft.com/azure/ai-services/translator/service-limits).
 
 ### How much chat this is
 
@@ -277,37 +291,35 @@ These numbers are for lines of 30 characters that are translated to one language
 | Characters | Chat lines |
 |---|---|
 | 2,000,000, the free plan for a month | about 66,000 a month, or 2,200 a day |
-| 100,000, the default for a day | about 3,300 a day |
+| 100,000, the default for chat in a day | about 3,300 a day |
 
 ### How the limits stop misuse
 
 A few players can say long lines on purpose to use up your characters. Two limits are there for that:
 
 - `player_characters_per_minute` is for one player. With the default of 600, a player gets 3 lines of 200 characters translated in a minute, or 20 lines of 30.
-- `daily_characters` is for a group. It takes 34 players to say 100 translated lines of 200 characters a minute. That is 20,000 characters a minute for one other language. Without this limit, the 1,900,000 characters of the month are gone after 95 minutes. With it, the group uses up the 100,000 characters of the day after 5 minutes. Then the whole hotel gets no new translations until the next day, but the rest of the month stays.
+- `daily_characters` is for a group. It takes 34 players to say 100 translated lines of 200 characters a minute. That is 20,000 characters a minute for one other language. Without this limit, the 1,900,000 characters of the month are gone after 95 minutes. With it, the group uses up the 100,000 characters of the day after 5 minutes. Then the whole hotel gets no new translations of chat until the next day, but the rest of the month stays.
 
-When every day reaches its limit, the characters of the month last 19 days.
+When chat reaches its limit every day, the characters of the month last 19 days. They last 9 and a half days when hotel texts used their whole half of the month.
 
 ### How many hotel texts this is
 
-`ui_daily_characters` keeps hotel texts from using up the characters for chat. The default of 30,000 characters a day is about 750 new texts, when a text has 40 characters. With two languages, it is about 375 texts for each. The other new texts keep the language of the hotel until a later day. Each day, more translations are saved, so after some days few new ones are needed.
+**A whole hotel** has about 300,000 characters of hotel texts for one language, with all furni in the catalogue. Hotel texts can use 950,000 characters of the month with the default. That is enough for a whole hotel in three languages in one month. After that, hotel texts cost nothing until the hotel gets new texts.
 
-- `player_text_characters_per_day` keeps one player from using up the day for all others. The default of 10,000 characters is a third of `ui_daily_characters`. A text counts only for the first player who asked for it and had room. When a text does not fit for a player, another player can still get it translated. Then it is saved, and the first player gets it too. The count is in memory, so a restart of the emulator sets it back to 0.
-- Hotel texts use at most half of `characters_per_minute`, so chat always has room. Texts that do not fit in this minute wait and go to Azure later.
+Hotel texts have no limit for a day by default. These limits count for them:
+
+- **The month.** Hotel texts use at most half of `monthly_characters`. When a text does not fit in this half, it stays in the language of the hotel until the next month. A smaller text can still fit. Chat goes on. When chat has used more than the other half, hotel texts get only what is left of the month.
+- **The minute.** Hotel texts use at most half of `characters_per_minute`, so chat always has room. With the default, that is 15,000 characters. Texts that do not fit in this minute wait and go to Azure later.
+- **One player.** `player_text_characters_per_day` keeps one player from using up the half of the month for all others. The default is 50,000 characters, about 1,250 new texts of 40 characters. A text counts only for the first player who asked for it and had room. When a text does not fit for a player, another player can still get it translated. Then it is saved, and the first player gets it too. In a hotel with few players, raise this limit to translate faster. The count is in memory, so a restart of the emulator sets it back to 0.
+
+To spread hotel texts over more days, set `ui_daily_characters`. For example, with 30000 a whole hotel in one language takes at least 10 days. New texts that do not fit in the day keep the language of the hotel until a later day.
+
+More about texts that wait, and about the cost:
+
 - A text waits at most 5 minutes. The oldest texts go first, but a smaller text can pass a large one that does not fit yet. A text that waited 5 minutes is dropped and costs nothing. The client asks for it again later.
 - At most 5,000 texts wait at the same time. This protects the memory of the plugin. You cannot change this number.
-- The texts that wait count in `player_text_characters_per_day` and `ui_daily_characters`, as if they were translated already. So a player never has more characters waiting than are left of their day. A text that does not fit does not wait, and the client asks for it again later.
-- Hotel texts and chat share the limits of the month and the day. With the defaults, about 70,000 characters of the day stay for chat.
-- When a text does not fit in `ui_daily_characters`, or a group of texts does not fit in the day or in the month, only hotel texts stop. Chat goes on. A smaller text or group can still fit.
+- The texts that wait count in the limits of the player, the day and the half of the month, as if they were translated already. So a player never has more characters waiting than are left of their day. A text that does not fit does not wait, and the client asks for it again later.
 - A parameter such as `%name%` costs about 33 characters more, because the plugin marks it so that Azure does not change it.
-
-**A whole hotel** has about 300,000 characters of hotel texts for one language, with all furni in the catalogue. With the default of 30,000 characters a day, that takes at least 10 days. So the first players of a language see more of the hotel translated each day. After that, hotel texts cost nothing until the hotel gets new texts.
-
-To translate faster, raise `ui_daily_characters` for some days:
-
-- Raise `daily_characters` with it. Hotel texts count there too, and chat needs its part.
-- In a hotel with few players, raise `player_text_characters_per_day` too.
-- Watch the month. The free plan has 2,000,000 characters a month for chat and all languages together, and the plugin stops at `monthly_characters`.
 
 ### What counts
 
@@ -351,7 +363,7 @@ The characters of the line count, because Azure translated it.
 | Table | What it has |
 |---|---|
 | `plg_translator_choice` | One row for each player who picked a language: the language, and whether the player wants translations of chat. |
-| `plg_translator_usage` | One row for each month: the characters and the calls. The plugin saves it once a minute and when it stops. |
+| `plg_translator_usage` | One row for each month: the characters, how many of them were for hotel texts, and the calls. The plugin saves it once a minute and when it stops. |
 | `plg_translator_usage_day` | One row for each day: the characters, and how many of them were for hotel texts. The plugin saves it at the same times. |
 | `plg_translator_texts` | One row for each hotel text and language. `Id` has the hotel language, the language of the translation and the hash of the text, such as `en>de:0123456789abcdef`. So after a change of `hotel_language`, the plugin translates the texts again from the new language. `Text` has the translation. It is empty when the text has no translation that can be shown. The table has no data of players. The rows stay for ever, also when the text leaves the hotel. |
 
