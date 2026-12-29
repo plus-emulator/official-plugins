@@ -67,7 +67,7 @@ public sealed class HotelTexts(
         public string Html => html;
         public PlayerId Payer => payer.Id;
         public long At => at;
-        public int Characters { get; } = html.EnumerateRunes().Count();
+        public int Characters { get; } = html.Length;
     }
 
     private readonly SideWork _calls = new();

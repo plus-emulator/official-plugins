@@ -102,7 +102,7 @@ public sealed class Translations(
         }
 
         // The call goes out first, so the answers from memory do not hold it up.
-        if (unknown.Count > 0 && health.Pause == null && budget.Reserve(e.Player.Id, line.EnumerateRunes().Count(), unknown.Count) is { } reservation) {
+        if (unknown.Count > 0 && health.Pause == null && budget.Reserve(e.Player.Id, line.Length, unknown.Count) is { } reservation) {
             foreach (var delivery in unknown) {
                 _underWay[delivery.Key] = [delivery];
             }
