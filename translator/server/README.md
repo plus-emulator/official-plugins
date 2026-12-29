@@ -236,9 +236,10 @@ The last line of `:translator` says `the catalogue` after `Not read:`, and the l
 - Values that the client uses itself: addresses, commands, file names, and texts with `${`, `%{` or `<!` in them.
 - Texts without a letter, texts longer than 4,000 characters, and texts with two or more links.
 - Texts longer than half of `characters_per_minute`, counted as they go to Azure. With the default, this is 15,000 characters, so it matters only when you set a low limit.
+- Parameters in a text, such as `%name%`. Names in braces, such as `{reason}`, stay as they are too. The rest of the text is translated.
 - Texts of [staff pages](#turn-hotel-texts-on) of the catalogue.
 - Placeholder texts of furni, such as `hween_c21_chair desc` or `bc_quartercircle_6 name`. Such a text is only the code name of the furni with `desc` or `name` after it.
-- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. A character code with a number, such as `&#33;` or `&#x21;`, can be in the translation only when the text has the same code, and not more often than there. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
+- Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%` and `{reason}`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. A character code with a number, such as `&#33;` or `&#x21;`, can be in the translation only when the text has the same code, and not more often than there. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
 - Texts for which Azure gave an empty answer. The plugin does not save this, and asks Azure again after the next restart of the emulator.
 
 To let the plugin translate a text again, delete its row from `plg_translator_texts`. To start again with one language, such as German, delete all its rows:
@@ -269,7 +270,7 @@ The free plan of Azure (F0) has 2,000,000 characters a month. Before every call,
 - **The first days cost the most.** The plugin translates each hotel text once per language and saves it. So the first days use most characters, and later months use few.
 - **The plugin counts only its own calls.** When another program uses the same Translator resource, lower `monthly_characters` by the characters that this program needs.
 
-Azure counts the characters of each text once for each language that it is translated to. "Hello" for players who read German and Italian is 10 characters. The plugin counts the same way.
+Azure counts the characters of each text once for each language that it is translated to. "Hello" for players who read German and Italian is 10 characters. The plugin counts the same way. Most emojis count as 2 characters or more.
 
 Two settings stay just below the limits of the free plan:
 
@@ -319,7 +320,7 @@ More about texts that wait, and about the cost:
 - A text waits at most 5 minutes. The oldest texts go first, but a smaller text can pass a large one that does not fit yet. A text that waited 5 minutes is dropped and costs nothing. The client asks for it again later.
 - At most 5,000 texts wait at the same time. This protects the memory of the plugin. You cannot change this number.
 - The texts that wait count in the limits of the player, the day and the half of the month, as if they were translated already. So a player never has more characters waiting than are left of their day. A text that does not fit does not wait, and the client asks for it again later.
-- A parameter such as `%name%` costs about 33 characters more, because the plugin marks it so that Azure does not change it.
+- A parameter such as `%name%` or `{reason}` costs about 33 characters more, because the plugin marks it so that Azure does not change it.
 
 ### What counts
 
@@ -342,7 +343,7 @@ The plugin does not try the call for a line again. The client asks for a hotel t
 |---|---|
 | Azure got too many calls (429) | as long as Azure says, between 1 second and 1 hour, or 60 seconds when Azure does not say |
 | The free plan is used up, or the resource is blocked (403) | 1 hour |
-| Azure did not accept the key (401) | 10 minutes, with one warning in the log |
+| Azure did not accept the key or the region (401) | 10 minutes, with one warning in the log |
 | Five failures in a row, such as no answer in time | 30 seconds |
 
 A change of the key, the region or the endpoint ends the pause.
