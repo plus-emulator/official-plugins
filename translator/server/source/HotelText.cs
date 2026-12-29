@@ -15,6 +15,8 @@ public static partial class HotelText
     /// <summary>A translation in one message must stay well below the largest message to a client.</summary>
     private const int LargestTranslation = 40_000;
 
+    private const string AnyParameter = @"%[a-zA-Z0-9_.-]+%|\{[a-zA-Z0-9_.-]+\}";
+
     /// <summary>
     /// False for a text that the client uses as a value, such as an address, for a placeholder of furni,
     /// and for a text whose tags are not safe to tell from its words.
@@ -45,11 +47,19 @@ public static partial class HotelText
     /// <summary>The translation in an answer of Azure to a prepared text, or null when the client cannot show it in the place of the source.</summary>
     public static string? Read(string source, string answer)
     {
-        if (!IsSameSet(ProtectedNames(Prepare(source)), ProtectedNames(answer))) {
+        var prepared = Prepare(source);
+
+        if (!IsSameSet(ProtectedNames(prepared), ProtectedNames(answer))) {
             return null;
         }
 
-        var plain = Protected().Replace(answer, "$1");
+        var glued = Protected().Matches(prepared).Where(match => Rune.IsLetterOrDigit(SignAfter(prepared, match))).Select(match => match.Groups[1].Value).ToHashSet();
+        var plain = Protected().Replace(answer, match =>
+        {
+            var name = match.Groups[1].Value;
+
+            return !glued.Contains(name) && NeedsSpace(SignAfter(answer, match)) ? name + " " : name;
+        });
 
         return Check(source, Split(source).Tags.Count == 0 ? WebUtility.HtmlDecode(plain) : plain);
     }
@@ -86,6 +96,15 @@ public static partial class HotelText
     private static string Protect(string words) => Parameter().Replace(words, "<span class=\"notranslate\">$0</span>");
 
     private static IEnumerable<string> ProtectedNames(string html) => Protected().Matches(html).Select(match => match.Groups[1].Value);
+
+    private static Rune SignAfter(string html, Match match)
+    {
+        Rune.DecodeFromUtf16(html.AsSpan(match.Index + match.Length), out var sign, out _);
+
+        return sign;
+    }
+
+    private static bool NeedsSpace(Rune sign) => Rune.IsLetterOrDigit(sign) && !Unspaced().IsMatch(sign.ToString());
 
     private static IEnumerable<string> Names(string text) => ParameterStart().Matches(text).Select(match => match.Groups[1].Value);
 
@@ -133,15 +152,21 @@ public static partial class HotelText
     [GeneratedRegex(@"^<[aA][\s>]")]
     private static partial Regex Link();
 
-    [GeneratedRegex(@"%[a-zA-Z0-9_.-]+%")]
+    [GeneratedRegex(AnyParameter)]
     private static partial Regex Parameter();
 
     /// <summary>Two parameters can share a <c>%</c>, so each <c>%</c> that starts a name counts.</summary>
-    [GeneratedRegex(@"%(?=([a-zA-Z0-9_.-]+)%)")]
+    [GeneratedRegex($"(?=({AnyParameter}))")]
     private static partial Regex ParameterStart();
 
-    [GeneratedRegex(@"<span class=""notranslate"">(%[a-zA-Z0-9_.-]+%)</span>")]
+    [GeneratedRegex($"<span class=\"notranslate\">({AnyParameter})</span>")]
     private static partial Regex Protected();
+
+    /// <summary>Scripts that are written without spaces or that attach particles to a name. The surrogates are the Han signs outside the basic plane.</summary>
+    [GeneratedRegex(@"^(?:[\p{IsThai}\p{IsLao}\p{IsKhmer}\p{IsMyanmar}\p{IsHiragana}\p{IsKatakana}\p{IsKatakanaPhoneticExtensions}\uFF66-\uFFDC"
+        + @"\p{IsHangulJamo}\p{IsHangulCompatibilityJamo}\p{IsHangulSyllables}"
+        + @"\p{IsCJKSymbolsandPunctuation}\p{IsCJKUnifiedIdeographsExtensionA}\p{IsCJKUnifiedIdeographs}\p{IsCJKCompatibilityIdeographs}]|[\uD840-\uD8BF])")]
+    private static partial Regex Unspaced();
 
     /// <summary>A character reference by number, also when it is not complete.</summary>
     [GeneratedRegex(@"&#(?:(?:[0-9]+|x[0-9a-f]+);?)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
