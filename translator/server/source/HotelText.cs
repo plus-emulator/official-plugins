@@ -19,25 +19,30 @@ public static partial class HotelText
 
     private const string Braces = @"\{[a-zA-Z0-9_.-]+\}";
 
-    /// <summary>The surrogates are the Han signs outside the basic plane.</summary>
-    private const string LetterOrDigit = @"(?:[\p{L}\p{Nd}]|[\uD840-\uD8BF][\uDC00-\uDFFF])";
+    /// <summary>The first halves of the Han signs outside the basic plane.</summary>
+    private const string FarHan = @"\uD840-\uD8BF";
+
+    /// <summary>Scripts that are written without spaces or that attach particles to a name.</summary>
+    private const string UnspacedScripts = @"\p{IsThai}\p{IsLao}\p{IsKhmer}\p{IsMyanmar}\p{IsHiragana}\p{IsKatakana}\p{IsKatakanaPhoneticExtensions}\uFF66-\uFFDC"
+        + @"\p{IsHangulJamo}\p{IsHangulCompatibilityJamo}\p{IsHangulSyllables}"
+        + @"\p{IsCJKSymbolsandPunctuation}\p{IsCJKUnifiedIdeographsExtensionA}\p{IsCJKUnifiedIdeographs}\p{IsCJKCompatibilityIdeographs}" + FarHan;
 
     /// <summary>Parameters that are joined like a name, with the short unit after them, such as <c>%from%-%to%</c> and <c>%hours%h</c>. A combining mark is a part of its letter.</summary>
-    private const string MarkedPart = "(?:" + Percent + "(?:[a-zA-Z0-9_.-]*" + Percent + ")*|" + Braces + ")(?:" + LetterOrDigit + "{1,3}(?!" + LetterOrDigit + @"|\p{M}))?";
+    private const string MarkedPart = "(?:" + Percent + "(?:[a-zA-Z0-9_.-]*" + Percent + ")*|" + Braces + @")(?:[\p{L}\p{Nd}-[" + UnspacedScripts + @"]]{1,3}(?![\p{L}\p{Nd}\p{M}" + FarHan + "]))?";
 
     /// <summary>
-    /// False for a text that the client uses as a value, such as an address, for a placeholder of furni,
-    /// and for a text whose tags are not safe to tell from its words.
+    /// False for a text without a word of its own, for a text that the client uses as a value, such as an address,
+    /// for a placeholder of furni, and for a text whose tags are not safe to tell from its words.
     /// </summary>
     public static bool CanTranslate(string text)
     {
-        if (text.Length > LongestSource || !text.EnumerateRunes().Any(Rune.IsLetter) || Logic().IsMatch(text) || Placeholder().IsMatch(text)) {
+        if (text.Length > LongestSource || Logic().IsMatch(text) || Placeholder().IsMatch(text)) {
             return false;
         }
 
         var (tags, words) = Split(text);
 
-        return !IsCode(string.Concat(words).Trim()) && !words.Any(OpenTag().IsMatch) && tags.Count(Link().IsMatch) < 2;
+        return words.Any(HasWord) && !IsCode(string.Concat(words).Trim()) && !words.Any(OpenTag().IsMatch) && tags.Count(Link().IsMatch) < 2;
     }
 
     /// <summary>The text as HTML for Azure, with its parameters marked so that they stay as they are.</summary>
@@ -102,6 +107,8 @@ public static partial class HotelText
     private static (List<string> Tags, string[] Words) Split(string text) => (Tag().Matches(text).Select(tag => tag.Value).ToList(), Tag().Split(text));
 
     private static string Protect(string words) => Parameter().Replace(words, "<span class=\"notranslate\">$0</span>");
+
+    private static bool HasWord(string words) => Parameter().Replace(words, "").EnumerateRunes().Any(Rune.IsLetter);
 
     private static IEnumerable<string> ProtectedNames(string html) => Protected().Matches(html).Select(match => match.Groups[1].Value);
 
@@ -170,10 +177,7 @@ public static partial class HotelText
     [GeneratedRegex($"<span class=\"notranslate\">({MarkedPart})</span>")]
     private static partial Regex Protected();
 
-    /// <summary>Scripts that are written without spaces or that attach particles to a name. The surrogates are the Han signs outside the basic plane.</summary>
-    [GeneratedRegex(@"^(?:[\p{IsThai}\p{IsLao}\p{IsKhmer}\p{IsMyanmar}\p{IsHiragana}\p{IsKatakana}\p{IsKatakanaPhoneticExtensions}\uFF66-\uFFDC"
-        + @"\p{IsHangulJamo}\p{IsHangulCompatibilityJamo}\p{IsHangulSyllables}"
-        + @"\p{IsCJKSymbolsandPunctuation}\p{IsCJKUnifiedIdeographsExtensionA}\p{IsCJKUnifiedIdeographs}\p{IsCJKCompatibilityIdeographs}]|[\uD840-\uD8BF])")]
+    [GeneratedRegex("^[" + UnspacedScripts + "]")]
     private static partial Regex Unspaced();
 
     /// <summary>A character reference by number, also when it is not complete.</summary>
