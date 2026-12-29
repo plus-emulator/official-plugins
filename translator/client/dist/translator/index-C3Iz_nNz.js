@@ -256,7 +256,13 @@ te = [
 // node_modules/volt-plugin-sdk/standins/react-jsx-runtime.js
 K = globalThis.__voltSharedModules["react/jsx-runtime"], q = (e, t) => e[t], J = /* @__PURE__ */ q(K, "jsx"), Y = /* @__PURE__ */ q(K, "jsxs"), 
 // src/Settings.tsx
-X = 12, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), re = (e, t) => {
+X = 12, re = () => {
+	let e = matchMedia("(pointer: coarse)").matches, t = e ? 40 : 27;
+	return {
+		row: t,
+		most: t * (e ? Math.max(5, Math.floor(window.innerHeight * .5 / t)) : 11)
+	};
+}, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), ie = (e, t) => {
 	let n = F(e, e), r = F(e, t);
 	return {
 		code: e,
@@ -264,7 +270,7 @@ X = 12, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), re =
 		name: r === n ? "" : r,
 		searchText: Z(`${n} ${r} ${e}`)
 	};
-}, ie = ({ state: e, picking: t, say: n, pick: r }) => {
+}, ae = ({ state: e, picking: t, say: n, pick: r }) => {
 	let [d, f] = i(""), p = u(null), m = t?.language ?? e?.language ?? "", h = e !== null, g = () => Array.from(p.current?.querySelectorAll(".translator-row input") ?? []);
 	if (a(() => {
 		g().find((e) => e.checked)?.closest(".translator-row")?.scrollIntoView({ block: "center" });
@@ -274,13 +280,7 @@ X = 12, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), re =
 		className: "translator translator-off",
 		children: n("translator.off")
 	});
-	let y = v.map((t) => re(t, e.language)).sort((e, t) => e.ownName.localeCompare(t.ownName)).filter(({ searchText: e }) => e.includes(Z(d.trim()))), b = v.length >= X, { row: x, most: S } = matchMedia("(pointer: coarse)").matches ? {
-		row: 40,
-		most: Math.max(200, Math.round(window.innerHeight * .5))
-	} : {
-		row: 27,
-		most: 256
-	}, C = Math.max(1, y.length) * x;
+	let y = v.map((t) => ie(t, e.language)).sort((e, t) => e.ownName.localeCompare(t.ownName)).filter(({ searchText: e }) => e.includes(Z(d.trim()))), b = v.length >= X, { row: x, most: S } = re(), C = Math.max(1, y.length) * x;
 	return /* @__PURE__ */ Y("div", {
 		className: "translator",
 		children: [/* @__PURE__ */ Y("div", {
@@ -384,7 +384,7 @@ X = 12, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), re =
 	});
 }, 
 // plugin.json
-ae = {
+oe = {
 	en: "texts/en.json",
 	da: "texts/da.json",
 	de: "texts/de.json",
@@ -397,14 +397,14 @@ ae = {
 	tr: "texts/tr.json"
 }, 
 // src/words.ts
-oe = (e) => typeof e == "object" && !!e && Object.values(e).every((e) => typeof e == "string"), se = async (e) => {
+se = (e) => typeof e == "object" && !!e && Object.values(e).every((e) => typeof e == "string"), Q = async (e) => {
 	try {
 		let t = await (await fetch(e)).json();
-		return oe(t) ? t : {};
+		return se(t) ? t : {};
 	} catch {
 		return {};
 	}
-}, Q = (e) => {
+}, ce = (e) => {
 	let t = e.store({}), n = "", r = (n, r = {}) => {
 		let i = t.get()[n];
 		return i === void 0 ? e.text(n, r) : i.replace(/%(\w+)%/g, (e, t) => r[t] ?? e);
@@ -415,14 +415,14 @@ oe = (e) => typeof e == "object" && !!e && Object.values(e).every((e) => typeof 
 		setLanguage: async (r) => {
 			if (r === n) return;
 			n = r;
-			let i = Object.entries(ae).find(([e]) => e === r.split("-")[0])?.[1], a = i ? await se(e.asset(i)) : {};
+			let i = Object.entries(oe).find(([e]) => e === r.split("-")[0])?.[1], a = i ? await Q(e.asset(i)) : {};
 			r === n && t.set(a);
 		}
 	};
 }, 
 // src/index.tsx
-$ = "pickedByItself", ce = 3e3, le = { activate(e) {
-	let t = e.store(null), n = e.store(null), r = Q(e), i = g(e), o = P(e), s = null, c = "", l = null, u = "", d = !1, f = (r) => {
+$ = "pickedByItself", le = 3e3, ue = { activate(e) {
+	let t = e.store(null), n = e.store(null), r = ce(e), i = g(e), o = P(e), s = null, c = "", l = null, u = "", d = !1, f = (r) => {
 		let i = n.get() ?? t.get();
 		if (!i) return;
 		let a = {
@@ -430,7 +430,7 @@ $ = "pickedByItself", ce = 3e3, le = { activate(e) {
 			chat: i.chat,
 			...r
 		};
-		n.set(a), s?.cancel(), s = e.timers.after(ce, () => n.set(null)), e.messages.send(y.pick, a);
+		n.set(a), s?.cancel(), s = e.timers.after(le, () => n.set(null)), e.messages.send(y.pick, a);
 	}, p = ({ languages: t, hotelLanguage: n, picked: r }) => {
 		if (r || e.storage.get($, !1)) return;
 		let i = ee(t, navigator.languages);
@@ -444,7 +444,7 @@ $ = "pickedByItself", ce = 3e3, le = { activate(e) {
 		}));
 	}, h = () => (d = !0, () => {
 		d = !1, e.timers.after(0, m);
-	}), _ = () => (a(h, []), /* @__PURE__ */ J(ie, {
+	}), _ = () => (a(h, []), /* @__PURE__ */ J(ae, {
 		state: t.use(),
 		picking: n.use(),
 		say: r.use(),
@@ -465,4 +465,4 @@ $ = "pickedByItself", ce = 3e3, le = { activate(e) {
 		t && o.answer(t);
 	}), m();
 } };
-export { le as default };
+export { ue as default };
