@@ -234,9 +234,9 @@ The last line of `:translator` says `the catalogue` after `Not read:`, and the l
 ### Texts that stay as they are
 
 - Values that the client uses itself: addresses, commands, file names, and texts with `${`, `%{` or `<!` in them.
-- Texts without a letter, texts longer than 4,000 characters, and texts with two or more links.
+- Texts without a letter, texts longer than 4,000 characters, and texts with two or more links. A text with only parameters and no word, such as `%hours%h`, is not sent to Azure either.
 - Texts longer than half of `characters_per_minute`, counted as they go to Azure. With the default, this is 15,000 characters, so it matters only when you set a low limit.
-- Parameters in a text, such as `%name%`. Names in braces, such as `{reason}`, stay as they are too. So do a unit of 1 to 3 letters or digits right after a parameter, such as `%hours%h`, and joined parameters, such as `%from%-%to%`. The rest of the text is translated.
+- Parameters in a text, such as `%name%`. Names in braces, such as `{reason}`, stay as they are too. So do a unit of 1 to 3 letters or digits right after a parameter, such as `%hours%h`, and joined parameters, such as `%from%-%to%`. In scripts that are written without spaces, such as Chinese or Thai, and in Korean, letters after a parameter are never a unit. The rest of the text is translated.
 - Texts of [staff pages](#turn-hotel-texts-on) of the catalogue.
 - Placeholder texts of furni, such as `hween_c21_chair desc` or `bc_quartercircle_6 name`. Such a text is only the code name of the furni with `desc` or `name` after it.
 - Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%` and `{reason}`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. A character code with a number, such as `&#33;` or `&#x21;`, can be in the translation only when the text has the same code, and not more often than there. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
