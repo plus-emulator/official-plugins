@@ -136,6 +136,7 @@ public sealed class TextCallTests
         { "%name% has %count% coins", $"{Span("%name%")} has {Span("%count%")} coins" },
         { "Hi %a.b_c-d%, 50% sure & %x%", $"Hi {Span("%a.b_c-d%")}, 50% sure &amp; {Span("%x%")}" },
         { "<a href=\"event:shop/%id%\">Buy %item% & go</a>", $"<a href=\"event:shop/%id%\">Buy {Span("%item%")} & go</a>" },
+        { "You were banned: {reason}. Ends {expiryDate}.", $"You were banned: {Span("{reason}")}. Ends {Span("{expiryDate}")}." },
     };
 
     [Theory]
@@ -210,6 +211,8 @@ public sealed class TextCallTests
         // A text keeps the character references that it has itself.
         { "Hello&#33; world", "Hallo&amp;#33; Welt", "Hallo&#33; Welt" },
         { "<b>Hello&#33;</b>", "<b>Hallo&#33;</b>", "<b>Hallo&#33;</b>" },
+        { "Customize your horse with %productName%.", $"Passen Sie Ihr Pferd mit {Span("%productName%")}an.", "Passen Sie Ihr Pferd mit %productName% an." },
+        { "Ban: {reason}", $"Bann: {Span("{reason}")}", "Bann: {reason}" },
     };
 
     [Theory]
@@ -261,6 +264,8 @@ public sealed class TextCallTests
         { Tags, "<b>fett</b> und <i>es</i> <3" },
         { "Hello", "Hallo {name}" },
         { "Set {x} now", "Setze {x} {y}" },
+        { "Ban: {reason}", "Bann: {grund}" },
+        { "Ban: {reason}", "Bann: {reason}" },
         { "One\nTwo", "java\nscript:x" },
         { "One\nTwo", "\n:mute all" },
         { Bold, "<b></b>" },

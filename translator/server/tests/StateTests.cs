@@ -194,6 +194,25 @@ public sealed class StateTests
     }
 
     [Fact]
+    public async Task TheStatusSaysForChatAndHotelTextsThatAzureDidNotAcceptTheKeyOrTheRegion()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, ("mode", "Both"));
+        var frank = await hotel.JoinAsync("Frank", "en");
+        await hotel.JoinAsync("Hans", "de");
+        var staff = await hotel.StaffAsync();
+        azure.FailWith = 401;
+
+        await hotel.ChatAsync(frank, "Hello");
+        var status = (await hotel.StatusAsync(staff)).Split('\n');
+
+        var chat = Assert.Single(status, line => line.StartsWith("Chat translation: paused until ", StringComparison.Ordinal));
+        Assert.Contains("UTC, because Azure did not accept the key or the region.", chat);
+        var texts = Assert.Single(status, line => line.StartsWith("Hotel texts: paused until ", StringComparison.Ordinal));
+        Assert.Contains("UTC, because Azure did not accept the key or the region.", texts);
+    }
+
+    [Fact]
     public async Task AStateThatCannotReachOnePlayerReachesTheOthersAndThatPlayerLater()
     {
         await using var azure = new FakeAzure();

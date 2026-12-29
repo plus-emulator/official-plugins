@@ -272,7 +272,7 @@ public sealed class CostTests
     }
 
     [Fact]
-    public async Task TheSavedUsageCountsCodePointsForEachTargetLanguage()
+    public async Task TheSavedUsageCountsUtf16CodeUnitsForEachTargetLanguage()
     {
         await using var azure = new FakeAzure();
         await using var hotel = await Hotels.StartAsync(azure);
@@ -282,12 +282,12 @@ public sealed class CostTests
 
         await hotel.ChatAsync(frank, "Hi 😀😀");
         await hotel.AdvanceAsync(SaveTime);
-        Assert.Equal((10, 1), await hotel.UsageAsync());
+        Assert.Equal((14, 1), await hotel.UsageAsync());
 
         await hotel.ChatAsync(frank, "Hello");
         await hotel.ChatAsync(frank, "Hello");
         await hotel.AdvanceAsync(SaveTime);
-        Assert.Equal((20, 2), await hotel.UsageAsync());
+        Assert.Equal((24, 2), await hotel.UsageAsync());
     }
 
     [Fact]
@@ -478,16 +478,49 @@ public sealed class CostTests
     }
 
     [Fact]
-    public async Task TheLimitOfASpeakerCountsCodePoints()
+    public async Task TheLimitOfASpeakerCountsUtf16CodeUnits()
     {
         await using var azure = new FakeAzure();
-        await using var hotel = await Hotels.StartAsync(azure, ("player_characters_per_minute", "5"));
+        await using var hotel = await Hotels.StartAsync(azure, ("player_characters_per_minute", "7"));
         var (frank, hans) = await TalkersAsync(hotel);
 
         await hotel.ChatAsync(frank, "Hi 😀😀");
         await hotel.ChatAsync(frank, "no");
 
         Assert.Equal(["[de] Hi 😀😀"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task AnEmojiCountsTwiceInAChatLine()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var (frank, hans) = await TalkersAsync(hotel);
+
+        await hotel.ChatAsync(frank, "hi 😀😀😀");
+        await hotel.StopAsync();
+
+        Assert.Equal(["[de] hi 😀😀😀"], hans.Translated());
+        Assert.Equal((9, 1), await hotel.UsageAsync());
+        Assert.Equal(9, await DayAsync(hotel));
+    }
+
+    [Theory]
+    [InlineData("monthly_characters")]
+    [InlineData("daily_characters")]
+    [InlineData("characters_per_minute")]
+    [InlineData("player_characters_per_minute")]
+    public async Task ALineWhoseEmojiPassTheEndOfALimitIsNotSent(string setting)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure, (setting, "17"));
+        var (frank, hans) = await TalkersAsync(hotel);
+
+        await hotel.ChatAsync(frank, "hi 😀😀😀");
+        await hotel.ChatAsync(frank, "yo 😀😀😀");
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.Equal(["[de] hi 😀😀😀"], hans.Translated());
     }
 
     private static string LongLine(int number) => $"ab {number} ".PadRight(200, '7');

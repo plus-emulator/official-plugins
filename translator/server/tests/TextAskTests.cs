@@ -446,6 +446,8 @@ public sealed class TextAskTests
         { "Hello", "Hal\u001Blo" },
         { "Hello", new string('b', 66) },
         { "Hello %name%", "Hallo" },
+        { "Ban: {reason}", "Bann: {grund}" },
+        { "Ban: {reason}", "Bann" },
         { "<b>Hi</b>", "<i>Hallo</i>" },
         { "Hello world", "Hallo &#1 Welt" },
         { "Hello world", "Hallo &#x7f Welt" },
