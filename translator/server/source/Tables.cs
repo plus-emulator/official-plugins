@@ -24,6 +24,9 @@ public sealed class UsageRow
 
     public long Characters { get; set; }
     public long Calls { get; set; }
+
+    /// <summary>The part of <see cref="Characters"/> that went to Azure for hotel texts.</summary>
+    public long TextCharacters { get; set; }
 }
 
 [Table("usage_day")]

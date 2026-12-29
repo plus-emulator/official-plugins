@@ -40,9 +40,11 @@ public sealed record Config
 
     public required string HotelLanguage { get; init; }
     public required long MonthlyCharacters { get; init; }
+
+    /// <summary>The characters of chat in a day.</summary>
     public required long DailyCharacters { get; init; }
 
-    /// <summary>The part of a day that hotel texts can use.</summary>
+    /// <summary>The characters of hotel texts in a day.</summary>
     public required long UiDailyCharacters { get; init; }
 
     public required int CharactersPerMinute { get; init; }
@@ -61,6 +63,9 @@ public sealed record Config
 
     /// <summary>Every address of the setting, also those that the plugin does not read.</summary>
     public required IReadOnlyList<TextFile> TextFiles { get; init; }
+
+    /// <summary>The part of a month that hotel texts can use. The other half is always there for chat.</summary>
+    public long TextCharactersPerMonth => MonthlyCharacters == 0 ? long.MaxValue : MonthlyCharacters / 2;
 
     /// <summary>The part of a minute that hotel texts can use. The other half is always there for chat.</summary>
     public long TextCharactersPerMinute => CharactersPerMinute == 0 ? long.MaxValue : CharactersPerMinute / 2;

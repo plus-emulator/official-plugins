@@ -31,6 +31,7 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     private DayUsageRow _day = new();
     private Refusal? _monthRefusal;
     private Refusal? _dayRefusal;
+    private Refusal? _textMonthRefusal;
     private Refusal? _textDayRefusal;
 
     private string MonthNow => clock.GetUtcNow().ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -63,15 +64,21 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         }
     }
 
+    /// <summary>The characters of chat of this day.</summary>
+    public long ChatToday => Day.Characters - Day.TextCharacters;
+
     /// <summary>The limit of the month refused a line, or not even the shortest line fits in it any more.</summary>
     public bool IsMonthUsedUp =>
         _monthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters) || Passes(config.Value.MonthlyCharacters, Month.Characters + LineText.FewestLetters);
 
-    /// <summary>The same for the limit of the day.</summary>
+    /// <summary>The same for the limit of the day, which is for chat only.</summary>
     public bool IsDayUsedUp =>
-        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, Day.Characters + LineText.FewestLetters);
+        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, ChatToday + LineText.FewestLetters);
 
-    /// <summary>The own limit of hotel texts refused a text or a call on this day. Fewer texts can still fit.</summary>
+    /// <summary>The half of the month for hotel texts refused a text or a call in this month. Fewer texts can still fit.</summary>
+    public bool IsTextMonthRefused => _textMonthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters);
+
+    /// <summary>The same for the own limit of hotel texts on this day.</summary>
     public bool IsTextDayRefused => _textDayRefusal == new Refusal(Day.Day, config.Value.UiDailyCharacters);
 
     /// <summary>The characters of hotel texts that still fit in this minute.</summary>
@@ -98,20 +105,27 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     public Reservation? Reserve(PlayerId speaker, long lineCharacters, int languages) => Reserve(speaker, lineCharacters, lineCharacters * languages);
 
     /// <summary>Counts hotel texts that go to Azure for one language, or returns null when the call would pass a limit.</summary>
-    public Reservation? ReserveTexts(long characters) => FitsTextDay(characters) ? Reserve(null, 0, characters) : null;
+    public Reservation? ReserveTexts(long characters) => FitsTextLimits(characters) ? Reserve(null, 0, characters) : null;
 
-    /// <summary>Says whether more hotel texts fit in their own limit of this day, and remembers a no for <see cref="IsTextDayRefused"/>.</summary>
-    public bool FitsTextDay(long characters)
+    /// <summary>
+    /// Says whether more hotel texts fit in their half of this month and in their own limit of this day.
+    /// It remembers a no for <see cref="IsTextMonthRefused"/> and <see cref="IsTextDayRefused"/>.
+    /// </summary>
+    public bool FitsTextLimits(long characters)
     {
-        var limit = config.Value.UiDailyCharacters;
+        var limits = config.Value;
+        var passesMonth = Month.TextCharacters + characters > limits.TextCharactersPerMonth;
+        var passesDay = Passes(limits.UiDailyCharacters, Day.TextCharacters + characters);
 
-        if (!Passes(limit, Day.TextCharacters + characters)) {
-            return true;
+        if (passesMonth) {
+            _textMonthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
         }
 
-        _textDayRefusal = new Refusal(Day.Day, limit);
+        if (passesDay) {
+            _textDayRefusal = new Refusal(Day.Day, limits.UiDailyCharacters);
+        }
 
-        return false;
+        return !passesMonth && !passesDay;
     }
 
     /// <summary>Counts what Azure billed for the call: nothing, the number that Azure gives, or else what was reserved.</summary>
@@ -152,21 +166,19 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         var limits = config.Value;
         DropOldCalls();
         var passesMonth = Passes(limits.MonthlyCharacters, Month.Characters + characters);
-        var passesDay = Passes(limits.DailyCharacters, Day.Characters + characters);
 
         // A call for hotel texts can be much larger than a line, so lines can still fit after it.
         if (passesMonth && speaker != null) {
             _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
         }
 
-        if (passesDay && speaker != null) {
+        if (speaker != null && Passes(limits.DailyCharacters, ChatToday + characters)) {
             _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
         }
 
         if (passesMonth
-            || passesDay
             || IsMonthUsedUp
-            || IsDayUsedUp
+            || speaker != null && IsDayUsedUp
             || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters) + characters)
             || speaker != null && Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters) + lineCharacters)) {
             return null;
@@ -193,6 +205,7 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         reservation.Day.Characters += characters - reservation.Characters;
 
         if (reservation.Speaker == null) {
+            reservation.Month.TextCharacters += characters - reservation.Characters;
             reservation.Day.TextCharacters += characters - reservation.Characters;
         }
 

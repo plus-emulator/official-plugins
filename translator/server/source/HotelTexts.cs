@@ -133,7 +133,7 @@ public sealed class HotelTexts(
             else if (health.Pause == null && _next.Count < MostWaiting) {
                 var outgoing = new Outgoing(key, text, HotelText.Prepare(text), player, clock.GetTimestamp());
 
-                if (CanGo(outgoing, ofPlayer, now) && budget.FitsTextDay(ofAll + outgoing.Characters)) {
+                if (CanGo(outgoing, ofPlayer, now) && budget.FitsTextLimits(ofAll + outgoing.Characters)) {
                     _waiting[key] = outgoing;
                     _next.Add(outgoing);
                     ofPlayer += outgoing.Characters;

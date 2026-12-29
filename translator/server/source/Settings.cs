@@ -23,7 +23,7 @@ public sealed class TranslatorSettings
 
     public string HotelLanguage { get; set; } = "en";
 
-    /// <summary>0 means no limit.</summary>
+    /// <summary>For chat and hotel texts together. Hotel texts use at most half of it. 0 means no limit.</summary>
     public long MonthlyCharacters { get; set; } = 1_900_000;
 
     /// <summary>0 means no limit.</summary>
@@ -32,7 +32,7 @@ public sealed class TranslatorSettings
     /// <summary>The characters of one speaker's lines. 0 means no limit.</summary>
     public int PlayerCharactersPerMinute { get; set; } = 600;
 
-    /// <summary>0 means no limit.</summary>
+    /// <summary>For chat only. 0 means no limit.</summary>
     public long DailyCharacters { get; set; } = 100_000;
 
     public bool TranslateWhispers { get; set; } = true;
@@ -50,11 +50,11 @@ public sealed class TranslatorSettings
     public string TextFiles { get; set; } = "";
 
     /// <summary>The characters of hotel texts that go to Azure in one day. 0 means no own limit.</summary>
-    public long UiDailyCharacters { get; set; } = 30_000;
+    public long UiDailyCharacters { get; set; }
 
     /// <summary>The hashes that one player can ask for in a minute. 0 means no limit.</summary>
     public int PlayerTextsPerMinute { get; set; } = 3_000;
 
     /// <summary>The characters of hotel texts that go to Azure in one day because one player asked for them. 0 means no limit.</summary>
-    public long PlayerTextCharactersPerDay { get; set; } = 10_000;
+    public long PlayerTextCharactersPerDay { get; set; } = 50_000;
 }
