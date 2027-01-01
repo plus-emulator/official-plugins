@@ -146,7 +146,7 @@ public sealed class HotelTexts(
             }
         }
 
-        await SendAsync(player, language, answers);
+        await SendAsync(player, now.HotelLanguage, language, answers);
     }
 
     /// <summary>
@@ -228,7 +228,7 @@ public sealed class HotelTexts(
         try {
             var reply = await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout);
             var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
-            queue.Post(_ => FinishAsync(connection, language, texts, reservation, reply, translations));
+            queue.Post(_ => FinishAsync(connection, from, language, texts, reservation, reply, translations));
         }
         catch (Exception e) {
             // The texts would wait for ever for a call that never finishes.
@@ -236,13 +236,13 @@ public sealed class HotelTexts(
             {
                 _callWarning.Write($"A call for hotel texts ended with an unexpected error ({e.GetType().Name}). The log shows this at most once a minute.");
 
-                return FinishAsync(connection, language, texts, reservation, new TranslateReply(CallResult.Failed), []);
+                return FinishAsync(connection, from, language, texts, reservation, new TranslateReply(CallResult.Failed), []);
             });
         }
     }
 
     /// <param name="translations">The translation of each text, with null where Azure gave an empty answer. It has nothing when the call failed.</param>
-    private async ValueTask FinishAsync(Connection connection, string language, List<Outgoing> texts, Reservation reservation, TranslateReply reply, List<string?> translations)
+    private async ValueTask FinishAsync(Connection connection, string from, string language, List<Outgoing> texts, Reservation reservation, TranslateReply reply, List<string?> translations)
     {
         texts.ForEach(Forget);
         budget.Settle(reservation, reply);
@@ -271,7 +271,7 @@ public sealed class HotelTexts(
         var answers = translations.SelectMany((translation, index) => texts[index].Players.Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation ?? ""))));
 
         foreach (var own in answers.GroupBy(answer => answer.Player, answer => answer.Answer)) {
-            await SendAsync(own.Key, language, own);
+            await SendAsync(own.Key, from, language, own);
         }
     }
 
@@ -300,12 +300,13 @@ public sealed class HotelTexts(
         }
     }
 
-    /// <summary>Sends the answers in messages that are small enough, when the player still wants this language.</summary>
-    private async ValueTask SendAsync(IPlayer player, string language, IEnumerable<TextAnswer> answers)
+    /// <summary>Sends the answers in messages that are small enough, when the hotel still has the language that they come from and the player still wants this one.</summary>
+    /// <param name="from">The language of the hotel when the texts were asked for.</param>
+    private async ValueTask SendAsync(IPlayer player, string from, string language, IEnumerable<TextAnswer> answers)
     {
         var now = config.Value;
 
-        if (now.TextConnection == null || !player.IsOnline || !client.IsReady(player) || now.LanguageOf(player) != language) {
+        if (now.TextConnection == null || now.HotelLanguage != from || !player.IsOnline || !client.IsReady(player) || now.LanguageOf(player) != language) {
             return;
         }
 
@@ -315,7 +316,7 @@ public sealed class HotelTexts(
             var bytes = AnswerBytes + HotelText.JsonBytes(answer.Text);
 
             if (texts.Count > 0 && size + bytes > LargestMessage) {
-                await sender.TrySendAsync(player, new TextsMessage(language, texts));
+                await sender.TrySendAsync(player, new TextsMessage(from, language, texts));
                 (texts, size) = ([], 0);
             }
 
@@ -324,7 +325,7 @@ public sealed class HotelTexts(
         }
 
         if (texts.Count > 0) {
-            await sender.TrySendAsync(player, new TextsMessage(language, texts));
+            await sender.TrySendAsync(player, new TextsMessage(from, language, texts));
         }
     }
 }

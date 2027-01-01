@@ -1,5 +1,5 @@
 import type { ChatReceived, PluginTimer, VoltPluginApi } from 'volt-plugin-sdk';
-import type { LineMessage } from './messages.gen';
+import type { ChatKind, LineMessage } from './messages.gen';
 
 const TICK_MS = 500;
 /** Seven seconds: the server part sends a translation up to its longest timeout plus one second after the line. Ticks stand still while the page is frozen, so a slow device does not lose what arrives in that time. */
@@ -36,10 +36,13 @@ const createWaiting = <T>(volt: VoltPluginApi) => {
     };
 };
 
-type Line = Pick<ChatReceived, 'id' | 'userId' | 'text'>;
+type Line = Pick<ChatReceived, 'id' | 'userId' | 'text' | 'kind'>;
 type Translation = Omit<LineMessage, 'from'>;
 
-const belongTogether = (line: Line, translation: Translation) => line.userId === translation.sender && line.text === translation.text;
+const KINDS: Record<ChatKind, ChatReceived['kind']> = { Talk: 'chat', Shout: 'shout', Whisper: 'whisper' };
+
+const belongTogether = (line: Line, translation: Translation) =>
+    line.userId === translation.sender && line.text === translation.text && line.kind === KINDS[translation.kind];
 
 /** Puts a translation in the place of its chat line, whichever of the two comes first. */
 export const createChatLines = (volt: VoltPluginApi) => {

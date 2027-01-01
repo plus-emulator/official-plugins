@@ -1,9 +1,12 @@
 // Generated from server-part/messages.json by volt-plugin-sdk. Do not edit: build the server part, then this part.
 import { defineMessages, fromClient, toClient } from 'volt-plugin-sdk';
 
+export type ChatKind = 'Talk' | 'Shout' | 'Whisper';
+
 export interface LineMessage {
     readonly sender: number;
     readonly room: number;
+    readonly kind: ChatKind;
     readonly text: string;
     readonly translation: string;
     readonly from: string;
@@ -34,6 +37,7 @@ export interface TextsAskMessage {
 }
 
 export interface TextsMessage {
+    readonly hotelLanguage: string;
     readonly language: string;
     readonly texts: readonly TextAnswer[];
 }

@@ -18,10 +18,11 @@ public sealed record StateMessage(TranslatorMode Mode, IReadOnlyList<string> Lan
 [Message("translator.pick")]
 public sealed record PickMessage(string Language, bool Chat);
 
+/// <param name="Kind">The kind of the line, because a player can whisper the words of an earlier line.</param>
 /// <param name="Text">The line as the room saw it.</param>
 /// <param name="From">The language that the service detected.</param>
 [Message("translator.line")]
-public sealed record LineMessage(PlayerId Sender, RoomId Room, string Text, string Translation, string From);
+public sealed record LineMessage(PlayerId Sender, RoomId Room, ChatKind Kind, string Text, string Translation, string From);
 
 /// <summary>Asks for the translations of hotel texts. The client never sends a text, only the hash of a text that the hotel has.</summary>
 /// <param name="Hashes">At most 300 hashes, as <see cref="TextHash.Of"/> writes them.</param>
@@ -35,9 +36,10 @@ public sealed record TextAnswer(string Hash, string Text)
     public override string ToString() => Hash;
 }
 
+/// <param name="HotelLanguage">The language that the texts are translated from.</param>
 /// <param name="Language">The language of the translations.</param>
 [Message("translator.texts")]
-public sealed record TextsMessage(string Language, IReadOnlyList<TextAnswer> Texts);
+public sealed record TextsMessage(string HotelLanguage, string Language, IReadOnlyList<TextAnswer> Texts);
 
 public sealed class ClientSender(IClientMessages client, TimeProvider clock, IPluginLog log)
 {

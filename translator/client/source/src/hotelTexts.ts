@@ -107,8 +107,8 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
             show(known);
             askNext();
         },
-        answer: ({ language: answered, texts }: TextsMessage) => {
-            if (answered !== language) return;
+        answer: ({ hotelLanguage: from, language: to, texts }: TextsMessage) => {
+            if (from !== hotelLanguage || to !== language) return;
 
             const translations: [string, string][] = [];
 

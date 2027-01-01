@@ -29,6 +29,14 @@
   ],
   "requests": [],
   "types": {
+    "ChatKind": {
+      "kind": "enum",
+      "members": [
+        "Talk",
+        "Shout",
+        "Whisper"
+      ]
+    },
     "LineMessage": {
       "kind": "record",
       "fields": [
@@ -39,6 +47,10 @@
         {
           "name": "room",
           "type": "RoomId"
+        },
+        {
+          "name": "kind",
+          "type": "ChatKind"
         },
         {
           "name": "text",
@@ -125,6 +137,10 @@
     "TextsMessage": {
       "kind": "record",
       "fields": [
+        {
+          "name": "hotelLanguage",
+          "type": "string"
+        },
         {
           "name": "language",
           "type": "string"

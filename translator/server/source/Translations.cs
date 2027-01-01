@@ -218,7 +218,7 @@ public sealed class Translations(
         }
 
         foreach (var player in listeners) {
-            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Text, text, translation.From));
+            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, chat.Text, text, translation.From));
         }
     }
 }

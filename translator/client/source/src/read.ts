@@ -1,6 +1,7 @@
 import type { LineMessage, StateMessage, TextsMessage } from './messages.gen';
 
 const MODES = ['Off', 'Chat', 'Ui', 'Both'];
+const CHAT_KINDS = ['Talk', 'Shout', 'Whisper'];
 const LANGUAGE_CODE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 const TEXT_HASH = /^[0-9a-f]{16}$/;
 /** Volt takes no longer text for a chat line. */
@@ -34,15 +35,17 @@ export const readState = (body: unknown): StateMessage | null => {
 };
 
 export const readLine = (body: unknown): Omit<LineMessage, 'from'> | null => {
-    const { sender, room, text, translation } = fieldsOf(body);
+    const { sender, room, kind, text, translation } = fieldsOf(body);
 
-    return isId(sender) && isId(room) && isLine(text) && isLine(translation) ? { sender, room, text, translation } : null;
+    if (!isId(sender) || !isId(room) || !CHAT_KINDS.includes(kind as string) || !isLine(text) || !isLine(translation)) return null;
+
+    return { sender, room, kind: kind as LineMessage['kind'], text, translation };
 };
 
 export const readTexts = (body: unknown): TextsMessage | null => {
-    const { language, texts } = fieldsOf(body);
+    const { hotelLanguage, language, texts } = fieldsOf(body);
 
-    if (!isCode(language) || !Array.isArray(texts)) return null;
+    if (!isCode(hotelLanguage) || !isCode(language) || !Array.isArray(texts)) return null;
 
     const answers = texts.map((answer) => {
         const { hash, text } = fieldsOf(answer);
@@ -50,5 +53,5 @@ export const readTexts = (body: unknown): TextsMessage | null => {
         return typeof hash === 'string' && TEXT_HASH.test(hash) && typeof text === 'string' ? { hash, text } : null;
     });
 
-    return answers.every((answer) => answer !== null) ? { language, texts: answers } : null;
+    return answers.every((answer) => answer !== null) ? { hotelLanguage, language, texts: answers } : null;
 };
