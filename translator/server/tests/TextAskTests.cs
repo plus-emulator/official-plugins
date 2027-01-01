@@ -45,6 +45,48 @@ public sealed class TextAskTests
         Assert.Equal("[de] Open the door", await world.Hotel.SavedAsync("de", Door));
     }
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("fr")]
+    public async Task EveryAnswerNamesTheHotelLanguageThatItCameFrom(string hotelLanguage)
+    {
+        await using var world = await StartAsync(("hotel_language", hotelLanguage));
+        await world.Hotel.Storage.Table<TextRow>().UpsertAsync(new TextRow { Id = RowIdOf("de", Door, hotelLanguage), Text = "Öffne die Tür" });
+        var hans = await world.Hotel.JoinAsync("Hans", "de");
+
+        // A saved translation and a text that the hotel does not have.
+        await world.Hotel.TranslateTextsAsync(hans, Door, "Not a text of the hotel");
+        // A translation from Azure.
+        await world.Hotel.TranslateTextsAsync(hans, Window);
+
+        var messages = hans.Messages.OfType<TextsMessage>().ToList();
+        Assert.Equal(2, messages.Count);
+        Assert.All(messages, message => Assert.Equal((hotelLanguage, "de"), (message.HotelLanguage, message.Language)));
+    }
+
+    [Fact]
+    public async Task AnAnswerFromAHotelLanguageThatIsNotTheCurrentOneIsSavedAndNotSent()
+    {
+        await using var world = await StartAsync();
+        var hans = await world.Hotel.JoinAsync("Hans", "de");
+        world.Azure.HoldOnly = call => call.IsHtml;
+        world.Azure.Hold();
+        await world.Hotel.AskAsync(hans, Door);
+        await world.Hotel.FlushTextsAsync(world.Azure, 1);
+
+        await world.Hotel.ChangeAsync("hotel_language", "fr");
+        world.Azure.Release();
+        await world.Hotel.SettleTextsAsync();
+
+        Assert.Empty(hans.TextAnswers());
+        Assert.Equal("[de] Open the door", await world.Hotel.SavedAsync("de", Door));
+        Assert.Null(await world.Hotel.SavedAsync("de", Door, "fr"));
+
+        Assert.Equal(["[de] Open the door"], await world.Hotel.TranslateTextsAsync(hans, Door));
+        Assert.Equal("fr", hans.Messages.OfType<TextsMessage>().Last().HotelLanguage);
+        Assert.Equal(2, world.Azure.TextCalls().Count);
+    }
+
     [Fact]
     public async Task ModeUiTranslatesHotelTexts()
     {

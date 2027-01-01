@@ -73,8 +73,8 @@ public sealed class TextLimitTests
 
     private static async Task<(long Month, long Day, long Texts)> CountedAsync(FakeHotel hotel)
     {
-        // The count is saved once a minute.
-        await hotel.AdvanceAsync(TimeSpan.FromSeconds(61));
+        // The count is saved every second.
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(1));
         var month = await hotel.Storage.Table<UsageRow>().GetAsync("2026-12");
         var day = await hotel.Storage.Table<DayUsageRow>().GetAsync("2026-12-07");
 

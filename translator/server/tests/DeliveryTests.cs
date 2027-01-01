@@ -16,7 +16,7 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello");
 
-        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, ChatKind.Talk, "Hello", "[de] Hello", "en")], hans.Lines());
         Assert.Empty(frank.Lines());
     }
 
@@ -78,7 +78,7 @@ public sealed class DeliveryTests
 
         await hotel.ChatAsync(frank, "Hello", ChatKind.Shout);
 
-        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, "Hello", "[de] Hello", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, ChatKind.Shout, "Hello", "[de] Hello", "en")], hans.Lines());
     }
 
     [Fact]
@@ -94,11 +94,47 @@ public sealed class DeliveryTests
         await hotel.WhisperAsync(frank, hans, "A secret");
         await hotel.SettleAsync();
 
-        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, "A secret", "[de] A secret", "en")], hans.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, ChatKind.Whisper, "A secret", "[de] A secret", "en")], hans.Lines());
         Assert.Empty(greta.Lines());
         Assert.Empty(luca.Lines());
         Assert.Empty(frank.Lines());
         Assert.Equal(["de"], Assert.Single(azure.TranslateCalls).To);
+    }
+
+    [Fact]
+    public async Task TheSameWordsSaidAloudAndThenWhisperedKeepTheKindOfTheirOwnLine()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        await hotel.ChatAsync(frank, "Hello");
+        await hotel.WhisperAsync(frank, hans, "Hello");
+        await hotel.SettleAsync();
+        await hotel.ChatAsync(frank, "Hello", ChatKind.Shout);
+
+        Assert.Equal([ChatKind.Talk, ChatKind.Whisper, ChatKind.Shout], hans.Lines().Select(line => line.Kind));
+        Assert.Single(azure.TranslateCalls);
+    }
+
+    [Fact]
+    public async Task LinesThatWaitForOneCallKeepTheKindOfTheirOwnLine()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        azure.Hold();
+
+        await hotel.SayAsync(frank, "Hello");
+        await azure.WaitForTranslateCallsAsync(1);
+        await hotel.WhisperAsync(frank, hans, "Hello");
+        azure.Release();
+        await hotel.SettleAsync();
+
+        Assert.Equal([ChatKind.Talk, ChatKind.Whisper], hans.Lines().Select(line => line.Kind).Order());
+        Assert.Single(azure.TranslateCalls);
     }
 
     [Fact]

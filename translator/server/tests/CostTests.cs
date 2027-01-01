@@ -8,7 +8,7 @@ namespace Translator.Tests;
 
 public sealed class CostTests
 {
-    private static readonly TimeSpan SaveTime = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan SaveTime = TimeSpan.FromSeconds(1);
 
     [Fact]
     public async Task OneLineMakesOneCallWithEachNeededLanguageOnce()
@@ -591,7 +591,7 @@ public sealed class CostTests
     }
 
     [Fact]
-    public async Task TheCharactersOfTheDayAreSavedEveryMinute()
+    public async Task TheCharactersOfTheDayAreSavedEverySecond()
     {
         await using var azure = new FakeAzure();
         await using var hotel = await Hotels.StartAsync(azure);
