@@ -163,8 +163,7 @@ public sealed class HotelTexts(
             if (connection == null || text.Key.From != now.HotelLanguage || !CanGo(text, 0, now)) {
                 Forget(text);
             }
-            else if (text.Characters <= room && known.Find(text.Key.Hash) != text.Source) {
-                // Its page can be closed since the ask.
+            else if (text.Characters <= room && !IsKnown(text)) {
                 Forget(text);
             }
             else if (text.Characters <= room) {
@@ -199,6 +198,9 @@ public sealed class HotelTexts(
     /// <param name="waiting">The characters of the texts that go before it because of the same player.</param>
     private bool CanGo(Outgoing text, long waiting, Config now) =>
         text.Characters <= now.TextCharactersPerMinute && _days.Fits(text.Payer, waiting + text.Characters, now.PlayerTextCharactersPerDay);
+
+    /// <summary>False when the page of the text was closed after the ask.</summary>
+    private bool IsKnown(Outgoing text) => known.Find(text.Key.Hash) == text.Source;
 
     private void GiveBack(Outgoing text) => _days.GiveBack(text.Charge!);
 
@@ -268,7 +270,8 @@ public sealed class HotelTexts(
         }
 
         await Task.WhenAll(saves);
-        var answers = translations.SelectMany((translation, index) => texts[index].Players.Select(player => (Player: player, Answer: new TextAnswer(texts[index].Key.Hash, translation ?? ""))));
+        var answers = texts.Zip(translations).Where(pair => IsKnown(pair.First))
+            .SelectMany(pair => pair.First.Players.Select(player => (Player: player, Answer: new TextAnswer(pair.First.Key.Hash, pair.Second ?? ""))));
 
         foreach (var own in answers.GroupBy(answer => answer.Player, answer => answer.Answer)) {
             await SendAsync(own.Key, from, language, own);
