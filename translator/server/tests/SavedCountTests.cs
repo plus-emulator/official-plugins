@@ -35,6 +35,9 @@ public sealed class SavedCountTests
     private const string Window = "Close the window";
     private const string ThisMonth = "2026-12";
     private const string Today = "2026-12-31";
+
+    /// <summary>A count from this number on is used up for every limit.</summary>
+    private const long UsedUp = long.MaxValue / 4;
     private const string MonthUsedUp = "Chat translation: at the limit in monthly_characters.";
     private const string DayUsedUp = "Chat translation: at the limit in daily_characters.";
 
@@ -247,5 +250,120 @@ public sealed class SavedCountTests
         Assert.Equal(long.MaxValue, month.Calls);
         Assert.InRange(day.Characters, characters, long.MaxValue);
         Assert.InRange(day.TextCharacters, textCharacters, day.Characters);
+    }
+
+    [Theory]
+    [InlineData(UsedUp - 1, 1000)]
+    [InlineData(UsedUp, 1000)]
+    [InlineData(UsedUp, long.MaxValue)]
+    [InlineData(long.MaxValue, long.MaxValue)]
+    public async Task AMonthThatIsTooLargeForALimitRefusesChatAndHotelTexts(long characters, long limit)
+    {
+        await using var world = await StartAsync(Month(characters, 0), null, monthly: limit);
+
+        Assert.Contains(MonthUsedUp, await StatusOfAsync(world));
+        Assert.False(await ChatIsTranslatedAsync(world, "Hello"));
+        Assert.False(await TextIsTranslatedAsync(world, Door));
+        Assert.Empty(world.Azure.TranslateCalls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheCallThatBringsAMonthToTheLargestUsableCountUsesItUp(bool chatFirst)
+    {
+        await using var world = await StartAsync(Month(UsedUp - 1, 0), null, monthly: long.MaxValue);
+
+        Assert.True(chatFirst ? await ChatIsTranslatedAsync(world, "Hello") : await TextIsTranslatedAsync(world, Door));
+
+        Assert.False(await ChatIsTranslatedAsync(world, "Good evening"));
+        Assert.False(await TextIsTranslatedAsync(world, Window));
+        Assert.Single(world.Azure.TranslateCalls);
+    }
+
+    [Fact]
+    public async Task AMonthBelowTheLargestUsableCountWorksWithTheLargestLimit()
+    {
+        await using var world = await StartAsync(Month(UsedUp - 1000, 0), null, monthly: long.MaxValue);
+
+        Assert.True(await ChatIsTranslatedAsync(world, "Hello"));
+        Assert.True(await TextIsTranslatedAsync(world, Door));
+    }
+
+    [Theory]
+    [InlineData(UsedUp - 1, 0, 1000)]
+    [InlineData(UsedUp, UsedUp - 10, 1000)]
+    [InlineData(UsedUp, 0, long.MaxValue)]
+    [InlineData(long.MaxValue, long.MaxValue - 99_995, 100_000)]
+    [InlineData(long.MaxValue, long.MaxValue, 1000)]
+    public async Task ADayThatIsTooLargeForALimitRefusesChat(long characters, long textCharacters, long limit)
+    {
+        await using var world = await StartAsync(null, Day(characters, textCharacters), daily: limit);
+
+        Assert.Contains(DayUsedUp, await StatusOfAsync(world));
+        Assert.False(await ChatIsTranslatedAsync(world, "Hello"));
+        Assert.Empty(world.Azure.TranslateCalls);
+    }
+
+    [Theory]
+    [InlineData(UsedUp - 1, UsedUp - 11, 1000)]
+    [InlineData(UsedUp - 1000, 0, long.MaxValue)]
+    public async Task ADayOfChatBelowTheLargestUsableCountCountsAsUsual(long characters, long textCharacters, long limit)
+    {
+        await using var world = await StartAsync(null, Day(characters, textCharacters), daily: limit);
+
+        Assert.True(await ChatIsTranslatedAsync(world, "Hello"));
+    }
+
+    [Theory]
+    [InlineData(UsedUp, 0, 1000)]
+    [InlineData(UsedUp, 0, long.MaxValue)]
+    [InlineData(UsedUp, UsedUp - 10, long.MaxValue)]
+    [InlineData(long.MaxValue, 0, 1000)]
+    public async Task ADayThatIsTooLargeForALimitRefusesHotelTexts(long characters, long textCharacters, long limit)
+    {
+        await using var world = await StartAsync(null, Day(characters, textCharacters), uiDaily: limit);
+
+        Assert.False(await TextIsTranslatedAsync(world, Door));
+        Assert.Empty(world.Azure.TranslateCalls);
+    }
+
+    [Theory]
+    [InlineData(UsedUp - 1, 1000)]
+    [InlineData(UsedUp - 1000, long.MaxValue)]
+    public async Task ADayOfHotelTextsBelowTheLargestUsableCountCountsAsUsual(long characters, long limit)
+    {
+        await using var world = await StartAsync(null, Day(characters, 0), uiDaily: limit);
+
+        Assert.True(await TextIsTranslatedAsync(world, Door));
+    }
+
+    [Theory]
+    [InlineData(UsedUp - 1)]
+    [InlineData(UsedUp)]
+    public async Task WithoutLimitsCallsStillGoOutAtTheLargestUsableCount(long characters)
+    {
+        await using var world = await StartAsync(Month(characters, 0), Day(characters, 0));
+
+        Assert.True(await ChatIsTranslatedAsync(world, "Hello"));
+        Assert.True(await TextIsTranslatedAsync(world, Door));
+    }
+
+    [Theory]
+    [InlineData("month")]
+    [InlineData("day")]
+    public async Task AnImpossibleRowAlsoStopsWithTheLargestLimit(string row)
+    {
+        var limit = long.MaxValue;
+        await using var world = row == "month"
+            ? await StartAsync(Month(-200_000, 0), null, monthly: limit)
+            : await StartAsync(null, Day(-200_000, 0), daily: limit, uiDaily: limit);
+
+        Assert.Contains(row == "month" ? MonthUsedUp : DayUsedUp, await StatusOfAsync(world));
+        Assert.False(await ChatIsTranslatedAsync(world, "Hello"));
+        Assert.False(await TextIsTranslatedAsync(world, Door));
+        Assert.Empty(world.Azure.TranslateCalls);
+
+        await WorksAgainTomorrowAsync(world);
     }
 }

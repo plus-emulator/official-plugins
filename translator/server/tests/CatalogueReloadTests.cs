@@ -1,0 +1,310 @@
+using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Plus.Plugin;
+using Plus.Plugin.Testing;
+using Xunit;
+using static Translator.Tests.TextHotels;
+
+namespace Translator.Tests;
+
+/// <summary>The catalogue of the hotel, which a test can break, or whose pages it can hand over late.</summary>
+public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
+{
+    private TaskCompletionSource? _held;
+    private int _heldReads;
+
+    public Exception? PagesError { get; set; }
+
+    public int HeldReads => Volatile.Read(ref _heldReads);
+
+    /// <summary>The reads of the pages from now on take the pages that the hotel has then, and hand them over after <see cref="Release"/>.</summary>
+    public void Hold() => _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Release()
+    {
+        var held = _held;
+        _held = null;
+        held?.TrySetResult();
+    }
+
+    public async ValueTask<CatalogPages> PagesAsync()
+    {
+        if (PagesError is { } error) {
+            throw error;
+        }
+
+        var held = _held;
+        var pages = await hotel.PagesAsync();
+
+        if (held != null) {
+            Interlocked.Increment(ref _heldReads);
+            await held.Task;
+        }
+
+        return pages;
+    }
+
+    public ValueTask<int> RevisionAsync() => hotel.RevisionAsync();
+}
+
+/// <summary>The clock of the hotel, whose passed time a test can let jump without running the jobs of that time.</summary>
+public sealed class JumpingClock(TimeProvider hotel) : TimeProvider
+{
+    public TimeSpan Jump { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => hotel.GetUtcNow();
+
+    public override TimeZoneInfo LocalTimeZone => hotel.LocalTimeZone;
+
+    public override long TimestampFrequency => hotel.TimestampFrequency;
+
+    public override long GetTimestamp() => hotel.GetTimestamp() + (long)(Jump.TotalSeconds * hotel.TimestampFrequency);
+}
+
+public sealed class PluginWithSteeredReload : TranslatorPlugin
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        var clock = (TimeProvider)builder.Services.Last(service => service.ServiceType == typeof(TimeProvider)).ImplementationInstance!;
+        var catalogue = (ICatalog)builder.Services.Last(service => service.ServiceType == typeof(ICatalog)).ImplementationInstance!;
+        builder.Services.AddSingleton<TimeProvider>(new JumpingClock(clock));
+        builder.Services.AddSingleton<ICatalog>(new SteeredCatalog(catalogue));
+        base.Configure(builder);
+    }
+}
+
+/// <summary>What is known while the plugin reads a new catalogue, and what happens to an answer whose text is gone.</summary>
+public sealed class CatalogueReloadTests
+{
+    private const string FileText = "Words of a file";
+    private const string Staff = "catalog.staff";
+
+    private static string Translated(string text) => $"[de] {text}";
+
+    private static CatalogPageInfo Summer(string permission = "") => new(3, -1, "Summer chairs", ["For warm days."], permission);
+
+    private static CatalogPageInfo Beach => new(4, -1, "Beach chairs", []);
+
+    private static SteeredCatalog CatalogueOf(FakeHotel hotel) => (SteeredCatalog)hotel.Services.GetRequiredService<ICatalog>();
+
+    private static void JumpToTheNextTryOfAFile(FakeHotel hotel) => ((JumpingClock)hotel.Services.GetRequiredService<TimeProvider>()).Jump += TimeSpan.FromMinutes(10);
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string what)
+    {
+        var clock = Stopwatch.StartNew();
+
+        while (!condition()) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"Waited too long for {what}.");
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>Lets the plugin's queue take what a load handed to it, also while that load or a call is still held.</summary>
+    private static Task TakeOverAsync(FakeHotel hotel) => hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
+
+    /// <summary>The answers that the player got for these texts so far, with null for a text that got none.</summary>
+    private static List<string?> AnswersTo(FakePlayer player, params string[] texts) =>
+        texts.Select(text => player.TextAnswers().LastOrDefault(answer => answer.Hash == HashOf(text))?.Text).ToList();
+
+    /// <summary>Asks for texts whose translation is saved, so their answers need no call, and does not wait for a load.</summary>
+    private static async Task<List<string?>> AskNowAsync(FakeHotel hotel, string name, params string[] texts)
+    {
+        var player = await hotel.JoinAsync(name, "de");
+        await hotel.AskAsync(player, texts);
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(1));
+
+        return AnswersTo(player, texts);
+    }
+
+    private static void AssertNoCatalogueWarning(FakeHotel hotel) =>
+        Assert.DoesNotContain(hotel.Warnings(), warning => warning.Contains("catalogue", StringComparison.OrdinalIgnoreCase));
+
+    private static async Task AssertCatalogueNotMissingAsync(FakeHotel hotel, FakePlayer staff)
+    {
+        var status = await hotel.StatusAsync(staff);
+        Assert.DoesNotContain("Not read: the catalogue", status);
+        Assert.DoesNotContain(", the catalogue", status);
+    }
+
+    [Fact]
+    public async Task ACatalogueTextIsNotKnownFromTheRunThatSeesANewRevisionAlsoWhileFilesAreReadFirst()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var late = files.Add("/late.json", HotelJson.Flat("Late words"));
+        late.Status = 500;
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, $"{files.Address("/late.json")} {files.Texts("/good.json", FileText)}");
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+        var staff = await hotel.StaffAsync();
+        var hans = await hotel.JoinAsync("Hans", "de");
+        Assert.Equal([Translated("Summer chairs"), Translated("For warm days."), Translated(FileText)],
+            await hotel.TranslateTextsAsync(hans, "Summer chairs", "For warm days.", FileText));
+
+        // The same run sees the new catalogue and tries the file again, which takes long.
+        late.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        late.Status = 200;
+        JumpToTheNextTryOfAFile(hotel);
+        hotel.LoadCatalog(Summer(Staff));
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(() => files.RequestsFor("/late.json") == 2, "the file to be read again");
+
+        Assert.Equal([null, null, Translated(FileText), null],
+            await AskNowAsync(hotel, "Kurt", "Summer chairs", "For warm days.", FileText, "Not a text of the hotel"));
+        AssertNoCatalogueWarning(hotel);
+        await AssertCatalogueNotMissingAsync(hotel, staff);
+
+        late.Held.SetResult();
+        await hotel.SettleTextsAsync();
+
+        var gina = await hotel.JoinAsync("Gina", "de");
+        Assert.Equal(["", "", Translated(FileText), Translated("Late words")],
+            await hotel.TranslateTextsAsync(gina, "Summer chairs", "For warm days.", FileText, "Late words"));
+        AssertNoCatalogueWarning(hotel);
+    }
+
+    [Fact]
+    public async Task ARevisionThatChangesWhileFilesAreReadDropsTheCatalogueTextsAndNoLaterHandOverBringsThemBack()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var first = files.Add("/first.json", HotelJson.Flat("Words of the first file"));
+        var second = files.Add("/second.json", HotelJson.Flat("Words of the second file"));
+        (first.Status, second.Status) = (500, 500);
+        var addresses = $"{files.Address("/first.json")} {files.Address("/second.json")} {files.Texts("/good.json", FileText)}";
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, addresses);
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+        var hans = await hotel.JoinAsync("Hans", "de");
+        Assert.Equal([Translated("Summer chairs"), Translated(FileText)], await hotel.TranslateTextsAsync(hans, "Summer chairs", FileText));
+
+        // A load of the two files starts while the catalogue is still the same.
+        first.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        second.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        (first.Status, second.Status) = (200, 200);
+        JumpToTheNextTryOfAFile(hotel);
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(() => files.RequestsFor("/first.json") == 2, "the first file to be read again");
+
+        hotel.LoadCatalog(Summer(Staff), Beach);
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await TakeOverAsync(hotel);
+
+        Assert.Equal([null, Translated(FileText)], await AskNowAsync(hotel, "Kurt", "Summer chairs", FileText));
+
+        // The load hands the first file over, which must not bring the old catalogue back.
+        first.Held.SetResult();
+        await WaitUntilAsync(() => files.RequestsFor("/second.json") == 2, "the second file to be read again");
+        await TakeOverAsync(hotel);
+
+        Assert.Equal([null, Translated(FileText)], await AskNowAsync(hotel, "Gina", "Summer chairs", FileText));
+
+        second.Held.SetResult();
+        await hotel.SettleTextsAsync();
+        await hotel.PassMinutesAsync(1);
+
+        var lena = await hotel.JoinAsync("Lena", "de");
+        Assert.Equal(["", Translated("Beach chairs"), Translated(FileText)], await hotel.TranslateTextsAsync(lena, "Summer chairs", "Beach chairs", FileText));
+        AssertNoCatalogueWarning(hotel);
+    }
+
+    [Fact]
+    public async Task PagesThatArriveAfterANewerRevisionWasSeenDoNotBringTheirTextsBack()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, files.Texts("/texts.json", FileText));
+        var catalogue = CatalogueOf(hotel);
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+        await hotel.SaveAsync("de", "Winter chairs", "Winterstühle");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        Assert.Equal([Translated("Summer chairs"), Translated(FileText)], await hotel.TranslateTextsAsync(hans, "Summer chairs", FileText));
+
+        catalogue.Hold();
+        hotel.LoadCatalog(new CatalogPageInfo(5, -1, "Winter chairs", []));
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(() => catalogue.HeldReads == 1, "the read of the pages");
+
+        Assert.Equal([null, Translated(FileText)], await AskNowAsync(hotel, "Kurt", "Summer chairs", FileText));
+
+        // The page of the held read is closed again before that read ends.
+        hotel.LoadCatalog(new CatalogPageInfo(5, -1, "Winter chairs", [], Staff), Beach);
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        catalogue.Release();
+        await hotel.Services.GetRequiredService<KnownTexts>().IdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await TakeOverAsync(hotel);
+
+        Assert.NotEqual("Winterstühle", (await AskNowAsync(hotel, "Gina", "Winter chairs")).Single());
+
+        await hotel.PassMinutesAsync(1);
+
+        var lena = await hotel.JoinAsync("Lena", "de");
+        Assert.Equal(["", Translated("Beach chairs")], await hotel.TranslateTextsAsync(lena, "Winter chairs", "Beach chairs"));
+        AssertNoCatalogueWarning(hotel);
+    }
+
+    [Fact]
+    public async Task ANewCatalogueIsReadWithoutAWarningAndDoesNotCountAsMissing()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, "");
+        var catalogue = CatalogueOf(hotel);
+        var staff = await hotel.StaffAsync();
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+
+        catalogue.Hold();
+        hotel.LoadCatalog(Beach);
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(() => catalogue.HeldReads == 1, "the read of the pages");
+
+        Assert.Empty(hotel.Warnings());
+        await AssertCatalogueNotMissingAsync(hotel, staff);
+
+        catalogue.Release();
+        await hotel.SettleTextsAsync();
+
+        Assert.Empty(hotel.Warnings());
+        await AssertCatalogueNotMissingAsync(hotel, staff);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAnswerForATextThatIsGoneIsSavedAndCountedAndNotSent(bool reloadFails)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, files.Texts("/texts.json", FileText));
+        var catalogue = CatalogueOf(hotel);
+        hotel.LoadCatalog(new CatalogPageInfo(3, -1, "Summer chairs", []), Beach);
+        await hotel.PassMinutesAsync(2);
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var kurt = await hotel.JoinAsync("Kurt", "de");
+        azure.HoldOnly = call => call.IsHtml;
+        azure.Hold();
+        await hotel.AskAsync(hans, "Summer chairs", "Beach chairs", FileText);
+        await hotel.AskAsync(kurt, "Summer chairs");
+        await hotel.FlushTextsAsync(azure, 1);
+
+        if (reloadFails) {
+            catalogue.PagesError = new PluginCallException(CallError.Unavailable, "The catalogue is not available.");
+        }
+
+        hotel.LoadCatalog(new CatalogPageInfo(3, -1, "Summer chairs", [], Staff), Beach);
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await hotel.Services.GetRequiredService<KnownTexts>().IdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await TakeOverAsync(hotel);
+        azure.Release();
+        await hotel.SettleTextsAsync();
+
+        Assert.Equal([null, reloadFails ? null : Translated("Beach chairs"), Translated(FileText)], AnswersTo(hans, "Summer chairs", "Beach chairs", FileText));
+        Assert.Empty(kurt.TextAnswers());
+        Assert.Equal(Translated("Summer chairs"), await hotel.SavedAsync("de", "Summer chairs"));
+        Assert.Equal(Translated("Beach chairs"), await hotel.SavedAsync("de", "Beach chairs"));
+        await hotel.PassMinutesAsync(1);
+        Assert.Equal((Characters(azure.SentTexts()), 1), await hotel.UsageAsync());
+        Assert.Single(azure.TextCalls());
+    }
+}
