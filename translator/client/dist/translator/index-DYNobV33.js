@@ -31,13 +31,17 @@ f = 500, p = 14, m = (e) => {
 			t = [];
 		}
 	};
-}, h = (e, t) => e.userId === t.sender && e.text === t.text, g = (e) => {
+}, h = {
+	Talk: "chat",
+	Shout: "shout",
+	Whisper: "whisper"
+}, g = (e, t) => e.userId === t.sender && e.text === t.text && e.kind === h[t.kind], _ = (e) => {
 	let t = m(e), n = m(e), r = !1, i = () => {
 		t.clear(), n.clear();
 	};
 	return e.events.on("room.entered", i), e.events.on("room.left", i), e.events.on("chat.received", (i) => {
 		if (!r) return;
-		let a = n.take((e) => h(i, e));
+		let a = n.take((e) => g(i, e));
 		a ? e.chat.lines.setText(i.id, a.translation) : t.add(i);
 	}), {
 		setOn: (e) => {
@@ -45,16 +49,16 @@ f = 500, p = 14, m = (e) => {
 		},
 		translate: (i) => {
 			if (!r || i.room !== e.state.room.get()?.roomId) return;
-			let a = t.take((e) => h(e, i));
+			let a = t.take((e) => g(e, i));
 			a ? e.chat.lines.setText(a.id, i.translation) : n.add(i);
 		}
 	};
 }, 
 // src/hash.ts
-_ = 2 ** 32, v = (e) => {
+v = 2 ** 32, y = (e) => {
 	let t = 0xcbf29ce4, n = 0x84222325, r = (e) => {
 		let r = (n ^ e) >>> 0, i = r * 435;
-		t = (t * 435 + Math.floor(i / _) + r * 256) % _, n = i % _;
+		t = (t * 435 + Math.floor(i / v) + r * 256) % v, n = i % v;
 	};
 	for (let t = 0; t < e.length; t++) {
 		let n = e.charCodeAt(t);
@@ -63,7 +67,7 @@ _ = 2 ** 32, v = (e) => {
 	return t.toString(16).padStart(8, "0") + n.toString(16).padStart(8, "0");
 }, 
 // src/messages.gen.ts
-y = ((e) => Object.freeze({ ...e }))({
+b = ((e) => Object.freeze({ ...e }))({
 	line: r("translator.line"),
 	state: r("translator.state"),
 	texts: r("translator.texts"),
@@ -71,38 +75,38 @@ y = ((e) => Object.freeze({ ...e }))({
 	textsAsk: d("translator.texts.ask")
 }), 
 // src/textCache.ts
-b = "texts", x = 102400, S = 5e3, C = (e) => Array.isArray(e) && e.length === 2 && e.every((e) => typeof e == "string"), w = (e, t) => `${e} ${t}`, T = (e, t) => JSON.stringify([e, t]).length + 1, E = (e) => {
+x = "texts", S = 102400, C = 5e3, w = (e) => Array.isArray(e) && e.length === 2 && e.every((e) => typeof e == "string"), T = (e, t) => `${e} ${t}`, E = (e, t) => JSON.stringify([e, t]).length + 1, ee = (e) => {
 	let t = null, n = 0, r = null, i = () => {
 		if (t) return t;
-		let n = e.storage.get(b, []);
+		let n = e.storage.get(x, []);
 		t = /* @__PURE__ */ new Map();
-		for (let [e, t] of Array.isArray(n) ? n.filter(C) : []) o(e, t);
+		for (let [e, t] of Array.isArray(n) ? n.filter(w) : []) o(e, t);
 		return t;
 	}, a = (e, t) => {
-		i().delete(e), n -= T(e, t);
+		i().delete(e), n -= E(e, t);
 	}, o = (e, t) => {
 		let r = i().get(e);
-		r !== void 0 && a(e, r), i().set(e, t), n += T(e, t);
+		r !== void 0 && a(e, r), i().set(e, t), n += E(e, t);
 	}, s = () => {
-		r = null, e.storage.set(b, [...i()]);
+		r = null, e.storage.set(x, [...i()]);
 	};
 	return {
 		get: (e, t) => {
-			let n = w(e, t), r = i().get(n);
+			let n = T(e, t), r = i().get(n);
 			return r !== void 0 && o(n, r), r;
 		},
 		put: (t, c, l) => {
-			o(w(t, c), l);
+			o(T(t, c), l);
 			for (let [e, t] of i()) {
-				if (n <= x) break;
+				if (n <= S) break;
 				a(e, t);
 			}
-			r ??= e.timers.after(S, s);
+			r ??= e.timers.after(C, s);
 		}
 	};
 }, 
 // src/hotelTexts.ts
-D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
+te = 300, D = 500, O = [3e4, 12e4], k = 61e3, A = (e, t) => {
 	let n = 0, r = 0;
 	return {
 		limit: (e) => {
@@ -110,13 +114,13 @@ D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
 		},
 		room: () => n === 0 ? 1e400 : Math.max(n - r, 0),
 		take: (n) => {
-			r += n, e.timers.after(A, () => {
+			r += n, e.timers.after(k, () => {
 				r -= n, t();
 			});
 		}
 	};
-}, M = /^[a-zA-Z\d*]+(?:_[a-zA-Z\d*]+)+ (?:desc|name)$/, N = (e, t, n, r, i) => {
-	let a = `${r}>${i}`, o = /* @__PURE__ */ new Map(), s = [[], ...k.map(() => [])], c = /* @__PURE__ */ new Set(), l = !1, u = (t, n) => {
+}, j = /^[a-zA-Z\d*]+(?:_[a-zA-Z\d*]+)+ (?:desc|name)$/, M = (e, t, n, r, i) => {
+	let a = `${r}>${i}`, o = /* @__PURE__ */ new Map(), s = [[], ...O.map(() => [])], c = /* @__PURE__ */ new Set(), l = !1, u = (t, n) => {
 		let r = e.timers.after(t, () => {
 			c.delete(r), n();
 		});
@@ -124,10 +128,10 @@ D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
 	}, d = () => {
 		let t = s.findIndex((e) => e.length > 0);
 		if (l || t < 0 || n.room() === 0) return;
-		let r = s[t].splice(0, Math.min(D, n.room()));
-		n.take(r.length), e.messages.send(y.textsAsk, { hashes: r }), l = !0, u(O, () => {
+		let r = s[t].splice(0, Math.min(te, n.room()));
+		n.take(r.length), e.messages.send(b.textsAsk, { hashes: r }), l = !0, u(D, () => {
 			l = !1, d();
-		}), t !== k.length && u(k[t], () => {
+		}), t !== O.length && u(O[t], () => {
 			s[t + 1].push(...r.filter((e) => o.has(e))), d();
 		});
 	}, f = (t) => {
@@ -140,58 +144,52 @@ D = 300, O = 500, k = [3e4, 12e4], A = 61e3, j = (e, t) => {
 		add: (e) => {
 			let n = [];
 			for (let r of e) {
-				if (M.test(r)) continue;
-				let e = v(r), i = t.get(a, e);
+				if (j.test(r)) continue;
+				let e = y(r), i = t.get(a, e);
 				i === void 0 ? o.has(e) || (o.set(e, r), s[0].push(e)) : n.push([r, i]);
 			}
 			f(n), d();
 		},
-		answer: ({ language: e, texts: n }) => {
-			if (e !== i) return;
-			let r = [];
-			for (let { hash: e, text: i } of n) {
-				let n = o.get(e);
-				n !== void 0 && (o.delete(e), i && (t.put(a, e, i), r.push([n, i])));
+		answer: ({ hotelLanguage: e, language: n, texts: s }) => {
+			if (e !== r || n !== i) return;
+			let c = [];
+			for (let { hash: e, text: n } of s) {
+				let r = o.get(e);
+				r !== void 0 && (o.delete(e), n && (t.put(a, e, n), c.push([r, n])));
 			}
-			f(r);
+			f(c);
 		},
 		stop: () => {
 			for (let e of c) e.cancel();
 			return e.hotelTexts.clear(), [...o.values()];
 		}
 	};
-}, P = (e) => {
-	let t = E(e), n = j(e, () => r?.askNext()), r = null, i = [], a = null, o = () => {
-		a ??= e.hotelTexts.onMissing((e) => r ? r.add(e) : i.push(...e));
-	};
-	return o(), {
-		setState: ({ mode: s, language: c, hotelLanguage: l, textsPerMinute: u }) => {
-			n.limit(u);
-			let d = (s === "Ui" || s === "Both") && l !== "", f = d && c !== l ? c : null;
-			if (r && (r.language !== f || r.hotelLanguage !== l) && (i = r.stop(), r = null), !d) {
-				a?.remove(), a = null, i = [];
-				return;
-			}
-			if (o(), f === null) return;
+}, N = (e) => {
+	let t = ee(e), n = A(e, () => r?.askNext()), r = null, i = [];
+	return e.hotelTexts.onMissing((e) => r ? r.add(e) : i.push(...e)), {
+		setState: ({ mode: a, language: o, hotelLanguage: s, textsPerMinute: c }) => {
+			n.limit(c);
+			let l = (a === "Ui" || a === "Both") && s !== "" && o !== s ? o : null;
+			if (r && (r.language !== l || r.hotelLanguage !== s) && (i = r.stop(), r = null), l === null) return;
 			if (r) {
 				r.askNext();
 				return;
 			}
-			let p = i.reverse();
-			i = [], r = N(e, t, n, l, f), r.add(p);
+			let u = i.reverse();
+			i = [], r = M(e, t, n, s, l), r.add(u);
 		},
 		answer: (e) => r?.answer(e)
 	};
 }, 
 // src/languages.ts
-F = (e, t) => {
+P = (e, t) => {
 	try {
 		let n = new Intl.DisplayNames([t], { type: "language" }).of(e) ?? e, [r = ""] = n;
 		return r.toLocaleUpperCase(t) + n.slice(r.length);
 	} catch {
 		return e;
 	}
-}, I = (e) => {
+}, F = (e) => {
 	try {
 		let { language: t, script: n } = new Intl.Locale(e).maximize();
 		return {
@@ -204,23 +202,27 @@ F = (e, t) => {
 			script: void 0
 		};
 	}
-}, ee = (e, t) => {
+}, ne = (e, t) => {
 	for (let n of t) {
-		let { language: t, script: r } = I(n), i = e.filter((e) => I(e).language === t);
-		if (i.length) return i.find((e) => e.toLowerCase() === n.toLowerCase()) ?? i.find((e) => I(e).script === r) ?? i[0];
+		let { language: t, script: r } = F(n), i = e.filter((e) => F(e).language === t);
+		if (i.length) return i.find((e) => e.toLowerCase() === n.toLowerCase()) ?? i.find((e) => F(e).script === r) ?? i[0];
 	}
 	return null;
 }, 
 // src/read.ts
-te = [
+re = [
 	"Off",
 	"Chat",
 	"Ui",
 	"Both"
-], ne = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, L = /^[0-9a-f]{16}$/, R = 1e3, z = (e) => typeof e == "object" && e ? e : {}, B = (e) => typeof e == "string" && ne.test(e), V = (e) => Number.isSafeInteger(e) && e > 0, H = (e) => typeof e == "string" && e.length > 0 && e.length <= R, U = (e) => {
-	let { mode: t, languages: n, language: r, chat: i, hotelLanguage: a, picked: o, textsPerMinute: s } = z(e);
-	if (!te.includes(t) || !Array.isArray(n) || !n.every(B) || typeof i != "boolean") return null;
-	let c = (e) => B(e) && n.includes(e) ? e : "";
+], I = [
+	"Talk",
+	"Shout",
+	"Whisper"
+], L = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, R = /^[0-9a-f]{16}$/, z = 1e3, B = (e) => typeof e == "object" && e ? e : {}, V = (e) => typeof e == "string" && L.test(e), H = (e) => Number.isSafeInteger(e) && e > 0, U = (e) => typeof e == "string" && e.length > 0 && e.length <= z, W = (e) => {
+	let { mode: t, languages: n, language: r, chat: i, hotelLanguage: a, picked: o, textsPerMinute: s } = B(e);
+	if (!re.includes(t) || !Array.isArray(n) || !n.every(V) || typeof i != "boolean") return null;
+	let c = (e) => V(e) && n.includes(e) ? e : "";
 	return t !== "Off" && !c(r) ? null : {
 		mode: t,
 		languages: [...new Set(n)],
@@ -228,62 +230,64 @@ te = [
 		chat: i,
 		hotelLanguage: c(a),
 		picked: o !== !1,
-		textsPerMinute: V(s) ? s : 0
+		textsPerMinute: H(s) ? s : 0
 	};
-}, W = (e) => {
-	let { sender: t, room: n, text: r, translation: i } = z(e);
-	return V(t) && V(n) && H(r) && H(i) ? {
+}, G = (e) => {
+	let { sender: t, room: n, kind: r, text: i, translation: a } = B(e);
+	return !H(t) || !H(n) || !I.includes(r) || !U(i) || !U(a) ? null : {
 		sender: t,
 		room: n,
-		text: r,
-		translation: i
-	} : null;
-}, G = (e) => {
-	let { language: t, texts: n } = z(e);
-	if (!B(t) || !Array.isArray(n)) return null;
-	let r = n.map((e) => {
-		let { hash: t, text: n } = z(e);
-		return typeof t == "string" && L.test(t) && typeof n == "string" ? {
+		kind: r,
+		text: i,
+		translation: a
+	};
+}, K = (e) => {
+	let { hotelLanguage: t, language: n, texts: r } = B(e);
+	if (!V(t) || !V(n) || !Array.isArray(r)) return null;
+	let i = r.map((e) => {
+		let { hash: t, text: n } = B(e);
+		return typeof t == "string" && R.test(t) && typeof n == "string" ? {
 			hash: t,
 			text: n
 		} : null;
 	});
-	return r.every((e) => e !== null) ? {
-		language: t,
-		texts: r
+	return i.every((e) => e !== null) ? {
+		hotelLanguage: t,
+		language: n,
+		texts: i
 	} : null;
 }, 
 // node_modules/volt-plugin-sdk/standins/react-jsx-runtime.js
-K = globalThis.__voltSharedModules["react/jsx-runtime"], q = (e, t) => e[t], J = /* @__PURE__ */ q(K, "jsx"), Y = /* @__PURE__ */ q(K, "jsxs"), 
+q = globalThis.__voltSharedModules["react/jsx-runtime"], J = (e, t) => e[t], Y = /* @__PURE__ */ J(q, "jsx"), X = /* @__PURE__ */ J(q, "jsxs"), 
 // src/Settings.tsx
-X = 12, re = () => {
+ie = 12, ae = () => {
 	let e = matchMedia("(pointer: coarse)").matches, t = e ? 40 : 27;
 	return {
 		row: t,
 		most: t * (e ? Math.max(5, Math.floor(window.innerHeight * .5 / t)) : 11)
 	};
-}, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), ie = (e, t) => {
-	let n = F(e, e), r = F(e, t);
+}, Z = (e) => e.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), oe = (e, t) => {
+	let n = P(e, e), r = P(e, t);
 	return {
 		code: e,
 		ownName: n,
 		name: r === n ? "" : r,
 		searchText: Z(`${n} ${r} ${e}`)
 	};
-}, ae = ({ state: e, picking: t, say: n, pick: r }) => {
+}, se = ({ state: e, picking: t, say: n, pick: r }) => {
 	let [d, f] = i(""), p = u(null), m = t?.language ?? e?.language ?? "", h = e !== null, g = () => Array.from(p.current?.querySelectorAll(".translator-row input") ?? []);
 	if (a(() => {
 		g().find((e) => e.checked)?.closest(".translator-row")?.scrollIntoView({ block: "center" });
-	}, [h]), !e) return /* @__PURE__ */ J(l, {});
+	}, [h]), !e) return /* @__PURE__ */ Y(l, {});
 	let { mode: _, languages: v } = e;
-	if (_ === "Off" || !v.length) return /* @__PURE__ */ J("div", {
+	if (_ === "Off" || !v.length) return /* @__PURE__ */ Y("div", {
 		className: "translator translator-off",
 		children: n("translator.off")
 	});
-	let y = v.map((t) => ie(t, e.language)).sort((e, t) => e.ownName.localeCompare(t.ownName)).filter(({ searchText: e }) => e.includes(Z(d.trim()))), b = v.length >= X, { row: x, most: S } = re(), C = Math.max(1, y.length) * x;
-	return /* @__PURE__ */ Y("div", {
+	let y = v.map((t) => oe(t, e.language)).sort((e, t) => e.ownName.localeCompare(t.ownName)).filter(({ searchText: e }) => e.includes(Z(d.trim()))), b = v.length >= ie, { row: x, most: S } = ae(), C = Math.max(1, y.length) * x;
+	return /* @__PURE__ */ X("div", {
 		className: "translator",
-		children: [/* @__PURE__ */ Y("div", {
+		children: [/* @__PURE__ */ X("div", {
 			ref: p,
 			className: "translator-languages",
 			onKeyDown: (e) => {
@@ -302,60 +306,60 @@ X = 12, re = () => {
 				e.preventDefault();
 			},
 			children: [
-				/* @__PURE__ */ J("div", {
+				/* @__PURE__ */ Y("div", {
 					id: "translator-heading",
 					className: "translator-heading",
 					children: n("translator.language")
 				}),
-				/* @__PURE__ */ J("div", {
+				/* @__PURE__ */ Y("div", {
 					className: "translator-note",
 					children: n(`translator.language.${_.toLowerCase()}`)
 				}),
-				b && /* @__PURE__ */ J("label", {
+				b && /* @__PURE__ */ Y("label", {
 					className: "translator-search",
 					"aria-label": n("translator.search"),
-					children: /* @__PURE__ */ J(o, {
+					children: /* @__PURE__ */ Y(o, {
 						value: d,
 						placeholder: n("translator.search"),
 						maxLength: 40,
 						onChange: f
 					})
 				}),
-				/* @__PURE__ */ J("div", {
+				/* @__PURE__ */ Y("div", {
 					className: `translator-list ${C > S ? "translator-list--scrolls" : ""}`,
 					role: "radiogroup",
 					"aria-labelledby": "translator-heading",
-					children: /* @__PURE__ */ Y(c, {
+					children: /* @__PURE__ */ X(c, {
 						height: Math.min(S, C),
-						children: [y.map(({ code: e, ownName: t, name: n }) => /* @__PURE__ */ Y("label", {
+						children: [y.map(({ code: e, ownName: t, name: n }) => /* @__PURE__ */ X("label", {
 							className: "translator-row",
 							style: { height: x },
 							children: [
-								/* @__PURE__ */ J("input", {
+								/* @__PURE__ */ Y("input", {
 									type: "radio",
 									name: "translator-language",
 									value: e,
 									checked: e === m,
 									onChange: () => r({ language: e })
 								}),
-								/* @__PURE__ */ J("div", {
+								/* @__PURE__ */ Y("div", {
 									className: "translator-name",
 									lang: e,
 									dir: "auto",
 									children: t
 								}),
-								/* @__PURE__ */ J("div", {
+								/* @__PURE__ */ Y("div", {
 									className: "translator-other-name",
 									children: n
 								}),
-								/* @__PURE__ */ J("svg", {
+								/* @__PURE__ */ Y("svg", {
 									className: "translator-mark",
 									viewBox: "0 0 12 12",
 									"aria-hidden": "true",
-									children: /* @__PURE__ */ J("path", { d: "M2 6.5 5 9.5 10 3" })
+									children: /* @__PURE__ */ Y("path", { d: "M2 6.5 5 9.5 10 3" })
 								})
 							]
-						}, e)), !y.length && /* @__PURE__ */ J("div", {
+						}, e)), !y.length && /* @__PURE__ */ Y("div", {
 							className: "translator-none",
 							style: { height: x },
 							children: n("translator.search.none")
@@ -363,19 +367,19 @@ X = 12, re = () => {
 					})
 				})
 			]
-		}), _ !== "Ui" && /* @__PURE__ */ Y("div", {
+		}), _ !== "Ui" && /* @__PURE__ */ X("div", {
 			className: "translator-chat",
 			children: [
-				/* @__PURE__ */ J(s, {
+				/* @__PURE__ */ Y(s, {
 					checked: t?.chat ?? e.chat,
 					label: n("translator.chat"),
 					onChange: (e) => r({ chat: e })
 				}),
-				/* @__PURE__ */ J("div", {
+				/* @__PURE__ */ Y("div", {
 					className: "translator-note translator-note--mouse",
 					children: n("translator.original.mouse")
 				}),
-				/* @__PURE__ */ J("div", {
+				/* @__PURE__ */ Y("div", {
 					className: "translator-note translator-note--touch",
 					children: n("translator.original.touch")
 				})
@@ -384,7 +388,7 @@ X = 12, re = () => {
 	});
 }, 
 // plugin.json
-oe = {
+Q = {
 	en: "texts/en.json",
 	da: "texts/da.json",
 	de: "texts/de.json",
@@ -397,14 +401,14 @@ oe = {
 	tr: "texts/tr.json"
 }, 
 // src/words.ts
-se = (e) => typeof e == "object" && !!e && Object.values(e).every((e) => typeof e == "string"), Q = async (e) => {
+ce = (e) => typeof e == "object" && !!e && Object.values(e).every((e) => typeof e == "string"), le = async (e) => {
 	try {
 		let t = await (await fetch(e)).json();
-		return se(t) ? t : {};
+		return ce(t) ? t : {};
 	} catch {
 		return {};
 	}
-}, ce = (e) => {
+}, ue = (e) => {
 	let t = e.store({}), n = "", r = (n, r = {}) => {
 		let i = t.get()[n];
 		return i === void 0 ? e.text(n, r) : i.replace(/%(\w+)%/g, (e, t) => r[t] ?? e);
@@ -415,14 +419,14 @@ se = (e) => typeof e == "object" && !!e && Object.values(e).every((e) => typeof 
 		setLanguage: async (r) => {
 			if (r === n) return;
 			n = r;
-			let i = Object.entries(oe).find(([e]) => e === r.split("-")[0])?.[1], a = i ? await Q(e.asset(i)) : {};
+			let i = Object.entries(Q).find(([e]) => e === r.split("-")[0])?.[1], a = i ? await le(e.asset(i)) : {};
 			r === n && t.set(a);
 		}
 	};
 }, 
 // src/index.tsx
-$ = "pickedByItself", le = 3e3, ue = { activate(e) {
-	let t = e.store(null), n = e.store(null), r = ce(e), i = g(e), o = P(e), s = null, c = "", l = null, u = "", d = !1, f = (r) => {
+$ = "pickedByItself", de = 3e3, et = { activate(e) {
+	let t = e.store(null), n = e.store(null), r = ue(e), i = _(e), o = N(e), s = null, c = "", l = null, u = "", d = !1, f = (r) => {
 		let i = n.get() ?? t.get();
 		if (!i) return;
 		let a = {
@@ -430,39 +434,39 @@ $ = "pickedByItself", le = 3e3, ue = { activate(e) {
 			chat: i.chat,
 			...r
 		};
-		n.set(a), s?.cancel(), s = e.timers.after(le, () => n.set(null)), e.messages.send(y.pick, a);
+		n.set(a), s?.cancel(), s = e.timers.after(de, () => n.set(null)), e.messages.send(b.pick, a);
 	}, p = ({ languages: t, hotelLanguage: n, picked: r }) => {
 		if (r || e.storage.get($, !1)) return;
-		let i = ee(t, navigator.languages);
+		let i = ne(t, navigator.languages);
 		i && i !== n && (e.storage.set($, !0), c = i, f({ language: i }));
 	}, m = () => {
 		let t = r.say("translator.title");
 		d || t === u || (l?.remove(), u = t, l = e.settings.addTab({
 			id: "translator.settings",
 			label: t,
-			component: _
+			component: g
 		}));
 	}, h = () => (d = !0, () => {
 		d = !1, e.timers.after(0, m);
-	}), _ = () => (a(h, []), /* @__PURE__ */ J(ae, {
+	}), g = () => (a(h, []), /* @__PURE__ */ Y(se, {
 		state: t.use(),
 		picking: n.use(),
 		say: r.use(),
 		pick: f
 	})), v = ({ language: t, mode: n }) => e.notifications.bubble({ message: r.say("translator.started", {
-		language: F(t, t),
+		language: P(t, t),
 		settings: n === "Chat" ? e.text("widget.memenu.settings") : r.say("translator.settings"),
 		title: u
 	}) });
-	e.messages.on(y.state, async (e) => {
-		let a = U(e);
+	e.messages.on(b.state, async (e) => {
+		let a = W(e);
 		a && (t.set(a), n.set(null), i.setOn(a.chat && (a.mode === "Chat" || a.mode === "Both")), o.setState(a), a.mode !== "Off" && (p(a), await r.setLanguage(a.language === a.hotelLanguage ? "" : a.language), m(), c === a.language && (c = "", v(a))));
-	}), e.messages.on(y.line, (e) => {
-		let t = W(e);
-		t && i.translate(t);
-	}), e.messages.on(y.texts, (e) => {
+	}), e.messages.on(b.line, (e) => {
 		let t = G(e);
+		t && i.translate(t);
+	}), e.messages.on(b.texts, (e) => {
+		let t = K(e);
 		t && o.answer(t);
 	}), m();
 } };
-export { ue as default };
+export { et as default };
