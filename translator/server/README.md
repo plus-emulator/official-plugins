@@ -6,7 +6,7 @@ Version 1.0.0.
 
 ## What you need
 
-- PlusEMU with plugin SDK 1.9 or later. An emulator with an older SDK does not load the plugin, and its log says which SDK it needs.
+- PlusEMU v1.26.0 or later. It has plugin SDK 1.9. An emulator with an older SDK does not load the plugin, and its log says which SDK it needs.
 - An Azure account with a Translator resource. The free plan is enough to start.
 - The emulator server must reach `https://api.cognitive.microsofttranslator.com` (outgoing HTTPS, port 443), or the address of your own resource. The plugin connects directly and does not use a proxy.
 - For [hotel texts](#hotel-texts), the emulator server must also reach the text files of your hotel over HTTPS.
@@ -42,7 +42,7 @@ The first start adds the settings to the table `server_settings` and makes the t
 
 ## Connect to Azure
 
-1. Log in to the [Azure portal](https://portal.azure.com), choose **Create a resource**, search for `Translator` and create it.
+1. Log in to the [Azure portal](https://portal.azure.com), type `Translators` in the search bar at the top, choose **Translators** and then **Create**.
    - **Region:** `Global`, or a region near your server.
    - **Pricing tier:** `Free F0` to start. An Azure subscription can have one free Translator resource.
 2. Open the new resource and go to **Keys and Endpoint**. Copy **KEY 1** and look at **Location/Region**.

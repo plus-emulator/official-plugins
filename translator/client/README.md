@@ -14,7 +14,7 @@ A translation arrives a moment after the text. Until then, the player sees the o
 
 ## What you need
 
-- Volt with plugin API 1.11 or later. An older Volt does not start the client part and reports it.
+- Volt v1.18.0 or later. It has plugin API 1.11. An older Volt does not start the client part and reports it.
 - The [server part](../server/README.md) of the Translator in the emulator.
 - Access to the server: SSH on Linux, Remote Desktop on Windows.
 
