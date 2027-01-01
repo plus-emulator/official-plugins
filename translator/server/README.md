@@ -203,7 +203,13 @@ Hotel texts are the texts that your hotel has itself: the interface, the names a
 
 The catalogue needs no address. The plugin gets it from the emulator, and reads it again within about a minute after you update it.
 
-Staff pages of the catalogue are not translated, so that their texts stay private. These are pages that need a permission, and all pages below them. Pages below a page that is switched off are not translated either. A text that is also on an open page or in a text file is translated.
+The plugin does not translate the texts of every page:
+
+- **Pages that need a permission or a club level** are not translated, so that their texts stay private. All pages below them are not translated either.
+- **A page that is switched off but visible** is a name in the menu that nobody can open. Only this name is translated. The pages below it are translated as usual.
+- **A page that is switched off and hidden** is not translated, and neither are the pages below it.
+
+A text that is also on an open page or in a text file is translated.
 
 The plugin reads the files when it starts, and then again once a day. It also reads them at once when you change `text_files` or turn hotel texts on, and type `:update settings`. So a text that you change in a file is known after a day at the latest. To use it at once, restart the emulator.
 
@@ -226,9 +232,9 @@ While a file fails, or while the plugin cannot read the catalogue, the plugin do
 
 ### When the catalogue fails
 
-The last line of `:translator` says `the catalogue` after `Not read:`, and the log has one warning of the plugin. There is no second warning until the plugin has read the catalogue again. The texts of the files work. When the plugin read the catalogue before, the texts from that time work too.
+The last line of `:translator` says `the catalogue` after `Not read:`, and the log has one warning of the plugin. There is no second warning until the plugin has read the catalogue again. The texts of the files work. The texts that only the catalogue has are not translated until the plugin can read it again, also when they were translated before. The reason is that a page can be closed in the new catalogue, and then its texts must stay private.
 
-- **A page is too large.** The emulator cannot give the catalogue to plugins when one page has more than 1 MB of text. Look in the emulator log for `Plugins cannot read the catalogue`. That line has the id of the page. Make the texts of this page in `catalog_pages` shorter, and type `:update catalog` in the hotel chat. The plugin reads the new catalogue within about a minute.
+- **A page is too large.** The emulator cannot give the catalogue to plugins when one page has more than 1 MB of text. Look in the emulator log for `Plugins cannot read the catalogue`. That line has the id of the page. Make the texts of this page shorter. They are in the column `text` of the table `catalog_page_texts`. `page_id` is the id of the page, and `slot` is the place of the text on it. Then type `:update catalog` in the hotel chat. The plugin reads the new catalogue within about a minute.
 - **The log has no such line.** The plugin tries again about once a minute. When `:translator` still says `the catalogue` after some minutes, restart the emulator.
 
 ### Texts that stay as they are
@@ -237,7 +243,7 @@ The last line of `:translator` says `the catalogue` after `Not read:`, and the l
 - Texts without a letter, texts longer than 4,000 characters, and texts with two or more links. A text with only parameters and no word, such as `%hours%h`, is not sent to Azure either.
 - Texts longer than half of `characters_per_minute`, counted as they go to Azure. With the default, this is 15,000 characters, so it matters only when you set a low limit.
 - Parameters in a text, such as `%name%`. Names in braces, such as `{reason}`, stay as they are too. So do a unit of 1 to 3 letters or digits right after a parameter, such as `%hours%h`, and joined parameters, such as `%from%-%to%`. In scripts that are written without spaces, such as Chinese or Thai, and in Korean, letters after a parameter are never a unit. The rest of the text is translated.
-- Texts of [staff pages](#turn-hotel-texts-on) of the catalogue.
+- Texts of [catalogue pages that are not open to every player](#turn-hotel-texts-on).
 - Placeholder texts of furni, such as `hween_c21_chair desc` or `bc_quartercircle_6 name`. Such a text is only the code name of the furni with `desc` or `name` after it.
 - Texts for which the translation is not safe to show. The plugin checks that each translation has the same parameters, such as `%name%` and `{reason}`, and the same HTML tags as the text, that it has no more `<` or `{` characters than the text, that it has no control characters, and that it is not an address or a command. A character code with a number, such as `&#33;` or `&#x21;`, can be in the translation only when the text has the same code, and not more often than there. When a translation breaks a rule, the plugin saves that the text has none, so it does not cost characters again. It checks a saved translation in the same way before it sends it.
 - Texts for which Azure gave an empty answer. The plugin does not save this, and asks Azure again after the next restart of the emulator.
@@ -318,6 +324,7 @@ To spread hotel texts over more days, set `ui_daily_characters`. For example, wi
 More about texts that wait, and about the cost:
 
 - A text waits at most 5 minutes. The oldest texts go first, but a smaller text can pass a large one that does not fit yet. A text that waited 5 minutes is dropped and costs nothing. The client asks for it again later.
+- A waiting text that the plugin does not know any more is dropped too, for example because its catalogue page was closed. It does not go to Azure and costs nothing.
 - At most 5,000 texts wait at the same time. This protects the memory of the plugin. You cannot change this number.
 - The texts that wait count in the limits of the player, the day and the half of the month, as if they were translated already. So a player never has more characters waiting than are left of their day. A text that does not fit does not wait, and the client asks for it again later.
 - A parameter such as `%name%` or `{reason}` costs about 33 characters more, because the plugin marks it so that Azure does not change it. A unit is inside the same mark, and joined parameters such as `%from%-%to%` have one mark together.
@@ -364,9 +371,13 @@ The characters of the line count, because Azure translated it.
 | Table | What it has |
 |---|---|
 | `plg_translator_choice` | One row for each player who picked a language: the language, and whether the player wants translations of chat. |
-| `plg_translator_usage` | One row for each month: the characters, how many of them were for hotel texts, and the calls. The plugin saves it once a minute and when it stops. |
+| `plg_translator_usage` | One row for each month: the characters, how many of them were for hotel texts, and the calls. The plugin saves it within a second after a change and when it stops. After a crash, at most about the last second is missing. |
 | `plg_translator_usage_day` | One row for each day: the characters, and how many of them were for hotel texts. The plugin saves it at the same times. |
 | `plg_translator_texts` | One row for each hotel text and language. `Id` has the hotel language, the language of the translation and the hash of the text, such as `en>de:0123456789abcdef`. So after a change of `hotel_language`, the plugin translates the texts again from the new language. `Text` has the translation. It is empty when the text has no translation that can be shown. The table has no data of players. The rows stay for ever, also when the text leaves the hotel. |
+
+When the database refuses a save of the count, the plugin tries it again every second. The log then has a warning, at most one a minute.
+
+A saved count can be wrong, for example after a change by hand: a number below 0, or more characters of hotel texts than of all texts. The plugin then treats that month or day as used up, and the log has a warning that names it. Where a limit is set, nothing new is translated until the month or day ends. To go on earlier, correct the row and restart the emulator.
 
 The plugin remembers chat lines and their translations in memory, for as long as `cache_minutes` says. It never writes them to disk, and they are gone after a restart.
 
@@ -399,11 +410,11 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 |---|---|---|
 | `translator.state` | server to client | The mode, the languages that the player can pick, the language of the player, whether the player wants translations of chat, the language of the hotel, whether the player picked a language before, and how many hotel texts the client can ask for in 60 seconds (0 means no limit). |
 | `translator.pick` | client to server | The language that the player picked, and whether the player wants translations of chat. A language that is not offered changes nothing. |
-| `translator.line` | server to client | The player who said the line, the room, the line as the room saw it, the translation as plain text, and the language that Azure detected. |
+| `translator.line` | server to client | The player who said the line, the room, the kind of the line (talk, shout or whisper), the line as the room saw it, the translation as plain text, and the language that Azure detected. |
 | `translator.texts.ask` | client to server | The hashes of at most 300 hotel texts. A message with more, or with something that is not a hash, changes nothing. |
-| `translator.texts` | server to client | The language, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
+| `translator.texts` | server to client | The language of the hotel that the texts come from, the language of the translations, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
 
-The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, while it reads the files, or when a file or the catalogue failed and it does not know the text. The client then asks again later.
+The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, while it reads the files, when a file or the catalogue failed and it does not know the text, or when the database refuses to give the saved translations. In that last case, no text of the message goes to Azure, and the log has a warning, at most one a minute. The client then asks again later.
 
 No message to a client has the Azure key.
 

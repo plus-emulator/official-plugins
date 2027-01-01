@@ -102,7 +102,7 @@ It sends nothing to Microsoft or to another website. The server part does send t
 
 ## Languages
 
-The settings tab has texts in English, German, Spanish, Finnish, French, Italian, Dutch, Portuguese and Turkish. It uses the language of the player, or the language of the hotel when it has no texts for that language. English is the last choice.
+The settings tab has texts in English, Danish, German, Spanish, Finnish, French, Italian, Dutch, Portuguese and Turkish. It uses the language of the player, or the language of the hotel when it has no texts for that language. English is the last choice.
 
 To add a language, add a file in `source/public/texts/`, name it in `texts` in `source/plugin.json`, and build again.
 
