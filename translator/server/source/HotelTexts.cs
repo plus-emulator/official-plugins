@@ -73,6 +73,7 @@ public sealed class HotelTexts(
     private readonly SideWork _calls = new();
     private readonly AskLimit _limit = new(clock);
     private readonly PlayerDays _days = new(clock);
+    private readonly RareWarning _readWarning = new(clock, log);
     private readonly RareWarning _saveWarning = new(clock, log);
     private readonly RareWarning _callWarning = new(clock, log);
 
@@ -113,7 +114,10 @@ public sealed class HotelTexts(
             }
         }
 
-        var saved = await SavedAsync(unanswered.Select(asked => asked.Key.RowId));
+        if (await SavedAsync(unanswered.Select(asked => asked.Key.RowId)) is not { } saved) {
+            return;
+        }
+
         var ofPlayer = _next.Where(text => text.Payer == player.Id).Sum(text => (long)text.Characters);
         var ofAll = _next.Sum(text => (long)text.Characters);
 
@@ -271,11 +275,19 @@ public sealed class HotelTexts(
         }
     }
 
-    private async Task<Dictionary<string, string>> SavedAsync(IEnumerable<string> ids)
+    /// <summary>The saved translations, or null when storage refuses. Without them, a text that is saved would go to Azure again.</summary>
+    private async Task<Dictionary<string, string>?> SavedAsync(IEnumerable<string> ids)
     {
-        var rows = await Task.WhenAll(ids.Chunk(RowsInQuery).Select(some => storage.Table<TextRow>().GetManyAsync(some).AsTask()));
+        try {
+            var rows = await Task.WhenAll(ids.Chunk(RowsInQuery).Select(some => storage.Table<TextRow>().GetManyAsync(some).AsTask()));
 
-        return rows.SelectMany(some => some).ToDictionary(row => row.Id, row => row.Text);
+            return rows.SelectMany(some => some).ToDictionary(row => row.Id, row => row.Text);
+        }
+        catch (PluginCallException) {
+            _readWarning.Write("The saved translations of hotel texts could not be read, so players get no answer for now. The log shows this at most once a minute.");
+
+            return null;
+        }
     }
 
     private async Task SaveAsync(TextRow row)
