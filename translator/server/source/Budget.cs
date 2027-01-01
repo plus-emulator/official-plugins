@@ -22,7 +22,7 @@ public sealed record Reservation(long At, PlayerId? Speaker, UsageRow Month, Day
 [Schedule("00:00:01")]
 public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider clock, IPluginLog log) : IScheduledJob
 {
-    /// <summary>A count that is above every limit, for chat and for hotel texts.</summary>
+    /// <summary>A month or day with this many characters is used up for every limit, because its count could soon grow no more.</summary>
     private const long UsedUp = long.MaxValue / 4;
 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
@@ -73,11 +73,11 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
 
     /// <summary>The limit of the month refused a line, or not even the shortest line fits in it any more.</summary>
     public bool IsMonthUsedUp =>
-        _monthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters) || Passes(config.Value.MonthlyCharacters, Month.Characters, LineText.FewestLetters);
+        _monthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters) || Passes(config.Value.MonthlyCharacters, Used(Month.Characters, Month.Characters), LineText.FewestLetters);
 
     /// <summary>The same for the limit of the day, which is for chat only.</summary>
     public bool IsDayUsedUp =>
-        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, ChatToday, LineText.FewestLetters);
+        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, Used(Day.Characters, ChatToday), LineText.FewestLetters);
 
     /// <summary>The half of the month for hotel texts refused a text or a call in this month. Fewer texts can still fit.</summary>
     public bool IsTextMonthRefused => _textMonthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters);
@@ -106,12 +106,12 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
 
         if (_month.Calls < 0 || IsImpossible(_month.Characters, _month.TextCharacters)) {
             WarnOfImpossible(_month.Month, "usage");
-            _month = new UsageRow { Month = _month.Month, Characters = 2 * UsedUp, TextCharacters = UsedUp };
+            _month = new UsageRow { Month = _month.Month, Characters = UsedUp };
         }
 
         if (IsImpossible(_day.Characters, _day.TextCharacters)) {
             WarnOfImpossible(_day.Day, "usage_day");
-            _day = new DayUsageRow { Day = _day.Day, Characters = 2 * UsedUp, TextCharacters = UsedUp };
+            _day = new DayUsageRow { Day = _day.Day, Characters = UsedUp };
         }
     }
 
@@ -128,8 +128,8 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     public bool FitsTextLimits(long characters)
     {
         var limits = config.Value;
-        var passesMonth = limits.MonthlyCharacters > 0 && Month.TextCharacters > limits.TextCharactersPerMonth - characters;
-        var passesDay = Passes(limits.UiDailyCharacters, Day.TextCharacters, characters);
+        var passesMonth = limits.MonthlyCharacters > 0 && Used(Month.Characters, Month.TextCharacters) > limits.TextCharactersPerMonth - characters;
+        var passesDay = Passes(limits.UiDailyCharacters, Used(Day.Characters, Day.TextCharacters), characters);
 
         if (passesMonth) {
             _textMonthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
@@ -184,6 +184,10 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     /// <param name="used">What is counted already. It can be so large that a sum with it does not fit in a number.</param>
     private static bool Passes(long limit, long used, long characters) => limit > 0 && used > limit - characters;
 
+    /// <param name="total">All characters of the month or day.</param>
+    /// <param name="part">Those that the limit is for.</param>
+    private static long Used(long total, long part) => total >= UsedUp ? long.MaxValue : part;
+
     private static bool IsImpossible(long characters, long textCharacters) => textCharacters < 0 || textCharacters > characters;
 
     /// <summary>A count that reached the largest number stays there, so that it never gets too low.</summary>
@@ -196,14 +200,14 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     {
         var limits = config.Value;
         DropOldCalls();
-        var passesMonth = Passes(limits.MonthlyCharacters, Month.Characters, characters);
+        var passesMonth = Passes(limits.MonthlyCharacters, Used(Month.Characters, Month.Characters), characters);
 
         // A call for hotel texts can be much larger than a line, so lines can still fit after it.
         if (passesMonth && speaker != null) {
             _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
         }
 
-        if (speaker != null && Passes(limits.DailyCharacters, ChatToday, characters)) {
+        if (speaker != null && Passes(limits.DailyCharacters, Used(Day.Characters, ChatToday), characters)) {
             _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
         }
 
