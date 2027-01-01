@@ -1,4 +1,4 @@
-import type { PluginHandle, PluginTimer, VoltPluginApi } from 'volt-plugin-sdk';
+import type { PluginTimer, VoltPluginApi } from 'volt-plugin-sdk';
 import { textHash } from './hash';
 import { messages, type StateMessage, type TextsMessage } from './messages.gen';
 import { createTextCache, type TextCache } from './textCache';
@@ -145,14 +145,9 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
     const pace = createPace(volt, () => session?.askNext());
     let session: ReturnType<typeof startSession> | null = null;
     let drawn: string[] = [];
-    let listener: PluginHandle | null = null;
 
-    const listen = () => {
-        // Volt reports a text once, so the texts that come before a language is picked are kept for that moment.
-        listener ??= volt.hotelTexts.onMissing((texts) => (session ? session.add(texts) : drawn.push(...texts)));
-    };
-
-    listen();
+    // Volt reports a text once, so the texts that come while nothing is translated are kept for later.
+    volt.hotelTexts.onMissing((texts) => (session ? session.add(texts) : drawn.push(...texts)));
 
     return {
         setState: ({ mode, language, hotelLanguage, textsPerMinute }: StateMessage) => {
@@ -166,15 +161,6 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
                 drawn = session.stop();
                 session = null;
             }
-
-            if (!isOffered) {
-                listener?.remove();
-                listener = null;
-                drawn = [];
-                return;
-            }
-
-            listen();
 
             if (wanted === null) return;
 
