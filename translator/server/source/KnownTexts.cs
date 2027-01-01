@@ -18,10 +18,14 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     /// <summary>What one load found. It never changes, so the queue can use it while the next load runs.</summary>
     /// <param name="Texts">A part for each file, and then the part of the catalogue.</param>
     /// <param name="Revision">The load of the catalogue that was read, or null when it must be read again.</param>
-    /// <param name="IsCatalogueRead">False while the texts of the newest catalogue are missing.</param>
+    /// <param name="IsCatalogueRead">False while the newest catalogue is not read. Then the part of the catalogue is empty.</param>
     private sealed record Loaded(TextCollection Texts, int? Revision, bool IsCatalogueRead, IReadOnlyList<FailedFile> Failed)
     {
         public static readonly Loaded Nothing = new(new TextCollection([new TextIndex()]), null, false, []);
+
+        /// <summary>The same without the texts of the catalogue, because a page that was open can be closed in a catalogue that cannot be read.</summary>
+        public Loaded WithoutCatalogue(int? revision) =>
+            this with { Texts = new TextCollection([.. Texts.Parts.SkipLast(1), new TextIndex()]), Revision = revision, IsCatalogueRead = false };
     }
 
     private readonly SideWork _loads = new();
@@ -187,7 +191,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
         log.Warning($"Reading the hotel texts ended with an unexpected error ({error}). The plugin tries it again within about {FileRetry.TotalMinutes} minutes.");
         var failed = files.Except(_loaded.Failed.Select(earlier => earlier.File)).Select(file => new FailedFile(file, "an unexpected error"));
-        _loaded = _loaded with { Revision = null, IsCatalogueRead = false, Failed = [.. _loaded.Failed, .. failed] };
+        _loaded = _loaded.WithoutCatalogue(null) with { Failed = [.. _loaded.Failed, .. failed] };
         End(files);
     }
 
@@ -209,7 +213,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     private void FollowCatalogue()
     {
         if (!_loaded.IsCatalogueRead && !IsCatalogueMissing) {
-            log.Warning("The catalogue could not be read. Texts that are new in it are not translated until the plugin can read it.");
+            log.Warning("The catalogue could not be read. Its texts are not translated until the plugin can read it.");
         }
 
         IsCatalogueMissing = !_loaded.IsCatalogueRead;
@@ -220,15 +224,15 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         try {
             return await catalog.RevisionAsync();
         }
-        catch (PluginCallException) {
-            _loaded = _loaded with { Revision = null, IsCatalogueRead = false };
+        catch (Exception) {
+            _loaded = _loaded.WithoutCatalogue(null);
             FollowCatalogue();
 
             return null;
         }
     }
 
-    /// <summary>Reads the catalogue again. Its earlier texts stay only when it cannot be read.</summary>
+    /// <summary>Reads the catalogue again. When it cannot be read, its earlier texts go too.</summary>
     private async Task<Loaded> ReadCatalogueAsync(Loaded before)
     {
         int? revision = null;
@@ -239,7 +243,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             var texts = new TextCollection(before.Texts.Parts.SkipLast(1));
             texts.Start(null);
 
-            foreach (var text in OpenPages(pages.Pages).SelectMany(page => page.Texts.Prepend(page.Caption))) {
+            foreach (var text in OpenPages(pages.Pages).SelectMany(page => page.IsSwitchedOn ? page.Texts.Prepend(page.Caption) : [page.Caption])) {
                 texts.Add(text);
             }
 
@@ -247,11 +251,14 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
         catch (Exception e) {
             // A page that is too large stays too large until the hotel loads another catalogue.
-            return before with { Revision = e is PluginCallException { Error: CallError.Invalid } ? revision : null, IsCatalogueRead = false };
+            return before.WithoutCatalogue(e is PluginCallException { Error: CallError.Invalid } ? revision : null);
         }
     }
 
-    /// <summary>The pages that every player can open. A page is open only when all pages above it are open and in the list.</summary>
+    /// <summary>
+    /// The pages that need no permission and no club level. A page is open only when all pages above it are open and in the list.
+    /// A page that is switched off can be one of them: players see its caption and the pages below it.
+    /// </summary>
     private static List<CatalogPageInfo> OpenPages(IReadOnlyList<CatalogPageInfo> pages)
     {
         var (below, seen) = (pages.ToLookup(page => page.ParentId), new HashSet<int>());
@@ -263,6 +270,6 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
         return open;
 
-        IEnumerable<CatalogPageInfo> OpenBelow(int parent) => below[parent].Where(page => page.RequiredPermission == "" && seen.Add(page.Id));
+        IEnumerable<CatalogPageInfo> OpenBelow(int parent) => below[parent].Where(page => page.RequiredPermission == "" && page.RequiredClubLevel <= 0 && seen.Add(page.Id));
     }
 }

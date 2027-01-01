@@ -159,6 +159,10 @@ public sealed class HotelTexts(
             if (connection == null || text.Key.From != now.HotelLanguage || !CanGo(text, 0, now)) {
                 Forget(text);
             }
+            else if (text.Characters <= room && known.Find(text.Key.Hash) != text.Source) {
+                // Its page can be closed since the ask.
+                Forget(text);
+            }
             else if (text.Characters <= room) {
                 text.Charge = _days.Take(text.Payer, text.Characters);
                 room -= text.Characters;
