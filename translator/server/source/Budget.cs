@@ -17,16 +17,20 @@ public sealed record Reservation(long At, PlayerId? Speaker, UsageRow Month, Day
 
 /// <summary>
 /// Counts the characters that go to Azure and says no when a call would pass a limit of the owner.
-/// Only code on the plugin's queue uses it. It saves the count every minute and at the stop.
+/// Only code on the plugin's queue uses it. It saves the count every second, when it changed, and at the stop.
 /// </summary>
-[Schedule("00:01:00")]
-public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider clock) : IScheduledJob
+[Schedule("00:00:01")]
+public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider clock, IPluginLog log) : IScheduledJob
 {
+    /// <summary>A count that is above every limit, for chat and for hotel texts.</summary>
+    private const long UsedUp = long.MaxValue / 4;
+
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     private readonly Queue<Reservation> _lastMinute = new();
     private readonly HashSet<UsageRow> _unsavedMonths = [];
     private readonly HashSet<DayUsageRow> _unsavedDays = [];
+    private readonly RareWarning _saveWarning = new(clock, log);
     private UsageRow _month = new();
     private DayUsageRow _day = new();
     private Refusal? _monthRefusal;
@@ -69,11 +73,11 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
 
     /// <summary>The limit of the month refused a line, or not even the shortest line fits in it any more.</summary>
     public bool IsMonthUsedUp =>
-        _monthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters) || Passes(config.Value.MonthlyCharacters, Month.Characters + LineText.FewestLetters);
+        _monthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters) || Passes(config.Value.MonthlyCharacters, Month.Characters, LineText.FewestLetters);
 
     /// <summary>The same for the limit of the day, which is for chat only.</summary>
     public bool IsDayUsedUp =>
-        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, ChatToday + LineText.FewestLetters);
+        _dayRefusal == new Refusal(Day.Day, config.Value.DailyCharacters) || Passes(config.Value.DailyCharacters, ChatToday, LineText.FewestLetters);
 
     /// <summary>The half of the month for hotel texts refused a text or a call in this month. Fewer texts can still fit.</summary>
     public bool IsTextMonthRefused => _textMonthRefusal == new Refusal(Month.Month, config.Value.MonthlyCharacters);
@@ -99,6 +103,16 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     {
         _month = await storage.Table<UsageRow>().GetAsync(MonthNow) ?? new UsageRow { Month = MonthNow };
         _day = await storage.Table<DayUsageRow>().GetAsync(DayNow) ?? new DayUsageRow { Day = DayNow };
+
+        if (_month.Calls < 0 || IsImpossible(_month.Characters, _month.TextCharacters)) {
+            WarnOfImpossible(_month.Month, "usage");
+            _month = new UsageRow { Month = _month.Month, Characters = 2 * UsedUp, TextCharacters = UsedUp };
+        }
+
+        if (IsImpossible(_day.Characters, _day.TextCharacters)) {
+            WarnOfImpossible(_day.Day, "usage_day");
+            _day = new DayUsageRow { Day = _day.Day, Characters = 2 * UsedUp, TextCharacters = UsedUp };
+        }
     }
 
     /// <summary>Counts a line that goes to Azure for a number of languages, or returns null when the call would pass a limit.</summary>
@@ -114,8 +128,8 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     public bool FitsTextLimits(long characters)
     {
         var limits = config.Value;
-        var passesMonth = Month.TextCharacters + characters > limits.TextCharactersPerMonth;
-        var passesDay = Passes(limits.UiDailyCharacters, Day.TextCharacters + characters);
+        var passesMonth = limits.MonthlyCharacters > 0 && Month.TextCharacters > limits.TextCharactersPerMonth - characters;
+        var passesDay = Passes(limits.UiDailyCharacters, Day.TextCharacters, characters);
 
         if (passesMonth) {
             _textMonthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
@@ -141,7 +155,15 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         }
     }
 
-    public ValueTask RunAsync(CancellationToken cancellation) => SaveAsync();
+    public async ValueTask RunAsync(CancellationToken cancellation)
+    {
+        try {
+            await SaveAsync();
+        }
+        catch (PluginCallException) {
+            _saveWarning.Write("The count of the characters could not be saved. The plugin tries it again every second. The log shows this at most once a minute.");
+        }
+    }
 
     public async ValueTask SaveAsync()
     {
@@ -159,34 +181,43 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     /// <summary>A limit that refused a line or a call for hotel texts in that month or day.</summary>
     private sealed record Refusal(string Period, long Limit);
 
-    private static bool Passes(long limit, long characters) => limit > 0 && characters > limit;
+    /// <param name="used">What is counted already. It can be so large that a sum with it does not fit in a number.</param>
+    private static bool Passes(long limit, long used, long characters) => limit > 0 && used > limit - characters;
+
+    private static bool IsImpossible(long characters, long textCharacters) => textCharacters < 0 || textCharacters > characters;
+
+    /// <summary>A count that reached the largest number stays there, so that it never gets too low.</summary>
+    private static long Add(long count, long change) => count == long.MaxValue || change > 0 && count > long.MaxValue - change ? long.MaxValue : count + change;
+
+    private void WarnOfImpossible(string period, string table) =>
+        log.Warning($"The saved count of {period} in the table plg_translator_{table} cannot be right, so the plugin treats it as used up. Where a limit is set for it, nothing new is translated until this time is over.");
 
     private Reservation? Reserve(PlayerId? speaker, long lineCharacters, long characters)
     {
         var limits = config.Value;
         DropOldCalls();
-        var passesMonth = Passes(limits.MonthlyCharacters, Month.Characters + characters);
+        var passesMonth = Passes(limits.MonthlyCharacters, Month.Characters, characters);
 
         // A call for hotel texts can be much larger than a line, so lines can still fit after it.
         if (passesMonth && speaker != null) {
             _monthRefusal = new Refusal(Month.Month, limits.MonthlyCharacters);
         }
 
-        if (speaker != null && Passes(limits.DailyCharacters, ChatToday + characters)) {
+        if (speaker != null && Passes(limits.DailyCharacters, ChatToday, characters)) {
             _dayRefusal = new Refusal(Day.Day, limits.DailyCharacters);
         }
 
         if (passesMonth
             || IsMonthUsedUp
             || speaker != null && IsDayUsedUp
-            || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters) + characters)
-            || speaker != null && Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters) + lineCharacters)) {
+            || Passes(limits.CharactersPerMinute, _lastMinute.Sum(call => call.Characters), characters)
+            || speaker != null && Passes(limits.PlayerCharactersPerMinute, _lastMinute.Where(call => call.Speaker == speaker).Sum(call => call.LineCharacters), lineCharacters)) {
             return null;
         }
 
         var reservation = new Reservation(clock.GetTimestamp(), speaker, Month, Day) { LineCharacters = lineCharacters };
         Count(reservation, characters);
-        reservation.Month.Calls++;
+        reservation.Month.Calls = Add(reservation.Month.Calls, 1);
         _lastMinute.Enqueue(reservation);
 
         return reservation;
@@ -201,16 +232,17 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
 
     private void Count(Reservation reservation, long characters)
     {
-        reservation.Month.Characters += characters - reservation.Characters;
-        reservation.Day.Characters += characters - reservation.Characters;
+        var (month, day, change) = (reservation.Month, reservation.Day, characters - reservation.Characters);
+        month.Characters = Add(month.Characters, change);
+        day.Characters = Add(day.Characters, change);
 
         if (reservation.Speaker == null) {
-            reservation.Month.TextCharacters += characters - reservation.Characters;
-            reservation.Day.TextCharacters += characters - reservation.Characters;
+            month.TextCharacters = Add(month.TextCharacters, change);
+            day.TextCharacters = Add(day.TextCharacters, change);
         }
 
         reservation.Characters = characters;
-        _unsavedMonths.Add(reservation.Month);
-        _unsavedDays.Add(reservation.Day);
+        _unsavedMonths.Add(month);
+        _unsavedDays.Add(day);
     }
 }
