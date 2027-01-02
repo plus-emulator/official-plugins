@@ -106,7 +106,11 @@ x = "texts", S = 102400, C = 5e3, w = (e) => Array.isArray(e) && e.length === 2 
 	};
 }, 
 // src/hotelTexts.ts
-te = 300, D = 500, O = [3e4, 12e4], k = 61e3, A = (e, t) => {
+te = 300, D = 500, O = [
+	5e3,
+	3e4,
+	12e4
+], k = 61e3, A = (e, t) => {
 	let n = 0, r = 0;
 	return {
 		limit: (e) => {

@@ -7,7 +7,7 @@ import { createTextCache, type TextCache } from './textCache';
 const MOST_HASHES = 300;
 const SEND_EVERY_MS = 500;
 /** How long a text waits for its answer before it is asked again. After the last wait, the plugin stops asking for it. */
-const ASK_AGAIN_AFTER_MS = [30_000, 120_000];
+const ASK_AGAIN_AFTER_MS = [5_000, 30_000, 120_000];
 
 /** A little more than the minute of the server part, because a message can travel faster than the one before it. */
 const MINUTE_MS = 61_000;
