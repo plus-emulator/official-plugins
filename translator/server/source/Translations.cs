@@ -238,7 +238,7 @@ public sealed class Translations(
 
         var text = LineText.Clean(filtered.Text);
 
-        if (filtered.HasBannedWord || !LineText.IsVisible(text) || await HiddenAsync(text, listeners) is not { } hidden) {
+        if (filtered.HasBannedWord || !LineText.IsVisible(text) || await HiddenAsync(text, listeners) is not { } hidden || config.Value.ChatConnection == null) {
             return;
         }
 

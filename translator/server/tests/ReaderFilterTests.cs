@@ -434,6 +434,26 @@ public sealed class ReaderFilterTests
     }
 
     [Theory]
+    [InlineData("the check", "Off")]
+    [InlineData("the check", "Ui")]
+    [InlineData("the filters for the translation", "Off")]
+    [InlineData("the filters for the translation", "Ui")]
+    public async Task AFinishedTranslationDoesNotGoOutWhenChatIsTurnedOffWhileItIsChecked(string call, string mode)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        While(hotel, call, () => hotel.ChangeSettingAsync("mode", mode));
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Single(azure.TranslateCalls);
+        Assert.Empty(hans.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
     [InlineData("leaves")]
     [InlineData("turns the chat off")]
     public async Task ALineThatNobodyReadsAnyMoreWhenTheFiltersAreDoneSendsNothingToAzure(string change)
