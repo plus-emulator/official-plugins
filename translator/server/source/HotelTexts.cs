@@ -102,9 +102,17 @@ public sealed class HotelTexts(
             return;
         }
 
-        var hashes = message.Hashes.Take(_limit.Take(player.Id, message.Hashes.Count, now.PlayerTextsPerMinute)).Distinct();
-        await AnswerAsync(now, hashes.Select(hash => new TextAsk(player, now.HotelLanguage, language, hash)));
+        var asks = message.Hashes.Take(_limit.Take(player.Id, message.Hashes.Count, now.PlayerTextsPerMinute))
+            .Select(hash => new TextAsk(player, now.HotelLanguage, language, hash))
+            .ToList();
+
+        // The first player who asked for a text pays for it, also when the ask is still kept.
+        var earlier = kept.Like(asks.Where(ask => known.Find(ask.Hash) != null)).Where(ask => IsWanted(ask, now));
+        await AnswerAsync(now, earlier.Concat(asks).Distinct().ToList());
     }
+
+    /// <summary>A player can log out or pick another language while an ask is kept, and the owner can change the language of the hotel.</summary>
+    private static bool IsWanted(TextAsk ask, Config now) => ask.Player.IsOnline && now.HotelLanguage == ask.From && now.LanguageOf(ask.Player) == ask.Language;
 
     /// <summary>Answers what is saved, and lets the other texts wait for a call.</summary>
     /// <param name="asks">Each of them is for the languages that the hotel and its player have now.</param>
@@ -187,7 +195,7 @@ public sealed class HotelTexts(
             var now = config.Value;
 
             if (now.TextConnection != null) {
-                await AnswerAsync(now, asks.Where(ask => ask.Player.IsOnline && now.HotelLanguage == ask.From && now.LanguageOf(ask.Player) == ask.Language));
+                await AnswerAsync(now, asks.Where(ask => IsWanted(ask, now)));
             }
         }
     }
