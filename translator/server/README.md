@@ -361,7 +361,7 @@ A change of the key, the region or the endpoint ends the pause.
 Azure can translate a chat line of which a player then sees no translation. These are the reasons:
 
 - The player left the room, became idle, turned translations off or picked another language before the translation went out.
-- You changed the key, the region or the endpoint, or turned off the translation of chat or whispers, before the translation went out.
+- You turned off the translation of chat or whispers before the translation went out, or changed the key, the region or the endpoint while the plugin checked it.
 - The translation has a word that the hotel bans players for.
 - The word filter of the hotel, or the own word filters of the players, cannot check the line or the translation. The log then has a warning, at most one a minute.
 - The player hides a word of the line with their own word filter. The line then stays as it is, so that the translation does not show the hidden word. When every reader of a language hides a word of the line, the plugin does not ask Azure for this language.
