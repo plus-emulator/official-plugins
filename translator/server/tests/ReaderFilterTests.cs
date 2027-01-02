@@ -374,6 +374,83 @@ public sealed class ReaderFilterTests
         Assert.Empty(hotel.Failures);
     }
 
+    [Theory]
+    [InlineData("mode", "Off")]
+    [InlineData("mode", "Ui")]
+    [InlineData("azure_key", "0123456789abcdef0123456789abcdef")]
+    [InlineData("azure_region", "westeurope")]
+    [InlineData("azure_endpoint", "another")]
+    public async Task ASettingThatStopsTheLineWhileTheFiltersRunSendsNothingToAzure(string setting, string value)
+    {
+        await using var azure = Pumpkins();
+        await using var other = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        While(hotel, "the filters for the line", () => hotel.ChangeSettingAsync(setting, value == "another" ? other.Url : value));
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Empty(other.TranslateCalls);
+        Assert.All(hans.Lines(), line => Assert.Empty(line.Translation));
+        var month = hotel.Services.GetRequiredService<Budget>().Month;
+        Assert.Equal((0, 0), (month.Characters, month.Calls));
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task WhisperTranslationTurnedOffWhileTheFiltersRunSendsNothingToAzure()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        While(hotel, "the filters for the line", () => hotel.ChangeSettingAsync("translate_whispers", "false"));
+
+        await hotel.WhisperAsync(frank, hans, "A pumpkin");
+        await hotel.SettleAsync();
+
+        Assert.Empty(azure.TranslateCalls);
+        Assert.All(hans.Lines(), line => Assert.Empty(line.Translation));
+    }
+
+    [Theory]
+    [InlineData("mode", "Off")]
+    [InlineData("azure_key", "0123456789abcdef0123456789abcdef")]
+    public async Task ASettingThatStopsTheLineWhileTheFiltersRunAlsoStopsATranslationFromMemory(string setting, string value)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.ChatAsync(frank, "A pumpkin");
+        While(hotel, "the filters for the line", () => hotel.ChangeSettingAsync(setting, value));
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Equal(["Ein Kürbis"], hans.Translated().Where(translation => translation != ""));
+        Assert.Single(azure.TranslateCalls);
+    }
+
+    [Theory]
+    [InlineData("leaves")]
+    [InlineData("turns the chat off")]
+    public async Task ALineThatNobodyReadsAnyMoreWhenTheFiltersAreDoneSendsNothingToAzure(string change)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        While(hotel, "the filters for the line", () => ChangeAsync(hotel, hans, change));
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Empty(hans.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+
     public static TheoryData<string, string> Changes()
     {
         var data = new TheoryData<string, string>();
