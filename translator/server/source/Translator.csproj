@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The DLL has the name of the plugin id. -->
+    <AssemblyName>translator</AssemblyName>
+    <RootNamespace>Translator</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- The released DLL must not hold the path of the build folder. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Plus.Plugin.Sdk" Version="1.9.0" />
+  </ItemGroup>
+
+</Project>

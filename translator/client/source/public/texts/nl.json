@@ -1,0 +1,15 @@
+{
+    "translator.title": "Vertaling",
+    "translator.settings": "Instellingen",
+    "translator.language": "Jouw taal",
+    "translator.language.chat": "De chat wordt in deze taal vertaald.",
+    "translator.language.ui": "Het hotel is in deze taal.",
+    "translator.language.both": "Het hotel en de chat zijn in deze taal.",
+    "translator.search": "Zoek een taal",
+    "translator.search.none": "Geen taal gevonden.",
+    "translator.chat": "Chat vertalen",
+    "translator.original.mouse": "Houd de muis op een vertaalde regel om de originele tekst te zien.",
+    "translator.original.touch": "Open de chatgeschiedenis om de originele tekst te zien.",
+    "translator.off": "Dit hotel heeft vertaling uitgezet.",
+    "translator.started": "Vertaling staat aan. Jouw taal is %language%. Je kunt dit hier wijzigen: %settings% > %title%."
+}

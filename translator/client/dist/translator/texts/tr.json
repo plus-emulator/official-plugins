@@ -1,0 +1,15 @@
+{
+    "translator.title": "Çeviri",
+    "translator.settings": "Ayarlar",
+    "translator.language": "Dilin",
+    "translator.language.chat": "Sohbet bu dile çevrilir.",
+    "translator.language.ui": "Otel bu dilde gösterilir.",
+    "translator.language.both": "Otel ve sohbet bu dilde gösterilir.",
+    "translator.search": "Dil ara",
+    "translator.search.none": "Dil bulunamadı.",
+    "translator.chat": "Sohbeti çevir",
+    "translator.original.mouse": "Asıl metni görmek için fareyi çevrilmiş satırın üzerinde tut.",
+    "translator.original.touch": "Asıl metni görmek için sohbet geçmişini aç.",
+    "translator.off": "Bu otel çeviriyi kapattı.",
+    "translator.started": "Çeviri açık. Dilin: %language%. Buradan değiştirebilirsin: %settings% > %title%."
+}

@@ -1,0 +1,15 @@
+{
+    "translator.title": "Translation",
+    "translator.settings": "Settings",
+    "translator.language": "Your language",
+    "translator.language.chat": "Chat is translated into this language.",
+    "translator.language.ui": "The hotel is shown in this language.",
+    "translator.language.both": "The hotel and the chat are shown in this language.",
+    "translator.search": "Search for a language",
+    "translator.search.none": "No language found.",
+    "translator.chat": "Translate chat",
+    "translator.original.mouse": "To see the original text, hold the mouse over a translated line.",
+    "translator.original.touch": "To see the original text, open the chat history.",
+    "translator.off": "This hotel has turned translation off.",
+    "translator.started": "Translation is on. Your language is %language%. You can change it here: %settings% > %title%."
+}

@@ -1,0 +1,19 @@
+{
+    "id": "translator",
+    "name": "Translator",
+    "version": "1.0.0",
+    "authors": ["Plus"],
+    "api": "1.11",
+    "texts": {
+        "en": "texts/en.json",
+        "da": "texts/da.json",
+        "de": "texts/de.json",
+        "es": "texts/es.json",
+        "fi": "texts/fi.json",
+        "fr": "texts/fr.json",
+        "it": "texts/it.json",
+        "nl": "texts/nl.json",
+        "pt": "texts/pt.json",
+        "tr": "texts/tr.json"
+    }
+}

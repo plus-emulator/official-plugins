@@ -1,0 +1,15 @@
+{
+    "translator.title": "Traduzione",
+    "translator.settings": "Impostazioni",
+    "translator.language": "La tua lingua",
+    "translator.language.chat": "La chat viene tradotta in questa lingua.",
+    "translator.language.ui": "L'hotel è mostrato in questa lingua.",
+    "translator.language.both": "L'hotel e la chat sono mostrati in questa lingua.",
+    "translator.search": "Cerca una lingua",
+    "translator.search.none": "Nessuna lingua trovata.",
+    "translator.chat": "Traduci la chat",
+    "translator.original.mouse": "Per vedere il testo originale, tieni il mouse su una riga tradotta.",
+    "translator.original.touch": "Per vedere il testo originale, apri la cronologia della chat.",
+    "translator.off": "Questo hotel ha disattivato la traduzione.",
+    "translator.started": "La traduzione è attiva. La tua lingua è %language%. Puoi cambiarla qui: %settings% > %title%."
+}

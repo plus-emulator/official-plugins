@@ -1,0 +1,8 @@
+{
+  "id": "translator",
+  "name": "Translator",
+  "version": "1.0.0",
+  "authors": ["Plus"],
+  "sdk": "1.9",
+  "messages": 1
+}
