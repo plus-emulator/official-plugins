@@ -148,6 +148,10 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         if (reply.Unbilled) {
             reservation.LineCharacters = 0;
             Count(reservation, 0);
+
+            if (reply.Result == CallResult.NotSent) {
+                reservation.Month.Calls = Add(reservation.Month.Calls, -1);
+            }
         }
         else if (reply.Metered is { } metered) {
             // A wrong number of Azure must not empty or fill the count.

@@ -229,7 +229,10 @@ public sealed class HotelTexts(
         var (from, language, _) = texts[0].Key;
 
         try {
-            var reply = await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout);
+            // A page can be closed since the job started this call. The clients ask again for the other texts.
+            var reply = texts.All(text => IsKnown(text.Key.Hash, text.Source))
+                ? await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout)
+                : new TranslateReply(CallResult.NotSent) { Unbilled = true };
             var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
             queue.Post(_ => FinishAsync(connection, from, language, texts, reservation, reply, translations));
         }

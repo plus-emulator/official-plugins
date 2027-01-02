@@ -14,6 +14,9 @@ public enum CallResult
     NoQuota,
     TooManyCalls,
     Failed,
+
+    /// <summary>The plugin did not make the call.</summary>
+    NotSent,
 }
 
 /// <summary>What Azure said to one call. It has no error text of Azure, because that could repeat the key.</summary>
