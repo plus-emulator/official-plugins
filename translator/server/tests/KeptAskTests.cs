@@ -1260,4 +1260,251 @@ public sealed class KeptAskTests
         await PassUntilAsync(half.Hotel, () => hasBobAnotherLanguage || bob.TextAnswers().Count > 0);
         Assert.Equal(hasBobAnotherLanguage ? 0 : 1, bob.TextAnswers().Count);
     }
+
+    /// <summary>
+    /// Ends the reading of both files in one of the ways that it can end. The job that handles the kept asks does not run after the end.
+    /// </summary>
+    private static async Task EndReadingAsync(HalfRead half, string way)
+    {
+        var (hotel, known) = (half.Hotel, half.Hotel.Services.GetRequiredService<KnownTexts>());
+        var error = new PluginCallException(CallError.Unavailable, "The catalogue is not available.");
+
+        if (way == "a file fails") {
+            half.Second.Status = 500;
+        }
+        else if (way == "the catalogue fails") {
+            CatalogueOf(hotel).PagesError = error;
+        }
+        else if (way == "the revision cannot be read") {
+            CatalogueOf(hotel).RevisionError = error;
+        }
+
+        if (way == "an unexpected error") {
+            var queue = (FailingQueue)hotel.Services.GetRequiredService<IPluginQueue>();
+            half.First.Held!.SetResult();
+            await UntilAsync(hotel, () => known.Find(HashOf("Chair")) != null, "the first file");
+
+            // The queue fails when the second file is handed over.
+            queue.FailNextPost();
+            half.Second.Held!.SetResult();
+            await hotel.WaitWithQueueAsync(known.IdleAsync);
+            Assert.Equal(1, queue.Failed);
+        }
+        else if (way == "the revision cannot be read later") {
+            // The catalogue changes while the plugin reads its pages, so it stays closed until the next read.
+            var catalogue = CatalogueOf(hotel);
+            catalogue.ReadsAtRelease = true;
+            catalogue.Hold();
+            half.First.Held!.SetResult();
+            half.Second.Held!.SetResult();
+            await HeldReadAsync(hotel, catalogue);
+            hotel.LoadCatalog(Summer());
+            await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+            catalogue.Release();
+            await hotel.WaitWithQueueAsync(known.IdleAsync);
+            Assert.True(known.IsReading);
+
+            // The job that looks at the catalogue each minute cannot read its revision, so nothing is read any more.
+            catalogue.RevisionError = error;
+            await known.RunAsync(CancellationToken.None);
+        }
+        else {
+            half.First.Held!.SetResult();
+            half.Second.Held!.SetResult();
+            await hotel.WaitWithQueueAsync(known.IdleAsync);
+        }
+
+        Assert.False(known.IsReading);
+        Assert.NotNull(known.Find(HashOf("Chair")));
+    }
+
+    public static TheoryData<string, bool> WaysToEnd()
+    {
+        var ways = new TheoryData<string, bool>();
+
+        foreach (var way in new[] {
+            "the files are read", "a file fails", "the catalogue fails", "the revision cannot be read",
+            "the revision cannot be read later", "an unexpected error",
+        }) {
+            ways.Add(way, false);
+            ways.Add(way, true);
+        }
+
+        return ways;
+    }
+
+    // Bob reads Italian when the reading ends, so his ask is over then, also when he picks German again right after.
+    [Theory]
+    [MemberData(nameof(WaysToEnd))]
+    public async Task AnAskOfAPlayerWithAnotherLanguageWhenTheReadingEndsCostsNothing(string way, bool isRefused)
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithSteeredEnd>("Chair", "Table", "Lamps");
+        await half.AskAsync("Bob", "Chair");
+        await half.AskAsync("Greta", "Table");
+        var (bob, greta) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"));
+        var faults = FaultsOf(half.Hotel);
+        await half.Hotel.SendFromClientAsync(bob, new PickMessage("it", true));
+
+        if (isRefused) {
+            faults.RefusedReads.Add(typeof(TextRow));
+        }
+
+        await EndReadingAsync(half, way);
+
+        if (isRefused) {
+            await PassAsync(half.Hotel);
+        }
+
+        await half.Hotel.SendFromClientAsync(bob, new PickMessage("de", true));
+
+        if (isRefused) {
+            await PassAsync(half.Hotel);
+            faults.RefusedReads.Clear();
+        }
+
+        await PassUntilAsync(half.Hotel, () => greta.TextAnswers().Count > 0);
+        await PassAsync(half.Hotel);
+
+        Assert.Empty(bob.TextAnswers());
+        Assert.Equal([Translated("Table")], greta.TextAnswers().Select(answer => answer.Text));
+        Assert.Equal(["Table"], half.Azure.SentTexts());
+        Assert.Equal([Translated("Lamps")], await half.Hotel.TranslateTextsAsync(bob, "Lamps"));
+    }
+
+    // The hotel has French when the reading ends, and Bob asked when it had English.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAskFromAnotherHotelLanguageWhenTheReadingEndsCostsNothing(bool isRefused)
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithRefusingStorage>("Chair", "Table", "Lamps");
+        await half.AskAsync("Bob", "Chair");
+        var (bob, greta) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"));
+        var faults = FaultsOf(half.Hotel);
+        await half.Hotel.ChangeAsync("hotel_language", "fr");
+
+        if (isRefused) {
+            // An ask that fits, so that the plugin has a read to try again.
+            await half.AskAsync("Greta", "Table");
+            faults.RefusedReads.Add(typeof(TextRow));
+        }
+
+        await EndReadingAsync(half, "the files are read");
+
+        if (isRefused) {
+            await PassAsync(half.Hotel);
+        }
+
+        await half.Hotel.ChangeAsync("hotel_language", "en");
+
+        if (isRefused) {
+            await PassAsync(half.Hotel);
+            faults.RefusedReads.Clear();
+        }
+
+        await PassAsync(half.Hotel);
+
+        Assert.Empty(bob.TextAnswers());
+        Assert.Empty(greta.TextAnswers());
+        Assert.Empty(half.Azure.SentTexts());
+        Assert.Equal([Translated("Lamps")], await half.Hotel.TranslateTextsAsync(bob, "Lamps"));
+    }
+
+    // Bob reads German when the reading ends, so his ask fits. It waits until a read works, and what counts is his language then.
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("it de", true)]
+    [InlineData("it", false)]
+    public async Task AnAskThatFitsWhenTheReadingEndsWaitsForAReadThatWorks(string picks, bool isAnswered)
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithRefusingStorage>("Chair", "Table", "Lamps");
+        await half.AskAsync("Bob", "Chair");
+        await half.AskAsync("Greta", "Table");
+        var (bob, greta) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"));
+        var faults = FaultsOf(half.Hotel);
+        faults.RefusedReads.Add(typeof(TextRow));
+        await EndReadingAsync(half, "the files are read");
+        await PassAsync(half.Hotel);
+
+        foreach (var language in picks.Split(' ', StringSplitOptions.RemoveEmptyEntries)) {
+            await half.Hotel.SendFromClientAsync(bob, new PickMessage(language, true));
+            await PassAsync(half.Hotel);
+        }
+
+        Assert.Empty(bob.TextAnswers());
+        Assert.Empty(greta.TextAnswers());
+        faults.RefusedReads.Clear();
+        await PassUntilAsync(half.Hotel, () => greta.TextAnswers().Count > 0 && (!isAnswered || bob.TextAnswers().Count > 0));
+        await PassAsync(half.Hotel);
+
+        string[] sent = isAnswered ? ["Chair", "Table"] : ["Table"];
+        string[] ofBob = isAnswered ? [Translated("Chair")] : [];
+        Assert.Equal(ofBob, bob.TextAnswers().Select(answer => answer.Text));
+        Assert.Equal([Translated("Table")], greta.TextAnswers().Select(answer => answer.Text));
+        Assert.Equal(sent, half.Azure.SentTexts().Order());
+
+        if (!isAnswered) {
+            // The ask is over, also when Bob picks German again.
+            await half.Hotel.SendFromClientAsync(bob, new PickMessage("de", true));
+            await PassAsync(half.Hotel);
+            Assert.Empty(bob.TextAnswers());
+        }
+
+        string?[] next = [isAnswered ? null : Translated("Lamps")];
+        Assert.Equal(next, await half.Hotel.TranslateTextsAsync(bob, "Lamps"));
+    }
+
+    // 350 asks wait, and the read for the 301st fails. So something goes out only when the first group does not reach that ask.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AGroupOfKeptAsksNeverHasMoreThan300(bool hasEnded)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var texts = Numbered(350, 12);
+        var first = Held(files, "/first.json", texts);
+        var second = Held(files, "/second.json", "Text of the second file");
+        await using var hotel = await Hotels.StartAsync<PluginWithRefusingStorage>(
+            azure, ("mode", "Both"), ("text_files", $"{files.Address("/first.json")} {files.Address("/second.json")}"), ("player_texts_per_minute", "0"));
+        var ann = await hotel.JoinAsync("Ann", "de");
+        var ben = await hotel.JoinAsync("Ben", "de");
+        var carl = await hotel.JoinAsync("Carl", "de");
+        await hotel.AskAsync(ann, texts[..200]);
+        await hotel.AskAsync(ben, texts[200..]);
+        FaultsOf(hotel).RefusedTexts.Add(HashOf(texts[300]));
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        first.Held!.SetResult();
+
+        if (hasEnded) {
+            second.Held!.SetResult();
+            await UntilAsync(hotel, () => !known.IsReading, "the files");
+        }
+        else {
+            await UntilAsync(hotel, () => known.Find(HashOf(texts[^1])) != null, "the first file");
+            await hotel.AskAsync(carl, Unknown);
+        }
+
+        await PassUntilAsync(hotel, () => ann.TextAnswers().Count + ben.TextAnswers().Count > 0);
+        await PassAsync(hotel);
+        var answered = ann.TextAnswers().Concat(ben.TextAnswers()).Select(answer => answer.Hash).ToList();
+
+        Assert.InRange(answered.Count, 1, 300);
+        Assert.Subset(texts[..300].Select(HashOf).ToHashSet(), answered.ToHashSet());
+    }
+}
+
+/// <summary>A plugin whose catalogue, storage and queue a test can let fail.</summary>
+public sealed class PluginWithSteeredEnd : TranslatorPlugin
+{
+    public override void Configure(IPluginBuilder builder)
+    {
+        var catalogue = (ICatalog)builder.Services.Last(service => service.ServiceType == typeof(ICatalog)).ImplementationInstance!;
+        var storage = (IStorage)builder.Services.Last(service => service.ServiceType == typeof(IStorage)).ImplementationInstance!;
+        var queue = (IPluginQueue)builder.Services.Last(service => service.ServiceType == typeof(IPluginQueue)).ImplementationInstance!;
+        builder.Services.AddSingleton<ICatalog>(new SteeredCatalog(catalogue));
+        builder.Services.AddSingleton<IStorage>(new RefusingStorage(storage, new StorageFaults()));
+        builder.Services.AddSingleton<IPluginQueue>(new FailingQueue(queue));
+        base.Configure(builder);
+    }
 }
