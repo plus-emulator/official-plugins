@@ -133,7 +133,7 @@ The state does not show the limits of a minute, because they end by themselves.
 
 When hotel texts are not off, the last line also shows:
 
-- how many texts the plugin knows, and from how many files. It also says `and the catalogue`, but not while the plugin cannot read the catalogue. While the plugin reads the files or the catalogue, it says `The texts are being read` for a moment.
+- how many texts the plugin knows, and from how many files. It also says `and the catalogue`, but only while the plugin uses the texts of the catalogue. It does not say so while the plugin cannot read the catalogue, or for a short time after an update of the catalogue. While the plugin reads the files or the catalogue, it says `The texts are being read` for a moment.
 - the characters of hotel texts of this day, with the limit in `ui_daily_characters`.
 - the characters of hotel texts of this month. Their limit is half of `monthly_characters`.
 - `Not read:` with the address of each file that the plugin could not read or does not accept. After the files, it says `the catalogue` when the plugin could not read the catalogue. See [When a file fails](#when-a-file-fails) and [When the catalogue fails](#when-the-catalogue-fails).
@@ -234,7 +234,7 @@ While a file fails, or while the plugin cannot read the catalogue, the plugin do
 
 The last line of `:translator` says `the catalogue` after `Not read:`, and the log has one warning of the plugin. There is no second warning until the plugin has read the catalogue again. The texts of the files work. The texts that only the catalogue has are not translated until the plugin can read it again, also when they were translated before. The reason is that a page can be closed in the new catalogue, and then its texts must stay private.
 
-- **A page is too large.** The emulator cannot give the catalogue to plugins when one page has more than 1 MB of text. Look in the emulator log for `Plugins cannot read the catalogue`. That line has the id of the page. Make the texts of this page shorter. They are in the column `text` of the table `catalog_page_texts`. `page_id` is the id of the page, and `slot` is the place of the text on it. Then type `:update catalog` in the hotel chat. The plugin reads the new catalogue within about a minute.
+- **A page is too large.** The emulator cannot give the catalogue to plugins when one page has more than 1 MB of text. Look in the emulator log for `Plugins cannot read the catalogue`. That line has the id of the page. The plugin does not ask for the pages again until the hotel loads another catalogue. Make the texts of this page shorter. They are in the column `text` of the table `catalog_page_texts`. `page_id` is the id of the page, and `slot` is the place of the text on it. Then type `:update catalog` in the hotel chat. The plugin reads the new catalogue within about a minute.
 - **The log has no such line.** The plugin tries again about once a minute. When `:translator` still says `the catalogue` after some minutes, restart the emulator.
 
 ### Texts that stay as they are
@@ -324,7 +324,7 @@ To spread hotel texts over more days, set `ui_daily_characters`. For example, wi
 More about texts that wait, and about the cost:
 
 - A text waits at most 5 minutes. The oldest texts go first, but a smaller text can pass a large one that does not fit yet. A text that waited 5 minutes is dropped and costs nothing. The client asks for it again later.
-- A waiting text that the plugin does not know any more is dropped too, for example because its catalogue page was closed. It does not go to Azure and costs nothing. When the page closes while the text is at Azure, the plugin saves and counts the translation, but sends it to nobody.
+- A waiting text that the plugin does not know any more is dropped too, for example because its catalogue page was closed. It does not go to Azure and costs nothing. When the page closes just before a call, the plugin does not make the call, and the clients ask again for its other texts. When the page closes while the text is at Azure, the plugin saves and counts the translation, but sends it to nobody.
 - At most 5,000 texts wait at the same time. This protects the memory of the plugin. You cannot change this number.
 - The texts that wait count in the limits of the player, the day and the half of the month, as if they were translated already. So a player never has more characters waiting than are left of their day. A text that does not fit does not wait, and the client asks for it again later.
 - A parameter such as `%name%` or `{reason}` costs about 33 characters more, because the plugin marks it so that Azure does not change it. A unit is inside the same mark, and joined parameters such as `%from%-%to%` have one mark together.
