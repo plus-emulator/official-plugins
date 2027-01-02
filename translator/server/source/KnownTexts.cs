@@ -59,6 +59,17 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
     public bool IsCatalogueInUse => IsInUse(_loaded);
 
+    /// <summary>Goes up when texts of the catalogue may not be used any more. What was found before that can be wrong then. Any thread may ask.</summary>
+    public int Closings
+    {
+        get
+        {
+            lock (_closing) {
+                return _closings;
+            }
+        }
+    }
+
     public int Count => TextsInUse.Count;
 
     /// <summary>The number of files whose texts are known.</summary>

@@ -203,6 +203,19 @@ public sealed class HotelTexts(
     /// <param name="source">The text that had this hash, or null when there was none.</param>
     private bool IsKnown(string hash, string? source) => known.Find(hash) is { } text ? text == source : source == null && known.IsComplete;
 
+    /// <summary>The items whose text is known, all at the same moment: when the catalogue closes during the check, it starts again.</summary>
+    private List<T> KnownOf<T>(IReadOnlyCollection<T> items, Func<T, (string Hash, string? Source)> text)
+    {
+        while (true) {
+            var closings = known.Closings;
+            var found = items.Where(item => IsKnown(text(item).Hash, text(item).Source)).ToList();
+
+            if (closings == known.Closings) {
+                return found;
+            }
+        }
+    }
+
     private void GiveBack(Outgoing text) => _days.GiveBack(text.Charge!);
 
     private void Forget(Outgoing text) => _waiting.Remove(text.Key);
@@ -230,8 +243,9 @@ public sealed class HotelTexts(
 
         try {
             // A page can be closed since the job started this call. The clients ask again for the other texts.
-            var reply = texts.All(text => IsKnown(text.Key.Hash, text.Source))
-                ? await azure.TranslateTextsAsync(connection, texts.Select(text => text.Html).ToList(), from, language, CallTimeout)
+            var html = texts.Select(text => text.Html).ToList();
+            var reply = KnownOf(texts, text => (text.Key.Hash, text.Source)).Count == texts.Count
+                ? await azure.TranslateTextsAsync(connection, html, from, language, CallTimeout)
                 : new TranslateReply(CallResult.NotSent) { Unbilled = true };
             var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
             queue.Post(_ => FinishAsync(connection, from, language, texts, reservation, reply, translations));
@@ -338,10 +352,10 @@ public sealed class HotelTexts(
 
         async ValueTask SendNextAsync()
         {
-            var texts = next.Where(answer => IsKnown(answer.Answer.Hash, answer.Source)).Select(answer => answer.Answer).ToList();
+            var texts = KnownOf(next, answer => (answer.Answer.Hash, answer.Source));
 
             if (texts.Count > 0) {
-                await sender.TrySendAsync(player, new TextsMessage(from, language, texts));
+                await sender.TrySendAsync(player, new TextsMessage(from, language, texts.ConvertAll(answer => answer.Answer)));
             }
         }
     }

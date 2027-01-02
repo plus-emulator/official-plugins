@@ -355,13 +355,14 @@ The plugin does not try the call for a line again. The client asks for a hotel t
 
 A change of the key, the region or the endpoint ends the pause.
 
-## When a translation is not sent
+## When a translation is not shown
 
-Azure can translate a chat line that a player then does not get. These are the reasons:
+Azure can translate a chat line of which a player then sees no translation. These are the reasons:
 
 - The player left the room, became idle, turned translations off or picked another language before the answer came.
 - The translation has a word that the hotel bans players for.
 - The word filter cannot check the translation. The log then has a warning, at most one a minute.
+- The player has an own word filter that hides a word of the line. The client then keeps the line as it is, so that the translation does not show the hidden word.
 - The hotel cannot send the message to the client of a player. The log then has a warning, at most one a minute. The other players still get the translation.
 
 The characters of the line count, because Azure translated it.
@@ -414,7 +415,7 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 | `translator.texts.ask` | client to server | The hashes of at most 300 hotel texts. A message with more, or with something that is not a hash, changes nothing. |
 | `translator.texts` | server to client | The language of the hotel that the texts come from, the language of the translations, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
 
-The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, while it reads the files or the catalogue, when a file or the catalogue failed and it does not know the text, when the catalogue page of the text closed in the meantime, or when the database refuses to give the saved translations. In that last case, no text of the message goes to Azure, and the log has a warning, at most one a minute. The client then asks again later.
+The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, while it reads the files or the catalogue, when a file or the catalogue failed and it does not know the text, when the catalogue page of the text closed in the meantime, or when the database refuses to give the saved translations. A message that is already on its way still arrives. When the database refuses, no text of the message goes to Azure, and the log has a warning, at most one a minute. The client then asks again later.
 
 No message to a client has the Azure key.
 
