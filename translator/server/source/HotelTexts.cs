@@ -118,12 +118,9 @@ public sealed class HotelTexts(
         now = config.Value;
 
         if (now.TextConnection != null) {
-            await AnswerAsync(now, asks.Except(handled).Where(ask => IsWanted(ask, now)).ToList());
+            await AnswerAsync(now, asks.Except(handled).Where(ask => ask.IsWanted(now)).ToList());
         }
     }
-
-    /// <summary>A player can log out or pick another language while an ask is kept, and the owner can change the language of the hotel.</summary>
-    private static bool IsWanted(TextAsk ask, Config now) => ask.Player.IsOnline && now.HotelLanguage == ask.From && now.LanguageOf(ask.Player) == ask.Language;
 
     /// <summary>Answers what is saved, and lets the other texts wait for a call.</summary>
     /// <param name="asks">Each of them is for the languages that the hotel and its player have now.</param>
@@ -208,7 +205,7 @@ public sealed class HotelTexts(
     private async ValueTask<IReadOnlyList<TextAsk>?> AnswerKeptAsync()
     {
         if (kept.Count == 0) {
-            _ready = [];
+            (_ready, _readyFor) = ([], default);
 
             return [];
         }
@@ -224,7 +221,7 @@ public sealed class HotelTexts(
 
         while (true) {
             var now = config.Value;
-            var asks = now.TextConnection == null ? [] : _ready.Where(ask => kept.Has(ask) && IsWanted(ask, now)).Take(MostHashes).ToList();
+            var asks = now.TextConnection == null ? [] : _ready.Where(ask => kept.Has(ask) && ask.IsWanted(now)).Take(MostHashes).ToList();
 
             if (asks.Count == 0) {
                 break;

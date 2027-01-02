@@ -8,7 +8,7 @@ namespace Translator;
 /// Every other field changes only on the queue.
 /// </summary>
 [Schedule("00:01:00")]
-public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQueue queue, TimeProvider clock, IPluginLog log) : IScheduledJob
+public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, KeptAsks kept, IPluginQueue queue, TimeProvider clock, IPluginLog log) : IScheduledJob
 {
     private const int MostFiles = 20;
     private static readonly TimeSpan FileLife = TimeSpan.FromDays(1);
@@ -161,6 +161,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         catch (Exception) {
             Close();
             Miss();
+            DropUnwanted();
         }
 
         if (IsLoading) {
@@ -221,6 +222,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             try {
                 if (loading == _loading) {
                     step();
+                    DropUnwanted();
                 }
 
                 done.SetResult();
@@ -233,6 +235,14 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         });
 
         return done.Task.WaitAsync(loading.Token);
+    }
+
+    /// <summary>A kept ask needs the language of its player at the end of the reading, also when it is handled later.</summary>
+    private void DropUnwanted()
+    {
+        if (!IsReading) {
+            kept.Drop(ask => !ask.IsWanted(config.Value));
+        }
     }
 
     /// <summary>Reads the file again. Its earlier texts stay only when it fails.</summary>

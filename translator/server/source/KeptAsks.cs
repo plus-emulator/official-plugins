@@ -5,7 +5,11 @@ namespace Translator;
 /// <summary>A hash that a player asked for.</summary>
 /// <param name="From">The language of the hotel at that time.</param>
 /// <param name="Language">The language of the player at that time.</param>
-public sealed record TextAsk(IPlayer Player, string From, string Language, string Hash);
+public sealed record TextAsk(IPlayer Player, string From, string Language, string Hash)
+{
+    /// <summary>A player can log out or pick another language while an ask is kept, and the owner can change the language of the hotel.</summary>
+    public bool IsWanted(Config now) => Player.IsOnline && now.HotelLanguage == From && now.LanguageOf(Player) == Language;
+}
 
 /// <summary>Keeps the hashes that were not found while the texts of the hotel were read. Only code on the plugin's queue uses it.</summary>
 public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
@@ -19,9 +23,7 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
 
     public ValueTask HandleAsync(PlayerLoggedOut e, EventContext context)
     {
-        foreach (var key in _asks.Keys.Where(key => key.Player == e.Player.Id)) {
-            _asks.Remove(key);
-        }
+        Drop(ask => ask.Player.Id == e.Player.Id);
 
         return ValueTask.CompletedTask;
     }
@@ -50,6 +52,13 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
     public int Count => _asks.Count;
 
     public void Remove(TextAsk ask) => _asks.Remove((ask.Player.Id, ask.Hash));
+
+    public void Drop(Func<TextAsk, bool> isDropped)
+    {
+        foreach (var (key, _) in _asks.Where(kept => isDropped(kept.Value.Ask))) {
+            _asks.Remove(key);
+        }
+    }
 
     public void Clear() => _asks.Clear();
 
