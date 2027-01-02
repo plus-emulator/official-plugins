@@ -45,7 +45,7 @@ public sealed class CatalogueClosingTests
     /// <summary>A catalogue in use, with a load that reads a failed file again and now waits for the revision of the catalogue.</summary>
     private sealed class SlowHotel : IAsyncDisposable
     {
-        private FakeAzure Azure { get; } = new();
+        public FakeAzure Azure { get; } = new();
 
         private TextServer Files { get; } = new();
 
@@ -57,13 +57,15 @@ public sealed class CatalogueClosingTests
 
         private CountingQueue Queue => (CountingQueue)Hotel.Services.GetRequiredService<IPluginQueue>();
 
-        public static async Task<SlowHotel> StartAsync(params CatalogPageInfo[] pages)
+        public static Task<SlowHotel> StartAsync(params CatalogPageInfo[] pages) => StartAsync([], pages);
+
+        public static async Task<SlowHotel> StartAsync((string Name, string Value)[] settings, params CatalogPageInfo[] pages)
         {
             var slow = new SlowHotel();
             var late = slow.Files.Add("/late.json", HotelJson.Flat("Late words"));
             late.Status = 500;
             var hotel = slow.Hotel = await TextHotels.StartAsync<PluginWithSlowHotel>(slow.Azure,
-                $"{slow.Files.Address("/late.json")} {slow.Files.Texts("/good.json", FileText)}");
+                $"{slow.Files.Address("/late.json")} {slow.Files.Texts("/good.json", FileText)}", settings);
             hotel.LoadCatalog(pages);
             await hotel.PassMinutesAsync(2);
             await hotel.SaveAsync("de", FileText, Translated(FileText));
@@ -111,17 +113,17 @@ public sealed class CatalogueClosingTests
         }
 
         /// <summary>Hands the load its revision, and waits until the load has it. The queue does not run for this.</summary>
-        public async Task LetTheRevisionArriveAsync()
+        public Task LetTheRevisionArriveAsync() => Task.Run(LetTheRevisionArrive);
+
+        /// <summary>The same for code that cannot wait with <c>await</c>.</summary>
+        public void LetTheRevisionArrive()
         {
             var (posts, asked) = (Queue.Posts, Catalogue.PagesAsked);
             Catalogue.ReleaseRevision();
-            var clock = Stopwatch.StartNew();
 
             // The load shows that it has the answer: it hands something to the queue, or it asks for the pages.
-            while (Queue.Posts == posts && Catalogue.PagesAsked == asked) {
-                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The load did not go on after the revision.");
-                await Task.Delay(1);
-            }
+            Assert.True(SpinWait.SpinUntil(() => Queue.Posts != posts || Catalogue.PagesAsked != asked, TimeSpan.FromSeconds(30)),
+                "The load did not go on after the revision.");
         }
 
         public static async Task ReleaseAsync(Gate gate, Task step)
@@ -241,6 +243,46 @@ public sealed class CatalogueClosingTests
         await SlowHotel.ReleaseAsync(slow.Gates.Sends, sending);
 
         Assert.Equal([Translated(Unsaved)], kurt.TextAnswers().Concat(gina.TextAnswers()).Select(answer => answer.Text));
+    }
+
+    [Fact]
+    public async Task APageThatClosesAfterTheJobCheckedItsTextCausesNoCallAndNoCount()
+    {
+        const string open = "Beach chairs";
+        const string openToo = "Sit by the sea.";
+        var beach = new CatalogPageInfo(4, -1, open, [openToo]);
+        // All three texts together are the day of the player, so a text that stays counted leaves no room for the open ones.
+        var day = (Unsaved.Length + open.Length + openToo.Length).ToString();
+        await using var slow = await SlowHotel.StartAsync([("player_text_characters_per_day", day)], Summer(), beach);
+        var hotel = slow.Hotel;
+        var clock = (JumpingClock)hotel.Services.GetRequiredService<TimeProvider>();
+        var budget = hotel.Services.GetRequiredService<Budget>();
+        var kurt = await hotel.JoinAsync("Kurt", "de");
+        await hotel.AskAsync(kurt, Unsaved, open, openToo);
+        var isClosed = false;
+
+        // The page closes while the job counts the call, which is after it checked the texts.
+        clock.Reading = () =>
+        {
+            if (new StackTrace().GetFrames().Any(frame => frame.GetMethod() is { Name: nameof(Budget.ReserveTexts) } method && method.DeclaringType == typeof(Budget))) {
+                clock.Reading = () => { };
+                hotel.LoadCatalog(Summer(Staff), beach);
+                slow.LetTheRevisionArrive();
+                isClosed = true;
+            }
+        };
+        await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        await hotel.SettleTextsAsync();
+
+        Assert.True(isClosed);
+        Assert.Empty(slow.Azure.TextCalls());
+        Assert.Empty(kurt.TextAnswers());
+        Assert.Equal((0, 0, 0), (budget.Month.Characters, budget.Month.TextCharacters, budget.Month.Calls));
+        Assert.Equal((0, 0), (budget.Day.Characters, budget.Day.TextCharacters));
+
+        Assert.Equal([Translated(open), Translated(openToo)], await hotel.TranslateTextsAsync(kurt, open, openToo));
+        Assert.Equal([open, openToo], slow.Azure.SentTexts());
+        Assert.Equal(1, budget.Month.Calls);
     }
 
     [Fact]

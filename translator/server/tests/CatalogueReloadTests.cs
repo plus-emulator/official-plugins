@@ -84,13 +84,26 @@ public sealed class JumpingClock(TimeProvider hotel) : TimeProvider
 {
     public TimeSpan Jump { get; set; }
 
-    public override DateTimeOffset GetUtcNow() => hotel.GetUtcNow();
+    /// <summary>Runs at each read of the time, so that a test can make something happen at that moment.</summary>
+    public Action Reading { get; set; } = () => { };
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        Reading();
+
+        return hotel.GetUtcNow();
+    }
 
     public override TimeZoneInfo LocalTimeZone => hotel.LocalTimeZone;
 
     public override long TimestampFrequency => hotel.TimestampFrequency;
 
-    public override long GetTimestamp() => hotel.GetTimestamp() + (long)(Jump.TotalSeconds * hotel.TimestampFrequency);
+    public override long GetTimestamp()
+    {
+        Reading();
+
+        return hotel.GetTimestamp() + (long)(Jump.TotalSeconds * hotel.TimestampFrequency);
+    }
 }
 
 public sealed class PluginWithSteeredReload : TranslatorPlugin
