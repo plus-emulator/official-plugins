@@ -42,15 +42,8 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
         }
     }
 
-    /// <summary>The asks for the same texts and languages, in the order of the asks. They stay kept.</summary>
-    public IEnumerable<TextAsk> Like(IEnumerable<TextAsk> asks)
-    {
-        var texts = asks.Select(TextOf).ToHashSet();
-
-        return InOrder(_asks.Values.Where(kept => texts.Contains(TextOf(kept.Ask))));
-
-        static (string, string, string) TextOf(TextAsk ask) => (ask.From, ask.Language, ask.Hash);
-    }
+    /// <summary>The asks for some of the hashes, in the order of the asks. They stay kept.</summary>
+    public IReadOnlyList<TextAsk> For(Func<string, bool> isWanted) => InOrder(_asks.Values.Where(kept => isWanted(kept.Ask.Hash))).ToList();
 
     public void Remove(TextAsk ask) => _asks.Remove((ask.Player.Id, ask.Hash));
 

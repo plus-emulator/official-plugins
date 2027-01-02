@@ -14,8 +14,13 @@ public sealed record Reservation(long At, PlayerId? Speaker, UsageRow Month, Day
     /// <summary>The characters that Azure counts: those of the line, once for each language.</summary>
     public long Characters { get; set; }
 
-    /// <summary>What Azure said to the call. Any thread may set it.</summary>
-    public TaskCompletionSource<TranslateReply> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<TranslateReply> _bill = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>What counts of the answer of Azure, without the translations, because a reservation stays for a minute.</summary>
+    public Task<TranslateReply> Bill => _bill.Task;
+
+    /// <summary>Any thread may call this. Only the first answer counts.</summary>
+    public void Answer(TranslateReply reply) => _bill.TrySetResult(new TranslateReply(reply.Result) { Metered = reply.Metered, Unbilled = reply.Unbilled });
 }
 
 /// <summary>
@@ -181,19 +186,21 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     }
 
     /// <summary>
-    /// Counts the open calls that get their answer now, and saves. The others count as reserved.
+    /// Counts the open calls that get their answer now, and saves. The others count as reserved, also when the emulator ends the process during the wait.
     /// The answers that the calls post to the queue run only after the stop, so this does not wait for them.
     /// </summary>
     public async ValueTask StopAsync(CancellationToken cancellation)
     {
+        await RunAsync(cancellation);
+
         try {
-            await Task.WhenAll(_open.Select(call => call.Reply.Task)).WaitAsync(LongestStop, cancellation);
+            await Task.WhenAll(_open.Select(call => call.Bill)).WaitAsync(LongestStop, cancellation);
         }
         catch (Exception e) when (e is TimeoutException or OperationCanceledException) {
         }
 
-        foreach (var call in _open.Where(call => call.Reply.Task.IsCompleted).ToList()) {
-            Settle(call, await call.Reply.Task);
+        foreach (var call in _open.Where(call => call.Bill.IsCompleted).ToList()) {
+            Settle(call, await call.Bill);
         }
 
         await SaveAsync();

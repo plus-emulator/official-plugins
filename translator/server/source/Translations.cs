@@ -158,6 +158,11 @@ public sealed class Translations(
     /// <returns>A task that ends after the work. An item of the queue must not wait for it.</returns>
     private Task InQueueAsync(Func<ValueTask> work)
     {
+        // The queue can be gone after the stop.
+        if (sender.IsStopped) {
+            return Task.CompletedTask;
+        }
+
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         queue.Post(async _ =>
         {
@@ -215,8 +220,10 @@ public sealed class Translations(
 
     private async Task AskAsync(Connection connection, string line, List<LineKey> keys, Reservation reservation, TimeSpan timeout)
     {
-        var reply = await azure.TranslateAsync(connection, line, keys.Select(key => key.Language).ToList(), timeout);
-        reservation.Reply.SetResult(reply);
+        var reply = sender.IsStopped
+            ? new TranslateReply(CallResult.NotSent) { Unbilled = true }
+            : await azure.TranslateAsync(connection, line, keys.Select(key => key.Language).ToList(), timeout);
+        reservation.Answer(reply);
         await InQueueAsync(() => FinishAsync(connection, keys, reservation, reply));
     }
 

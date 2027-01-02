@@ -106,9 +106,14 @@ public sealed class HotelTexts(
             .Select(hash => new TextAsk(player, now.HotelLanguage, language, hash))
             .ToList();
 
-        // The first player who asked for a text pays for it, also when the ask is still kept.
-        var earlier = kept.Like(asks.Where(ask => known.Find(ask.Hash) != null)).Where(ask => IsWanted(ask, now));
-        await AnswerAsync(now, earlier.Concat(asks).Distinct().ToList());
+        // The first player who asked for a text pays for it, so the kept asks go first as soon as their texts are known.
+        var earlier = kept.For(hash => known.Find(hash) != null);
+        await AnswerKeptAsync(earlier);
+        now = config.Value;
+
+        if (now.TextConnection != null) {
+            await AnswerAsync(now, asks.Except(earlier).Where(ask => IsWanted(ask, now)).ToList());
+        }
     }
 
     /// <summary>A player can log out or pick another language while an ask is kept, and the owner can change the language of the hotel.</summary>
@@ -183,15 +188,15 @@ public sealed class HotelTexts(
     public async ValueTask RunAsync(CancellationToken cancellation)
     {
         if (!known.IsReading) {
-            await AnswerKeptAsync();
+            await AnswerKeptAsync(kept.TakeAll());
         }
 
         SendWaiting();
     }
 
-    private async ValueTask AnswerKeptAsync()
+    private async ValueTask AnswerKeptAsync(IReadOnlyList<TextAsk> earlier)
     {
-        foreach (var asks in kept.TakeAll().Chunk(MostHashes)) {
+        foreach (var asks in earlier.Chunk(MostHashes)) {
             var now = config.Value;
 
             if (now.TextConnection != null) {
@@ -293,16 +298,16 @@ public sealed class HotelTexts(
         try {
             // A page can be closed since the job started this call. The clients ask again for the other texts.
             var html = texts.Select(text => text.Html).ToList();
-            var reply = KnownOf(texts, text => (text.Key.Hash, text.Source)).Count == texts.Count
+            var reply = !sender.IsStopped && KnownOf(texts, text => (text.Key.Hash, text.Source)).Count == texts.Count
                 ? await azure.TranslateTextsAsync(connection, html, from, language, CallTimeout)
                 : new TranslateReply(CallResult.NotSent) { Unbilled = true };
-            reservation.Reply.SetResult(reply);
+            reservation.Answer(reply);
             var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
             queue.Post(_ => FinishAsync(connection, from, language, texts, reservation, reply, translations));
         }
         catch (Exception e) {
             // The texts would wait for ever for a call that never finishes.
-            reservation.Reply.TrySetResult(new TranslateReply(CallResult.Failed));
+            reservation.Answer(new TranslateReply(CallResult.Failed));
             queue.Post(_ =>
             {
                 _callWarning.Write($"A call for hotel texts ended with an unexpected error ({e.GetType().Name}). The log shows this at most once a minute.");

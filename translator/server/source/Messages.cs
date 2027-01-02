@@ -45,11 +45,12 @@ public sealed record TextsMessage(string HotelLanguage, string Language, IReadOn
 public sealed class ClientSender(IClientMessages client, TimeProvider clock, IPluginLog log)
 {
     private readonly RareWarning _warning = new(clock, log);
+    private volatile bool _isStopped;
 
-    /// <summary>The queue still runs after the stop of the plugin, but no client gets a message then.</summary>
-    public bool IsStopped { get; private set; }
+    /// <summary>The queue still runs after the stop of the plugin, but no client gets a message then. Any thread may read it.</summary>
+    public bool IsStopped => _isStopped;
 
-    public void Stop() => IsStopped = true;
+    public void Stop() => _isStopped = true;
 
     /// <summary>Sends a message and says whether it went out, so that one player who cannot be reached does not stop the others.</summary>
     public async ValueTask<bool> TrySendAsync(IPlayer player, object message)
