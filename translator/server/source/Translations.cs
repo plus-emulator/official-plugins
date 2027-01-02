@@ -95,10 +95,19 @@ public sealed class Translations(
             return;
         }
 
+        // The owner can change the settings while the filters run.
+        now = config.Value;
+
+        if (now.ChatConnection != connection || e.Kind == ChatKind.Whisper && !now.TranslateWhispers) {
+            await EndWaitAsync(heard, hidden);
+
+            return;
+        }
+
         var known = new List<(Delivery Delivery, Translation? Translation)>();
         var unknown = new List<Delivery>();
 
-        foreach (var delivery in heard.Select(delivery => delivery with { Listeners = delivery.Listeners.Where(player => !hidden.ContainsKey(player.Id)).ToList() })) {
+        foreach (var delivery in heard.Select(delivery => delivery with { Listeners = delivery.Listeners.Where(player => !hidden.ContainsKey(player.Id) && StillListens(player, delivery)).ToList() })) {
             if (delivery.Listeners.Count == 0) {
                 continue;
             }
