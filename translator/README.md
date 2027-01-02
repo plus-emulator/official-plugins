@@ -7,7 +7,7 @@ Translates room chat while players talk, and the texts of the hotel itself. Each
 
 The setting `mode` turns each of the two on or off. A new install translates only chat. The translations come from Azure Translator, a service of Microsoft.
 
-The Translator has two parts, and you need both. You need PlusEMU v1.26.0 or later and Volt v1.18.0 or later.
+The Translator has two parts, and you need both. You need PlusEMU v1.27.0 or later and Volt v1.18.0 or later.
 
 ![The language settings in English and in Danish](screenshots/settings.png)
 
