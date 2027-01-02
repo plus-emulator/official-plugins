@@ -102,7 +102,7 @@ public sealed class HotelTexts(
         }
 
         var hashes = message.Hashes.Take(_limit.Take(player.Id, message.Hashes.Count, now.PlayerTextsPerMinute)).Distinct();
-        var answers = new List<TextAnswer>();
+        var answers = new List<(string? Source, TextAnswer Answer)>();
         var unanswered = new List<(TextKey Key, string Text)>();
 
         foreach (var hash in hashes) {
@@ -110,7 +110,7 @@ public sealed class HotelTexts(
                 unanswered.Add((new TextKey(now.HotelLanguage, language, hash), text));
             }
             else if (known.IsComplete) {
-                answers.Add(new TextAnswer(hash, ""));
+                answers.Add((null, new TextAnswer(hash, "")));
             }
         }
 
@@ -124,10 +124,10 @@ public sealed class HotelTexts(
         foreach (var (key, text) in unanswered) {
             if (saved.TryGetValue(key.RowId, out var translation)) {
                 // The rules can be newer than the row.
-                answers.Add(new TextAnswer(key.Hash, HotelText.Check(text, translation) ?? ""));
+                answers.Add((text, new TextAnswer(key.Hash, HotelText.Check(text, translation) ?? "")));
             }
             else if (_withoutAnswer.Contains(key)) {
-                answers.Add(new TextAnswer(key.Hash, ""));
+                answers.Add((text, new TextAnswer(key.Hash, "")));
             }
             else if (_waiting.TryGetValue(key, out var waiting)) {
                 if (!waiting.Players.Contains(player)) {
@@ -163,7 +163,7 @@ public sealed class HotelTexts(
             if (connection == null || text.Key.From != now.HotelLanguage || !CanGo(text, 0, now)) {
                 Forget(text);
             }
-            else if (text.Characters <= room && !IsKnown(text)) {
+            else if (text.Characters <= room && !IsKnown(text.Key.Hash, text.Source)) {
                 Forget(text);
             }
             else if (text.Characters <= room) {
@@ -199,8 +199,9 @@ public sealed class HotelTexts(
     private bool CanGo(Outgoing text, long waiting, Config now) =>
         text.Characters <= now.TextCharactersPerMinute && _days.Fits(text.Payer, waiting + text.Characters, now.PlayerTextCharactersPerDay);
 
-    /// <summary>False when the page of the text was closed after the ask.</summary>
-    private bool IsKnown(Outgoing text) => known.Find(text.Key.Hash) == text.Source;
+    /// <summary>False when the texts of the hotel changed since the ask, for example because the page of the text was closed.</summary>
+    /// <param name="source">The text that had this hash, or null when there was none.</param>
+    private bool IsKnown(string hash, string? source) => known.Find(hash) is { } text ? text == source : source == null && known.IsComplete;
 
     private void GiveBack(Outgoing text) => _days.GiveBack(text.Charge!);
 
@@ -270,10 +271,10 @@ public sealed class HotelTexts(
         }
 
         await Task.WhenAll(saves);
-        var answers = texts.Zip(translations).Where(pair => IsKnown(pair.First))
-            .SelectMany(pair => pair.First.Players.Select(player => (Player: player, Answer: new TextAnswer(pair.First.Key.Hash, pair.Second ?? ""))));
+        var answers = texts.Zip(translations, (text, translation) => (text.Players, Own: ((string?)text.Source, new TextAnswer(text.Key.Hash, translation ?? ""))))
+            .SelectMany(answer => answer.Players.Select(player => (Player: player, answer.Own)));
 
-        foreach (var own in answers.GroupBy(answer => answer.Player, answer => answer.Answer)) {
+        foreach (var own in answers.GroupBy(answer => answer.Player, answer => answer.Own)) {
             await SendAsync(own.Key, from, language, own);
         }
     }
@@ -303,9 +304,12 @@ public sealed class HotelTexts(
         }
     }
 
-    /// <summary>Sends the answers in messages that are small enough, when the hotel still has the language that they come from and the player still wants this one.</summary>
+    /// <summary>
+    /// Sends the answers in messages that are small enough, when the hotel still has the language that they come from and the player still wants this one.
+    /// An answer is left out when its text is not known any more just before its message goes out.
+    /// </summary>
     /// <param name="from">The language of the hotel when the texts were asked for.</param>
-    private async ValueTask SendAsync(IPlayer player, string from, string language, IEnumerable<TextAnswer> answers)
+    private async ValueTask SendAsync(IPlayer player, string from, string language, IEnumerable<(string? Source, TextAnswer Answer)> answers)
     {
         var now = config.Value;
 
@@ -313,22 +317,29 @@ public sealed class HotelTexts(
             return;
         }
 
-        var (texts, size) = (new List<TextAnswer>(), 0);
+        var (next, size) = (new List<(string? Source, TextAnswer Answer)>(), 0);
 
         foreach (var answer in answers) {
-            var bytes = AnswerBytes + HotelText.JsonBytes(answer.Text);
+            var bytes = AnswerBytes + HotelText.JsonBytes(answer.Answer.Text);
 
-            if (texts.Count > 0 && size + bytes > LargestMessage) {
-                await sender.TrySendAsync(player, new TextsMessage(from, language, texts));
-                (texts, size) = ([], 0);
+            if (size + bytes > LargestMessage) {
+                await SendNextAsync();
+                (next, size) = ([], 0);
             }
 
-            texts.Add(answer);
+            next.Add(answer);
             size += bytes;
         }
 
-        if (texts.Count > 0) {
-            await sender.TrySendAsync(player, new TextsMessage(from, language, texts));
+        await SendNextAsync();
+
+        async ValueTask SendNextAsync()
+        {
+            var texts = next.Where(answer => IsKnown(answer.Answer.Hash, answer.Source)).Select(answer => answer.Answer).ToList();
+
+            if (texts.Count > 0) {
+                await sender.TrySendAsync(player, new TextsMessage(from, language, texts));
+            }
         }
     }
 }
