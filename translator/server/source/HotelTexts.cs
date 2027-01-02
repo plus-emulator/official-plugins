@@ -103,41 +103,49 @@ public sealed class HotelTexts(
         }
 
         var hashes = message.Hashes.Take(_limit.Take(player.Id, message.Hashes.Count, now.PlayerTextsPerMinute)).Distinct();
-        await AnswerAsync(now, player, language, hashes);
+        await AnswerAsync(now, hashes.Select(hash => new TextAsk(player, now.HotelLanguage, language, hash)));
     }
 
     /// <summary>Answers what is saved, and lets the other texts wait for a call.</summary>
-    private async ValueTask AnswerAsync(Config now, IPlayer player, string language, IEnumerable<string> hashes)
+    /// <param name="asks">Each of them is for the languages that the hotel and its player have now.</param>
+    private async ValueTask AnswerAsync(Config now, IEnumerable<TextAsk> asks)
     {
-        var answers = new List<(string? Source, TextAnswer Answer)>();
-        var unanswered = new List<(TextKey Key, string Text)>();
+        var answers = new List<(TextAsk Ask, string? Source, string Text)>();
+        var unanswered = new List<(TextAsk Ask, string Text)>();
 
-        foreach (var hash in hashes) {
-            if (known.Find(hash) is { } text) {
-                unanswered.Add((new TextKey(now.HotelLanguage, language, hash), text));
+        foreach (var ask in asks) {
+            if (known.Find(ask.Hash) is { } text) {
+                unanswered.Add((ask, text));
             }
             else if (known.IsComplete) {
-                answers.Add((null, new TextAnswer(hash, "")));
+                answers.Add((ask, null, ""));
             }
             else if (known.IsReading) {
-                kept.Keep(player, now.HotelLanguage, language, hash);
+                kept.Keep(ask);
             }
         }
 
-        if (await SavedAsync(unanswered.Select(asked => asked.Key.RowId)) is not { } saved) {
+        if (await SavedAsync(unanswered.Select(asked => KeyOf(asked.Ask).RowId).Distinct()) is not { } saved) {
             return;
         }
 
-        var ofPlayer = _next.Where(text => text.Payer == player.Id).Sum(text => (long)text.Characters);
-        var ofAll = _next.Sum(text => (long)text.Characters);
+        // An earlier ask for the same hash can still be kept, and each hash gets one answer.
+        foreach (var ask in answers.Select(answer => answer.Ask).Concat(unanswered.Select(asked => asked.Ask))) {
+            kept.Remove(ask);
+        }
 
-        foreach (var (key, text) in unanswered) {
+        var ofPlayers = _next.GroupBy(text => text.Payer).ToDictionary(texts => texts.Key, texts => texts.Sum(text => (long)text.Characters));
+        var ofAll = ofPlayers.Values.Sum();
+
+        foreach (var (ask, text) in unanswered) {
+            var (key, player) = (KeyOf(ask), ask.Player);
+
             if (saved.TryGetValue(key.RowId, out var translation)) {
                 // The rules can be newer than the row.
-                answers.Add((text, new TextAnswer(key.Hash, HotelText.Check(text, translation) ?? "")));
+                answers.Add((ask, text, HotelText.Check(text, translation) ?? ""));
             }
             else if (_withoutAnswer.Contains(key)) {
-                answers.Add((text, new TextAnswer(key.Hash, "")));
+                answers.Add((ask, text, ""));
             }
             else if (_waiting.TryGetValue(key, out var waiting)) {
                 if (!waiting.Players.Contains(player)) {
@@ -145,19 +153,24 @@ public sealed class HotelTexts(
                 }
             }
             else if (health.Pause == null && _next.Count < MostWaiting) {
+                var ofPlayer = ofPlayers.GetValueOrDefault(player.Id);
                 var outgoing = new Outgoing(key, text, HotelText.Prepare(text), player, clock.GetTimestamp());
 
                 if (CanGo(outgoing, ofPlayer, now) && budget.FitsTextLimits(ofAll + outgoing.Characters)) {
                     _waiting[key] = outgoing;
                     _next.Add(outgoing);
-                    ofPlayer += outgoing.Characters;
+                    ofPlayers[player.Id] = ofPlayer + outgoing.Characters;
                     ofAll += outgoing.Characters;
                 }
             }
         }
 
-        await SendAsync(player, now.HotelLanguage, language, answers);
+        foreach (var own in answers.GroupBy(answer => (answer.Ask.Player, answer.Ask.From, answer.Ask.Language), answer => (answer.Source, new TextAnswer(answer.Ask.Hash, answer.Text)))) {
+            await SendAsync(own.Key.Player, own.Key.From, own.Key.Language, own);
+        }
     }
+
+    private static TextKey KeyOf(TextAsk ask) => new(ask.From, ask.Language, ask.Hash);
 
     public async ValueTask RunAsync(CancellationToken cancellation)
     {
@@ -170,11 +183,11 @@ public sealed class HotelTexts(
 
     private async ValueTask AnswerKeptAsync()
     {
-        foreach (var (ask, hashes) in kept.TakeAll().SelectMany(ask => ask.Hashes.Chunk(MostHashes).Select(hashes => (ask, hashes)))) {
+        foreach (var asks in kept.TakeAll().Chunk(MostHashes)) {
             var now = config.Value;
 
-            if (now.TextConnection != null && ask.Player.IsOnline && now.HotelLanguage == ask.From && now.LanguageOf(ask.Player) == ask.Language) {
-                await AnswerAsync(now, ask.Player, ask.Language, hashes);
+            if (now.TextConnection != null) {
+                await AnswerAsync(now, asks.Where(ask => ask.Player.IsOnline && now.HotelLanguage == ask.From && now.LanguageOf(ask.Player) == ask.Language));
             }
         }
     }

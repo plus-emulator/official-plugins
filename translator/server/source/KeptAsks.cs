@@ -2,10 +2,10 @@ using Plus.Plugin;
 
 namespace Translator;
 
-/// <summary>What a player asked for while the texts of the hotel were read.</summary>
+/// <summary>A hash that a player asked for.</summary>
 /// <param name="From">The language of the hotel at that time.</param>
 /// <param name="Language">The language of the player at that time.</param>
-public sealed record KeptAsk(IPlayer Player, string From, string Language, HashSet<string> Hashes);
+public sealed record TextAsk(IPlayer Player, string From, string Language, string Hash);
 
 /// <summary>Keeps the hashes that were not found while the texts of the hotel were read. Only code on the plugin's queue uses it.</summary>
 public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
@@ -13,54 +13,45 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
     /// <summary>For all players together, so that they fit in the memory of the plugin.</summary>
     private const int MostHashes = 10_000;
 
-    private readonly Dictionary<PlayerId, KeptAsk> _asks = [];
-    private int _hashes;
+    // With the number of each ask, because a dictionary does not keep the order after a removal.
+    private readonly Dictionary<(PlayerId Player, string Hash), (TextAsk Ask, long Number)> _asks = [];
+    private long _asked;
 
     public ValueTask HandleAsync(PlayerLoggedOut e, EventContext context)
     {
-        Drop(e.Player.Id);
+        foreach (var key in _asks.Keys.Where(key => key.Player == e.Player.Id)) {
+            _asks.Remove(key);
+        }
 
         return ValueTask.CompletedTask;
     }
 
-    public void Keep(IPlayer player, string from, string language, string hash)
+    /// <summary>An ask that is kept already stays in its place. One for another language takes the place of the older one.</summary>
+    public void Keep(TextAsk ask)
     {
-        if (_asks.TryGetValue(player.Id, out var ask) && (ask.From, ask.Language) != (from, language)) {
-            Drop(player.Id);
-            ask = null;
-        }
+        var key = (ask.Player.Id, ask.Hash);
 
-        if (_hashes == MostHashes) {
+        if (_asks.TryGetValue(key, out var kept) && kept.Ask == ask) {
             return;
         }
 
-        if (ask == null) {
-            _asks[player.Id] = ask = new KeptAsk(player, from, language, []);
-        }
+        _asks.Remove(key);
 
-        if (ask.Hashes.Add(hash)) {
-            _hashes++;
+        if (_asks.Count < MostHashes) {
+            _asks[key] = (ask, _asked++);
         }
     }
 
-    public IReadOnlyList<KeptAsk> TakeAll()
+    public void Remove(TextAsk ask) => _asks.Remove((ask.Player.Id, ask.Hash));
+
+    /// <summary>Gives everything that is kept, in the order of the asks, and keeps it no longer.</summary>
+    public IReadOnlyList<TextAsk> TakeAll()
     {
-        var asks = _asks.Values.ToList();
+        var asks = _asks.Values.OrderBy(kept => kept.Number).Select(kept => kept.Ask).ToList();
         Clear();
 
         return asks;
     }
 
-    public void Clear()
-    {
-        _asks.Clear();
-        _hashes = 0;
-    }
-
-    private void Drop(PlayerId player)
-    {
-        if (_asks.Remove(player, out var ask)) {
-            _hashes -= ask.Hashes.Count;
-        }
-    }
+    public void Clear() => _asks.Clear();
 }
