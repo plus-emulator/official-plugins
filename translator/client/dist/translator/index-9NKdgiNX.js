@@ -36,21 +36,23 @@ f = 500, p = 14, m = (e) => {
 	Shout: "shout",
 	Whisper: "whisper"
 }, g = (e, t) => e.userId === t.sender && e.text === t.text && e.kind === h[t.kind], _ = (e) => {
-	let t = m(e), n = m(e), r = !1, i = () => {
+	let t = m(e), n = m(e), r = !1, i = (t, { translation: n }) => {
+		n && e.chat.lines.setText(t.id, n);
+	}, a = () => {
 		t.clear(), n.clear();
 	};
-	return e.events.on("room.entered", i), e.events.on("room.left", i), e.events.on("chat.received", (i) => {
+	return e.events.on("room.entered", a), e.events.on("room.left", a), e.events.on("chat.received", (e) => {
 		if (!r) return;
-		let a = n.take((e) => g(i, e));
-		a ? e.chat.lines.setText(i.id, a.translation) : t.add(i);
+		let a = n.take((t) => g(e, t));
+		a ? i(e, a) : t.add(e);
 	}), {
 		setOn: (e) => {
-			r = e, e || i();
+			r = e, e || a();
 		},
-		translate: (i) => {
-			if (!r || i.room !== e.state.room.get()?.roomId) return;
-			let a = t.take((e) => g(e, i));
-			a ? e.chat.lines.setText(a.id, i.translation) : n.add(i);
+		translate: (a) => {
+			if (!r || a.room !== e.state.room.get()?.roomId) return;
+			let o = t.take((e) => g(e, a));
+			o ? i(o, a) : n.add(a);
 		}
 	};
 }, 
@@ -156,7 +158,7 @@ te = 300, D = 500, O = [
 				let e = y(i), c = t.get(a, e);
 				c === void 0 ? o.has(e) || (o.set(e, i), s[+!!n].push(e)) : r.push([i, c]);
 			}
-			f(r), d();
+			f(r);
 		},
 		answer: ({ hotelLanguage: e, language: n, texts: s }) => {
 			if (e !== r || n !== i) return;
@@ -179,7 +181,9 @@ te = 300, D = 500, O = [
 	};
 }, N = (e) => {
 	let t = ee(e), n = A(e, () => r?.askNext()), r = null, i = [], a = [];
-	return e.hotelTexts.onMissing((e) => r ? r.add(e) : i.push(...e)), {
+	return e.hotelTexts.onMissing((e) => {
+		r ? (r.add(e), r.askNext()) : i.push(...e);
+	}), {
 		setState: ({ mode: o, language: s, hotelLanguage: c, textsPerMinute: l }) => {
 			n.limit(l);
 			let u = (o === "Ui" || o === "Both") && c !== "" && s !== c ? s : null;
@@ -189,7 +193,7 @@ te = 300, D = 500, O = [
 				return;
 			}
 			let d = i.reverse(), f = a.reverse();
-			i = [], a = [], r = M(e, t, n, c, u), r.add(d), r.add(f, !0);
+			i = [], a = [], r = M(e, t, n, c, u), r.add(f, !0), r.add(d), r.askNext();
 		},
 		answer: (e) => r?.answer(e)
 	};
@@ -232,7 +236,7 @@ re = [
 	"Talk",
 	"Shout",
 	"Whisper"
-], L = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, R = /^[0-9a-f]{16}$/, z = 1e3, B = (e) => typeof e == "object" && e ? e : {}, V = (e) => typeof e == "string" && L.test(e), H = (e) => Number.isSafeInteger(e) && e > 0, U = (e) => typeof e == "string" && e.length > 0 && e.length <= z, W = (e) => {
+], L = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, R = /^[0-9a-f]{16}$/, z = 1e3, B = (e) => typeof e == "object" && e ? e : {}, V = (e) => typeof e == "string" && L.test(e), H = (e) => Number.isSafeInteger(e) && e > 0, U = (e) => typeof e == "string" && e.length <= z, W = (e) => {
 	let { mode: t, languages: n, language: r, chat: i, hotelLanguage: a, picked: o, textsPerMinute: s } = B(e);
 	if (!re.includes(t) || !Array.isArray(n) || !n.every(V) || typeof i != "boolean") return null;
 	let c = (e) => V(e) && n.includes(e) ? e : "";
@@ -247,7 +251,7 @@ re = [
 	};
 }, G = (e) => {
 	let { sender: t, room: n, kind: r, text: i, translation: a } = B(e);
-	return !H(t) || !H(n) || !I.includes(r) || !U(i) || !U(a) ? null : {
+	return !H(t) || !H(n) || !I.includes(r) || !((e) => U(e) && e.length > 0)(i) || !U(a) ? null : {
 		sender: t,
 		room: n,
 		kind: r,

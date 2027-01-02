@@ -97,7 +97,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
         hotelLanguage,
         language,
         askNext,
-        /** Takes the texts to translate. `isAgain` is for texts that an earlier session asked for. */
+        /** Takes the texts to translate, for the next `askNext`. `isAgain` is for texts that an earlier session asked for. */
         add: (sources: string[], isAgain = false) => {
             const known: [string, string][] = [];
 
@@ -115,7 +115,6 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
             }
 
             show(known);
-            askNext();
         },
         answer: ({ hotelLanguage: from, language: to, texts }: TextsMessage) => {
             if (from !== hotelLanguage || to !== language) return;
@@ -164,7 +163,15 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
     let asked: string[] = [];
 
     // Volt reports a text once, so the texts that come while nothing is translated are kept for later.
-    volt.hotelTexts.onMissing((texts) => (session ? session.add(texts) : drawn.push(...texts)));
+    volt.hotelTexts.onMissing((texts) => {
+        if (!session) {
+            drawn.push(...texts);
+            return;
+        }
+
+        session.add(texts);
+        session.askNext();
+    });
 
     return {
         setState: ({ mode, language, hotelLanguage, textsPerMinute }: StateMessage) => {
@@ -192,8 +199,10 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
             drawn = [];
             asked = [];
             session = startSession(volt, cache, pace, hotelLanguage, wanted);
-            session.add(newestFirst);
+            // Volt can report a text again that was asked for before, so those go first.
             session.add(again, true);
+            session.add(newestFirst);
+            session.askNext();
         },
         answer: (message: TextsMessage) => session?.answer(message)
     };

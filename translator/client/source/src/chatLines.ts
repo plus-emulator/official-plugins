@@ -50,6 +50,11 @@ export const createChatLines = (volt: VoltPluginApi) => {
     const translations = createWaiting<Translation>(volt);
     let isOn = false;
 
+    /** An empty translation is for a line that must stay as it is. It still belongs to its line, so that no other translation goes there. */
+    const show = (line: Line, { translation }: Translation) => {
+        if (translation) volt.chat.lines.setText(line.id, translation);
+    };
+
     const clear = () => {
         lines.clear();
         translations.clear();
@@ -62,7 +67,7 @@ export const createChatLines = (volt: VoltPluginApi) => {
 
         const translation = translations.take((waiting) => belongTogether(line, waiting));
 
-        if (translation) volt.chat.lines.setText(line.id, translation.translation);
+        if (translation) show(line, translation);
         else lines.add(line);
     });
 
@@ -77,7 +82,7 @@ export const createChatLines = (volt: VoltPluginApi) => {
 
             const line = lines.take((waiting) => belongTogether(waiting, translation));
 
-            if (line) volt.chat.lines.setText(line.id, translation.translation);
+            if (line) show(line, translation);
             else translations.add(translation);
         }
     };

@@ -10,7 +10,8 @@ const LONGEST_LINE = 1_000;
 const fieldsOf = (body: unknown) => (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
 const isCode = (value: unknown): value is string => typeof value === 'string' && LANGUAGE_CODE.test(value);
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
-const isLine = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= LONGEST_LINE;
+const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= LONGEST_LINE;
+const isLine = (value: unknown): value is string => isText(value) && value.length > 0;
 
 /** Each function gives null for a message that is not as the server part writes it. */
 export const readState = (body: unknown): StateMessage | null => {
@@ -37,7 +38,7 @@ export const readState = (body: unknown): StateMessage | null => {
 export const readLine = (body: unknown): Omit<LineMessage, 'from'> | null => {
     const { sender, room, kind, text, translation } = fieldsOf(body);
 
-    if (!isId(sender) || !isId(room) || !CHAT_KINDS.includes(kind as string) || !isLine(text) || !isLine(translation)) return null;
+    if (!isId(sender) || !isId(room) || !CHAT_KINDS.includes(kind as string) || !isLine(text) || !isText(translation)) return null;
 
     return { sender, room, kind: kind as LineMessage['kind'], text, translation };
 };
