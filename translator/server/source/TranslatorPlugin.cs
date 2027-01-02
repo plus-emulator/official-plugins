@@ -20,6 +20,8 @@ public class TranslatorPlugin : PluginBase
     {
         var translations = context.Services.GetRequiredService<Translations>();
         var known = _known = context.Services.GetRequiredService<KnownTexts>();
+        var kept = context.Services.GetRequiredService<KeptAsks>();
+        var config = context.Services.GetRequiredService<CurrentConfig>();
         var queue = context.Services.GetRequiredService<IPluginQueue>();
         _budget = context.Services.GetRequiredService<Budget>();
         await _budget.LoadAsync();
@@ -29,6 +31,10 @@ public class TranslatorPlugin : PluginBase
         ValueTask FollowSettingsAsync()
         {
             known.Refresh();
+
+            if (config.Value.TextConnection == null) {
+                kept.Clear();
+            }
 
             return translations.RefreshAsync();
         }

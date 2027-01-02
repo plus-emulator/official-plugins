@@ -51,6 +51,9 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
     public bool IsLoading => _loading != null;
 
+    /// <summary>True while a load runs, and while the catalogue is closed until the next one. False when the catalogue could not be read.</summary>
+    public bool IsReading => _files != null && (IsLoading || !IsCatalogueInUse && !IsCatalogueMissing);
+
     /// <summary>False while a text that is not found can still come, because something is not read.</summary>
     public bool IsComplete => !IsLoading && IsCatalogueInUse && _loaded.Failed.Count == 0;
 

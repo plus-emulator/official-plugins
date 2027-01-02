@@ -11,6 +11,7 @@ namespace Translator;
 public sealed class HotelTexts(
     CurrentConfig config,
     KnownTexts known,
+    KeptAsks kept,
     AzureTranslator azure,
     Budget budget,
     ServiceHealth health,
@@ -102,6 +103,12 @@ public sealed class HotelTexts(
         }
 
         var hashes = message.Hashes.Take(_limit.Take(player.Id, message.Hashes.Count, now.PlayerTextsPerMinute)).Distinct();
+        await AnswerAsync(now, player, language, hashes);
+    }
+
+    /// <summary>Answers what is saved, and lets the other texts wait for a call.</summary>
+    private async ValueTask AnswerAsync(Config now, IPlayer player, string language, IEnumerable<string> hashes)
+    {
         var answers = new List<(string? Source, TextAnswer Answer)>();
         var unanswered = new List<(TextKey Key, string Text)>();
 
@@ -111,6 +118,9 @@ public sealed class HotelTexts(
             }
             else if (known.IsComplete) {
                 answers.Add((null, new TextAnswer(hash, "")));
+            }
+            else if (known.IsReading) {
+                kept.Keep(player, now.HotelLanguage, language, hash);
             }
         }
 
@@ -149,11 +159,31 @@ public sealed class HotelTexts(
         await SendAsync(player, now.HotelLanguage, language, answers);
     }
 
+    public async ValueTask RunAsync(CancellationToken cancellation)
+    {
+        if (!known.IsReading) {
+            await AnswerKeptAsync();
+        }
+
+        SendWaiting();
+    }
+
+    private async ValueTask AnswerKeptAsync()
+    {
+        foreach (var (ask, hashes) in kept.TakeAll().SelectMany(ask => ask.Hashes.Chunk(MostHashes).Select(hashes => (ask, hashes)))) {
+            var now = config.Value;
+
+            if (now.TextConnection != null && ask.Player.IsOnline && now.HotelLanguage == ask.From && now.LanguageOf(ask.Player) == ask.Language) {
+                await AnswerAsync(now, ask.Player, ask.Language, hashes);
+            }
+        }
+    }
+
     /// <summary>
     /// Sends the waiting texts to Azure. A text that does not fit in this minute stays for a later run, but not for ever.
     /// Other texts that no call can take are forgotten, and the client asks for them again.
     /// </summary>
-    public ValueTask RunAsync(CancellationToken cancellation)
+    private void SendWaiting()
     {
         var now = config.Value;
         var connection = health.Pause == null ? now.TextConnection : null;
@@ -190,8 +220,6 @@ public sealed class HotelTexts(
                 texts.ForEach(Forget);
             }
         }
-
-        return ValueTask.CompletedTask;
     }
 
     /// <summary>False for a text that is too long for any minute, or that does not fit in the day of its player.</summary>
