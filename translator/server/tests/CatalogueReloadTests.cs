@@ -323,6 +323,30 @@ public sealed class CatalogueReloadTests
     }
 
     [Fact]
+    public async Task ALoadThatReadsTheCataloguePagesEndsAfterThePluginStopped()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, "");
+        var catalogue = CatalogueOf(hotel);
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        catalogue.Hold();
+        hotel.LoadCatalog(Summer());
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(hotel, () => catalogue.HeldReads == 1, "the read of the pages");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.AskAsync(hans, "Summer chairs");
+        var (answers, calls) = (hans.TextAnswers().Count, azure.TranslateCalls.Count);
+
+        await hotel.StopAsync();
+        catalogue.Release();
+
+        // A stopped plugin's queue runs nothing any more, so the load must end without it.
+        await known.IdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal((answers, calls), (hans.TextAnswers().Count, azure.TranslateCalls.Count));
+        Assert.Null(known.Find(HashOf("Summer chairs")));
+    }
+
+    [Fact]
     public async Task ANewCatalogueIsReadWithoutAWarningAndDoesNotCountAsMissing()
     {
         await using var azure = new FakeAzure();
