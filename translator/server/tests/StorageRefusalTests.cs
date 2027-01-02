@@ -24,13 +24,16 @@ public sealed class StorageFaults
     /// <summary>This many reads of saved hotel texts from now on fail.</summary>
     public int TextReadsToRefuse { get; set; }
 
+    /// <summary>A read of saved hotel texts fails when it asks for the text of one of these hashes.</summary>
+    public HashSet<string> RefusedTexts { get; } = [];
+
     /// <summary>The reads of this row class, also those that failed.</summary>
     public int ReadsOf<TRow>() => _reads.Count(row => row == typeof(TRow));
 
     /// <summary>The writes of this row class, also those that failed.</summary>
     public int WritesOf<TRow>() => _writes.Count(row => row == typeof(TRow));
 
-    public ValueTask<T> Read<TRow, T>(Func<ValueTask<T>> read)
+    public ValueTask<T> Read<TRow, T>(Func<ValueTask<T>> read, IEnumerable<object>? keys = null)
     {
         _reads.Add(typeof(TRow));
 
@@ -40,7 +43,10 @@ public sealed class StorageFaults
             return ValueTask.FromException<T>(Refusal());
         }
 
-        return RefusedReads.Contains(typeof(TRow)) ? ValueTask.FromException<T>(Refusal()) : read();
+        var isRefused = RefusedReads.Contains(typeof(TRow))
+            || typeof(TRow) == typeof(TextRow) && (keys?.Any(key => RefusedTexts.Any(hash => $"{key}".Contains(hash))) ?? false);
+
+        return isRefused ? ValueTask.FromException<T>(Refusal()) : read();
     }
 
     public ValueTask<T> Write<TRow, T>(Func<ValueTask<T>> write)
@@ -67,7 +73,12 @@ public sealed class RefusingTable<TRow>(ITable<TRow> table, StorageFaults faults
 {
     public ValueTask<TRow?> GetAsync(params object[] key) => faults.Read<TRow, TRow?>(() => table.GetAsync(key));
 
-    public ValueTask<IReadOnlyList<TRow>> GetManyAsync(IEnumerable<object> keys) => faults.Read<TRow, IReadOnlyList<TRow>>(() => table.GetManyAsync(keys));
+    public ValueTask<IReadOnlyList<TRow>> GetManyAsync(IEnumerable<object> keys)
+    {
+        var asked = keys.ToList();
+
+        return faults.Read<TRow, IReadOnlyList<TRow>>(() => table.GetManyAsync(asked), asked);
+    }
 
     public ValueTask<IReadOnlyList<TRow>> RangeAsync<TValue>(Expression<Func<TRow, TValue>> column, TValue from, TValue to, int limit, bool descending = false) =>
         faults.Read<TRow, IReadOnlyList<TRow>>(() => table.RangeAsync(column, from, to, limit, descending));
