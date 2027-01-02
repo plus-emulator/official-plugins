@@ -15,6 +15,8 @@ public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
 
     public Exception? PagesError { get; set; }
 
+    public Exception? RevisionError { get; set; }
+
     public int HeldReads => Volatile.Read(ref _heldReads);
 
     /// <summary>The reads of the pages from now on take the pages that the hotel has then, and hand them over after <see cref="Release"/>.</summary>
@@ -44,7 +46,7 @@ public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
         return pages;
     }
 
-    public ValueTask<int> RevisionAsync() => hotel.RevisionAsync();
+    public ValueTask<int> RevisionAsync() => RevisionError is { } error ? ValueTask.FromException<int>(error) : hotel.RevisionAsync();
 }
 
 /// <summary>The clock of the hotel, whose passed time a test can let jump without running the jobs of that time.</summary>
@@ -89,12 +91,14 @@ public sealed class CatalogueReloadTests
 
     private static void JumpToTheNextTryOfAFile(FakeHotel hotel) => ((JumpingClock)hotel.Services.GetRequiredService<TimeProvider>()).Jump += TimeSpan.FromMinutes(10);
 
-    private static async Task WaitUntilAsync(Func<bool> condition, string what)
+    /// <summary>Waits for something that a load does, and runs the queue meanwhile, because a load can wait for the queue.</summary>
+    private static async Task WaitUntilAsync(FakeHotel hotel, Func<bool> condition, string what)
     {
         var clock = Stopwatch.StartNew();
 
         while (!condition()) {
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"Waited too long for {what}.");
+            await TakeOverAsync(hotel);
             await Task.Delay(10);
         }
     }
@@ -147,7 +151,7 @@ public sealed class CatalogueReloadTests
         JumpToTheNextTryOfAFile(hotel);
         hotel.LoadCatalog(Summer(Staff));
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
-        await WaitUntilAsync(() => files.RequestsFor("/late.json") == 2, "the file to be read again");
+        await WaitUntilAsync(hotel, () => files.RequestsFor("/late.json") == 2, "the file to be read again");
 
         Assert.Equal([null, null, Translated(FileText), null],
             await AskNowAsync(hotel, "Kurt", "Summer chairs", "For warm days.", FileText, "Not a text of the hotel"));
@@ -184,7 +188,7 @@ public sealed class CatalogueReloadTests
         (first.Status, second.Status) = (200, 200);
         JumpToTheNextTryOfAFile(hotel);
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
-        await WaitUntilAsync(() => files.RequestsFor("/first.json") == 2, "the first file to be read again");
+        await WaitUntilAsync(hotel, () => files.RequestsFor("/first.json") == 2, "the first file to be read again");
 
         hotel.LoadCatalog(Summer(Staff), Beach);
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
@@ -194,7 +198,7 @@ public sealed class CatalogueReloadTests
 
         // The load hands the first file over, which must not bring the old catalogue back.
         first.Held.SetResult();
-        await WaitUntilAsync(() => files.RequestsFor("/second.json") == 2, "the second file to be read again");
+        await WaitUntilAsync(hotel, () => files.RequestsFor("/second.json") == 2, "the second file to be read again");
         await TakeOverAsync(hotel);
 
         Assert.Equal([null, Translated(FileText)], await AskNowAsync(hotel, "Gina", "Summer chairs", FileText));
@@ -224,7 +228,7 @@ public sealed class CatalogueReloadTests
         catalogue.Hold();
         hotel.LoadCatalog(new CatalogPageInfo(5, -1, "Winter chairs", []));
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
-        await WaitUntilAsync(() => catalogue.HeldReads == 1, "the read of the pages");
+        await WaitUntilAsync(hotel, () => catalogue.HeldReads == 1, "the read of the pages");
 
         Assert.Equal([null, Translated(FileText)], await AskNowAsync(hotel, "Kurt", "Summer chairs", FileText));
 
@@ -232,7 +236,7 @@ public sealed class CatalogueReloadTests
         hotel.LoadCatalog(new CatalogPageInfo(5, -1, "Winter chairs", [], Staff), Beach);
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
         catalogue.Release();
-        await hotel.Services.GetRequiredService<KnownTexts>().IdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await hotel.WaitWithQueueAsync(hotel.Services.GetRequiredService<KnownTexts>().IdleAsync);
         await TakeOverAsync(hotel);
 
         Assert.NotEqual("Winterstühle", (await AskNowAsync(hotel, "Gina", "Winter chairs")).Single());
@@ -242,6 +246,80 @@ public sealed class CatalogueReloadTests
         var lena = await hotel.JoinAsync("Lena", "de");
         Assert.Equal(["", Translated("Beach chairs")], await hotel.TranslateTextsAsync(lena, "Winter chairs", "Beach chairs"));
         AssertNoCatalogueWarning(hotel);
+    }
+
+    [Fact]
+    public async Task PagesThatWereAskedForBeforeACheckFailedDoNotBringTheirTextsBack()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, "");
+        var catalogue = CatalogueOf(hotel);
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+        var hans = await hotel.JoinAsync("Hans", "de");
+        Assert.Equal([Translated("Summer chairs")], await hotel.TranslateTextsAsync(hans, "Summer chairs"));
+
+        // The read of a catalogue in which the page is still open takes long.
+        catalogue.Hold();
+        hotel.LoadCatalog(Summer());
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(hotel, () => catalogue.HeldReads == 1, "the read of the pages");
+
+        // The page is closed, and the check that would see that fails.
+        hotel.LoadCatalog(Summer(Staff));
+        catalogue.RevisionError = new PluginCallException(CallError.RateLimited, "Too many calls.");
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        catalogue.RevisionError = null;
+        catalogue.Release();
+        await hotel.WaitWithQueueAsync(hotel.Services.GetRequiredService<KnownTexts>().IdleAsync);
+
+        Assert.NotEqual(Translated("Summer chairs"), (await AskNowAsync(hotel, "Kurt", "Summer chairs")).Single());
+
+        await hotel.PassMinutesAsync(1);
+
+        var gina = await hotel.JoinAsync("Gina", "de");
+        Assert.Equal([""], await hotel.TranslateTextsAsync(gina, "Summer chairs"));
+    }
+
+    [Fact]
+    public async Task ARevisionThatALoadSeesClosesTheCatalogueTextsBeforeThePagesArrive()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var late = files.Add("/late.json", HotelJson.Flat("Late words"));
+        late.Status = 500;
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, $"{files.Address("/late.json")} {files.Texts("/good.json", FileText)}");
+        var catalogue = CatalogueOf(hotel);
+        var budget = hotel.Services.GetRequiredService<Budget>();
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+        var hans = await hotel.JoinAsync("Hans", "de");
+        Assert.Equal([Translated("Summer chairs"), Translated(FileText)], await hotel.TranslateTextsAsync(hans, "Summer chairs", FileText));
+
+        // The file is tried again while the catalogue is still the same.
+        late.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        late.Status = 200;
+        JumpToTheNextTryOfAFile(hotel);
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await WaitUntilAsync(hotel, () => files.RequestsFor("/late.json") == 2, "the file to be read again");
+
+        // Then the page is closed, and the load is the first to see that.
+        catalogue.Hold();
+        hotel.LoadCatalog(Summer(Staff));
+        late.Held.SetResult();
+        await WaitUntilAsync(hotel, () => catalogue.HeldReads == 1, "the read of the pages");
+        var sent = budget.Month.TextCharacters;
+
+        // Only the caption has a saved translation, so the text of the page would go to Azure.
+        Assert.Equal([null, null, Translated(FileText)], await AskNowAsync(hotel, "Kurt", "Summer chairs", "For warm days.", FileText));
+        Assert.Equal(sent, budget.Month.TextCharacters);
+        AssertNoCatalogueWarning(hotel);
+
+        catalogue.Release();
+        await hotel.PassMinutesAsync(1);
+
+        var gina = await hotel.JoinAsync("Gina", "de");
+        Assert.Equal(["", "", Translated(FileText)], await hotel.TranslateTextsAsync(gina, "Summer chairs", "For warm days.", FileText));
     }
 
     [Fact]
@@ -257,7 +335,7 @@ public sealed class CatalogueReloadTests
         catalogue.Hold();
         hotel.LoadCatalog(Beach);
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
-        await WaitUntilAsync(() => catalogue.HeldReads == 1, "the read of the pages");
+        await WaitUntilAsync(hotel, () => catalogue.HeldReads == 1, "the read of the pages");
 
         Assert.Empty(hotel.Warnings());
         await AssertCatalogueNotMissingAsync(hotel, staff);
@@ -294,7 +372,7 @@ public sealed class CatalogueReloadTests
 
         hotel.LoadCatalog(new CatalogPageInfo(3, -1, "Summer chairs", [], Staff), Beach);
         await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
-        await hotel.Services.GetRequiredService<KnownTexts>().IdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await hotel.WaitWithQueueAsync(hotel.Services.GetRequiredService<KnownTexts>().IdleAsync);
         await TakeOverAsync(hotel);
         azure.Release();
         await hotel.SettleTextsAsync();

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,18 +48,33 @@ internal static class TextHotels
         return hotel;
     }
 
+    /// <summary>Waits for work beside the plugin's queue and runs the queue meanwhile, because that work can wait for the queue.</summary>
+    /// <param name="work">Gives the task of the work that runs now, which can be another one after the queue ran.</param>
+    public static async Task WaitWithQueueAsync(this FakeHotel hotel, Func<Task> work)
+    {
+        var clock = Stopwatch.StartNew();
+
+        while (!work().IsCompleted) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), "The work beside the plugin's queue did not end.");
+            await hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
+            await Task.Delay(1);
+        }
+
+        await work();
+    }
+
     /// <summary>Lets waiting texts go out and waits for the downloads and calls beside the plugin's queue.</summary>
     public static async Task SettleTextsAsync(this FakeHotel hotel)
     {
         var texts = hotel.Services.GetRequiredService<HotelTexts>();
 
         for (var pass = 0; pass < 4; pass++) {
-            await texts.IdleAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            await hotel.WaitWithQueueAsync(texts.IdleAsync);
             await hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
             await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
         }
 
-        await texts.IdleAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        await hotel.WaitWithQueueAsync(texts.IdleAsync);
         await hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
     }
 
@@ -123,7 +139,7 @@ internal static class TextHotels
 
         for (var pass = 0; pass < 4; pass++) {
             try {
-                await texts.IdleAsync().WaitAsync(TimeSpan.FromSeconds(60));
+                await hotel.WaitWithQueueAsync(texts.IdleAsync);
             }
             catch (InvalidOperationException) {
                 // The error that the test made.
