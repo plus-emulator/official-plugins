@@ -84,6 +84,9 @@ public sealed class HotelTexts(
     // The part of them that no call has yet, in the order of the asks.
     private List<Outgoing> _next = [];
 
+    // The number of loads when the kept asks were compared with the known texts last.
+    private int _keptFor;
+
     // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
     private readonly HashSet<TextKey> _withoutAnswer = [];
 
@@ -107,12 +110,14 @@ public sealed class HotelTexts(
             .ToList();
 
         // The first player who asked for a text pays for it, so the kept asks go first as soon as their texts are known.
-        var earlier = kept.For(hash => known.Find(hash) != null);
-        await AnswerKeptAsync(earlier);
+        if (asks.Count == 0 || await AnswerKeptAsync() is not { } handled) {
+            return;
+        }
+
         now = config.Value;
 
         if (now.TextConnection != null) {
-            await AnswerAsync(now, asks.Except(earlier).Where(ask => IsWanted(ask, now)).ToList());
+            await AnswerAsync(now, asks.Except(handled).Where(ask => IsWanted(ask, now)).ToList());
         }
     }
 
@@ -121,7 +126,8 @@ public sealed class HotelTexts(
 
     /// <summary>Answers what is saved, and lets the other texts wait for a call.</summary>
     /// <param name="asks">Each of them is for the languages that the hotel and its player have now.</param>
-    private async ValueTask AnswerAsync(Config now, IEnumerable<TextAsk> asks)
+    /// <returns>False when storage refuses. Then no ask is handled.</returns>
+    private async ValueTask<bool> AnswerAsync(Config now, IEnumerable<TextAsk> asks)
     {
         var answers = new List<(TextAsk Ask, string? Source, string Text)>();
         var unanswered = new List<(TextAsk Ask, string Text)>();
@@ -139,7 +145,7 @@ public sealed class HotelTexts(
         }
 
         if (await SavedAsync(unanswered.Select(asked => KeyOf(asked.Ask).RowId).Distinct()) is not { } saved) {
-            return;
+            return false;
         }
 
         // An earlier ask for the same hash can still be kept, and each hash gets one answer.
@@ -181,6 +187,8 @@ public sealed class HotelTexts(
         foreach (var own in answers.GroupBy(answer => (answer.Ask.Player, answer.Ask.From, answer.Ask.Language), answer => (answer.Source, new TextAnswer(answer.Ask.Hash, answer.Text)))) {
             await SendAsync(own.Key.Player, own.Key.From, own.Key.Language, own);
         }
+
+        return true;
     }
 
     private static TextKey KeyOf(TextAsk ask) => new(ask.From, ask.Language, ask.Hash);
@@ -188,21 +196,39 @@ public sealed class HotelTexts(
     public async ValueTask RunAsync(CancellationToken cancellation)
     {
         if (!known.IsReading) {
-            await AnswerKeptAsync(kept.TakeAll());
+            await AnswerKeptAsync();
         }
 
         SendWaiting();
     }
 
-    private async ValueTask AnswerKeptAsync(IReadOnlyList<TextAsk> earlier)
+    /// <summary>Handles the kept asks whose texts are known by now, and all of them when nothing is read any more.</summary>
+    /// <returns>These asks, or null when storage refuses. Then the others stay kept for a later try.</returns>
+    private async ValueTask<IReadOnlyList<TextAsk>?> AnswerKeptAsync()
     {
-        foreach (var asks in earlier.Chunk(MostHashes)) {
+        var (loads, isReading) = (known.Loads, known.IsReading);
+
+        if (kept.Count == 0 || isReading && loads == _keptFor) {
+            return [];
+        }
+
+        var ready = kept.For(hash => !isReading || known.Find(hash) != null);
+
+        foreach (var asks in ready.Chunk(MostHashes)) {
             var now = config.Value;
 
-            if (now.TextConnection != null) {
-                await AnswerAsync(now, asks.Where(ask => IsWanted(ask, now)));
+            if (now.TextConnection != null && !await AnswerAsync(now, asks.Where(ask => IsWanted(ask, now)))) {
+                return null;
             }
         }
+
+        _keptFor = loads;
+
+        if (!isReading) {
+            kept.Clear();
+        }
+
+        return ready;
     }
 
     /// <summary>

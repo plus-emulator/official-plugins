@@ -73,6 +73,9 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
     }
 
+    /// <summary>Goes up when other texts are in use. A text that was not found stays unknown as long as this is the same.</summary>
+    public int Loads { get; private set; }
+
     public int Count => TextsInUse.Count;
 
     /// <summary>The number of files whose texts are known.</summary>
@@ -110,7 +113,8 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
 
         Stop();
-        (_files, _loaded, _isFull) = (files, Loaded.Nothing, false);
+        (_files, _isFull) = (files, false);
+        Use(Loaded.Nothing);
 
         if (files == null) {
             return;
@@ -125,6 +129,12 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
 
         Load(ReadableFiles);
+    }
+
+    private void Use(Loaded loaded)
+    {
+        _loaded = loaded;
+        Loads++;
     }
 
     /// <summary>Ends the load that runs. What it still hands over is not used.</summary>
@@ -190,7 +200,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
                 {
                     WarnOfFailed(loaded.Failed);
                     WarnWhenFull(loaded.Files);
-                    _loaded = loaded;
+                    Use(loaded);
                 });
             }
 
@@ -260,7 +270,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     {
         log.Warning($"Reading the hotel texts ended with an unexpected error ({error}). The plugin tries it again within about {FileRetry.TotalMinutes} minutes.");
         var failed = files.Except(_loaded.Failed.Select(earlier => earlier.File)).Select(file => new FailedFile(file, "an unexpected error"));
-        _loaded = _loaded with { Failed = [.. _loaded.Failed, .. failed] };
+        Use(_loaded with { Failed = [.. _loaded.Failed, .. failed] });
         Close();
         Miss();
         End(files);
@@ -355,7 +365,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
             await OnQueueAsync(loading, () =>
             {
-                _loaded = before with { Catalogue = texts.Parts[^1], Closings = closings };
+                Use(before with { Catalogue = texts.Parts[^1], Closings = closings });
                 End(files);
 
                 if (IsCatalogueInUse) {

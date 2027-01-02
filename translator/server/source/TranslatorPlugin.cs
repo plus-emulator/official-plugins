@@ -44,6 +44,8 @@ public class TranslatorPlugin : PluginBase
 
     public override ValueTask StopAsync(CancellationToken cancellation)
     {
+        // First, because a call that waits for a thread can start at any moment.
+        _budget?.GiveBackUnsent();
         _sender?.Stop();
         _known?.Stop();
 

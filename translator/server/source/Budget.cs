@@ -189,16 +189,20 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         }
     }
 
-    /// <summary>
-    /// Gives back the calls that did not start, counts the open calls that get their answer now, and saves. The others count as reserved, also when the emulator ends the process during the wait.
-    /// The answers that the calls post to the queue run only after the stop, so this does not wait for them.
-    /// </summary>
-    public async ValueTask StopAsync(CancellationToken cancellation)
+    /// <summary>Gives back the calls that did not start yet. They do not start any more.</summary>
+    public void GiveBackUnsent()
     {
         foreach (var call in _open.Where(call => call.TryTake()).ToList()) {
             Settle(call, TranslateReply.Unsent);
         }
+    }
 
+    /// <summary>
+    /// Counts the open calls that get their answer now, and saves. The others count as reserved, also when the emulator ends the process during the wait.
+    /// The answers that the calls post to the queue run only after the stop, so this does not wait for them.
+    /// </summary>
+    public async ValueTask StopAsync(CancellationToken cancellation)
+    {
         await RunAsync(cancellation);
 
         try {

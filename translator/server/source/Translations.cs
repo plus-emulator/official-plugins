@@ -198,6 +198,10 @@ public sealed class Translations(
 
     private async Task AskLanguagesAsync(Connection connection)
     {
+        if (sender.IsStopped) {
+            return;
+        }
+
         var codes = await azure.LanguagesAsync(connection);
         queue.Post(_ =>
         {

@@ -45,16 +45,9 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
     /// <summary>The asks for some of the hashes, in the order of the asks. They stay kept.</summary>
     public IReadOnlyList<TextAsk> For(Func<string, bool> isWanted) => InOrder(_asks.Values.Where(kept => isWanted(kept.Ask.Hash))).ToList();
 
+    public int Count => _asks.Count;
+
     public void Remove(TextAsk ask) => _asks.Remove((ask.Player.Id, ask.Hash));
-
-    /// <summary>Gives everything that is kept, in the order of the asks, and keeps it no longer.</summary>
-    public IReadOnlyList<TextAsk> TakeAll()
-    {
-        var asks = InOrder(_asks.Values).ToList();
-        Clear();
-
-        return asks;
-    }
 
     public void Clear() => _asks.Clear();
 
