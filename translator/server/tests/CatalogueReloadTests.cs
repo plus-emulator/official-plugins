@@ -11,13 +11,23 @@ namespace Translator.Tests;
 public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
 {
     private TaskCompletionSource? _held;
+    private TaskCompletionSource? _heldRevision;
     private int _heldReads;
+    private int _heldRevisions;
+    private int _pagesAsked;
 
     public Exception? PagesError { get; set; }
 
     public Exception? RevisionError { get; set; }
 
+    /// <summary>A held read hands over the pages that the hotel has at <see cref="Release"/>, not those of the time of the ask.</summary>
+    public bool ReadsAtRelease { get; set; }
+
     public int HeldReads => Volatile.Read(ref _heldReads);
+
+    public int HeldRevisions => Volatile.Read(ref _heldRevisions);
+
+    public int PagesAsked => Volatile.Read(ref _pagesAsked);
 
     /// <summary>The reads of the pages from now on take the pages that the hotel has then, and hand them over after <see cref="Release"/>.</summary>
     public void Hold() => _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -29,8 +39,20 @@ public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
         held?.TrySetResult();
     }
 
+    /// <summary>The revision calls from now on are answered after <see cref="ReleaseRevision"/>, with what is true then.</summary>
+    public void HoldRevisions() => _heldRevision = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void ReleaseRevision()
+    {
+        var held = _heldRevision;
+        _heldRevision = null;
+        held?.TrySetResult();
+    }
+
     public async ValueTask<CatalogPages> PagesAsync()
     {
+        Interlocked.Increment(ref _pagesAsked);
+
         if (PagesError is { } error) {
             throw error;
         }
@@ -43,10 +65,18 @@ public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
             await held.Task;
         }
 
-        return pages;
+        return held != null && ReadsAtRelease ? await hotel.PagesAsync() : pages;
     }
 
-    public ValueTask<int> RevisionAsync() => RevisionError is { } error ? ValueTask.FromException<int>(error) : hotel.RevisionAsync();
+    public async ValueTask<int> RevisionAsync()
+    {
+        if (_heldRevision is { } held) {
+            Interlocked.Increment(ref _heldRevisions);
+            await held.Task;
+        }
+
+        return RevisionError is { } error ? throw error : await hotel.RevisionAsync();
+    }
 }
 
 /// <summary>The clock of the hotel, whose passed time a test can let jump without running the jobs of that time.</summary>
