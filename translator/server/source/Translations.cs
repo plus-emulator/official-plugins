@@ -28,6 +28,9 @@ public sealed class Translations(
     /// <summary>Added to the timeout of a call. The chat has moved on when a translation comes later than that after its line.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(1);
 
+    /// <summary>The word filter takes no more readers in one call.</summary>
+    private const int MostReaders = 500;
+
     private static readonly TimeSpan LanguagesRetry = TimeSpan.FromMinutes(1);
 
     /// <summary>A line for the players who read the same language.</summary>
@@ -86,10 +89,20 @@ public sealed class Translations(
 
         var hearers = e.HeardBy.Where(id => e.Kind != ChatKind.Whisper || id == e.Target?.Id).Select(players.Find).OfType<IPlayer>();
         var line = LineText.OneSpaced(e.Text);
+        var heard = DeliveriesOf(e, at, line, hearers, now).ToList();
+
+        if (heard.Count == 0 || await HiddenAsync(e.Text, heard.SelectMany(delivery => delivery.Listeners)) is not { } hidden) {
+            return;
+        }
+
         var known = new List<(Delivery Delivery, Translation? Translation)>();
         var unknown = new List<Delivery>();
 
-        foreach (var delivery in DeliveriesOf(e, at, line, hearers, now)) {
+        foreach (var delivery in heard.Select(delivery => delivery with { Listeners = delivery.Listeners.Where(player => !hidden.ContainsKey(player.Id)).ToList() })) {
+            if (delivery.Listeners.Count == 0) {
+                continue;
+            }
+
             if (cache.TryGet(delivery.Key, out var translation)) {
                 known.Add((delivery, translation));
             }
@@ -111,6 +124,7 @@ public sealed class Translations(
             _calls.Run(() => AskAsync(connection, line, keys, reservation, now.Timeout));
         }
 
+        await EndWaitAsync(heard, hidden);
         await Task.WhenAll(known.Select(answer => DeliverAsync(answer.Delivery, answer.Translation)));
     }
 
@@ -125,6 +139,9 @@ public sealed class Translations(
             .Where(group => !LineText.SameLanguage(group.Key, spoken))
             .Select(group => new Delivery(chat, at, new LineKey(line, group.Key), group.ToList()));
     }
+
+    /// <summary>A listener can leave the room or pick another language while the plugin waits.</summary>
+    private bool StillListens(IPlayer player, Delivery delivery) => Listens(player, delivery.Chat.RoomId) && config.Value.LanguageOf(player) == delivery.Key.Language;
 
     private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && !player.IsIdle && client.IsReady(player) && player.Data<Choice>().Chat;
 
@@ -193,8 +210,7 @@ public sealed class Translations(
             return;
         }
 
-        // A listener can leave the room or pick another language while the call runs.
-        var listeners = delivery.Listeners.Where(player => Listens(player, chat.RoomId) && now.LanguageOf(player) == delivery.Key.Language).ToList();
+        var listeners = delivery.Listeners.Where(player => StillListens(player, delivery)).ToList();
 
         if (listeners.Count == 0) {
             return;
@@ -213,12 +229,45 @@ public sealed class Translations(
 
         var text = LineText.Clean(filtered.Text);
 
-        if (filtered.HasBannedWord || !LineText.IsVisible(text)) {
+        if (filtered.HasBannedWord || !LineText.IsVisible(text) || await HiddenAsync(text, listeners) is not { } hidden) {
             return;
         }
 
-        foreach (var player in listeners) {
-            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, chat.Text, text, translation.From));
+        foreach (var player in listeners.Where(player => StillListens(player, delivery))) {
+            // The text can be longer after a word is hidden.
+            var shown = LineText.Clean(hidden.GetValueOrDefault(player.Id, text));
+            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, chat.Text, shown, translation.From));
+        }
+    }
+
+    /// <summary>
+    /// Sends the line without a translation to the listeners who hide a word of it. It goes out before any translation of a later line,
+    /// so that the client does not put that one in the place of this line when both look the same.
+    /// </summary>
+    /// <param name="hidden">The line as these listeners see it.</param>
+    private async Task EndWaitAsync(List<Delivery> heard, Dictionary<PlayerId, string> hidden)
+    {
+        foreach (var delivery in heard) {
+            var chat = delivery.Chat;
+
+            foreach (var player in delivery.Listeners.Where(player => hidden.ContainsKey(player.Id) && StillListens(player, delivery))) {
+                await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, hidden[player.Id], "", ""));
+            }
+        }
+    }
+
+    /// <summary>The text as the readers see it who hide a word of it with their own word filter, or null when the hotel does not answer.</summary>
+    private async Task<Dictionary<PlayerId, string>?> HiddenAsync(string text, IEnumerable<IPlayer> readers)
+    {
+        try {
+            var answers = await Task.WhenAll(readers.Select(player => player.Id).Chunk(MostReaders).Select(some => filter.HideForAsync(text, some).AsTask()));
+
+            return answers.SelectMany(answer => answer).ToDictionary();
+        }
+        catch (PluginCallException) {
+            _filterWarning.Write("The own word filters of players could not check a line or its translation, so these players got no translation. The log shows this at most once a minute.");
+
+            return null;
         }
     }
 }

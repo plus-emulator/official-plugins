@@ -19,7 +19,8 @@ public sealed record StateMessage(TranslatorMode Mode, IReadOnlyList<string> Lan
 public sealed record PickMessage(string Language, bool Chat);
 
 /// <param name="Kind">The kind of the line, because a player can whisper the words of an earlier line.</param>
-/// <param name="Text">The line as the room saw it.</param>
+/// <param name="Text">The line as the room saw it, or as the player sees it when the player hides a word of it.</param>
+/// <param name="Translation">Empty when the player hides a word of the line, so that the client waits no longer for a translation of it.</param>
 /// <param name="From">The language that the service detected.</param>
 [Message("translator.line")]
 public sealed record LineMessage(PlayerId Sender, RoomId Room, ChatKind Kind, string Text, string Translation, string From);
