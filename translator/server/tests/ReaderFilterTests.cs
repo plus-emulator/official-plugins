@@ -832,7 +832,6 @@ public sealed class ReaderFilterTests
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The plugin did not ask the filters.");
 
             if (driven.IsCompleted) {
-                await translations.IdleAsync();
                 driven = hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
             }
 
@@ -846,6 +845,61 @@ public sealed class ReaderFilterTests
 
         var saved = await hotel.Storage.Table<UsageRow>().GetAsync("2026-12");
         Assert.InRange(azure.TranslateCalls.Count, 0, saved?.Calls ?? 0);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
+    [InlineData("the filters for the line", false)]
+    [InlineData("the check", false)]
+    [InlineData("the filters for the translation", false)]
+    [InlineData("the filters for the line", true)]
+    [InlineData("the check", true)]
+    [InlineData("the filters for the translation", true)]
+    public async Task IdleAsyncIsNotDoneWhileAFilterCallOfALineIsHeld(string call, bool fromMemory)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        if (fromMemory) {
+            await hotel.ChatAsync(frank, "A pumpkin");
+        }
+
+        var translations = hotel.Services.GetRequiredService<Translations>();
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        While(hotel, call, () =>
+        {
+            waits.TrySetResult();
+
+            return held.Task;
+        });
+
+        Task driven = hotel.SayAsync(frank, "A pumpkin");
+        var clock = Stopwatch.StartNew();
+
+        while (!waits.Task.IsCompleted) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The plugin did not ask the filters.");
+
+            if (driven.IsCompleted) {
+                driven = hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
+            }
+
+            await Task.Delay(1);
+        }
+
+        // A call beside the queue can still be on its way to its end here, so IdleAsync gets a moment.
+        var idle = translations.IdleAsync();
+        await Task.Delay(200);
+        Assert.False(idle.IsCompleted);
+
+        held.SetResult();
+        await driven.WaitAsync(TimeSpan.FromSeconds(30));
+        await hotel.SettleAsync();
+
+        Assert.True(translations.IdleAsync().IsCompletedSuccessfully);
+        Assert.Equal(fromMemory ? ["Ein Kürbis", "Ein Kürbis"] : ["Ein Kürbis"], hans.Translated());
         Assert.Empty(hotel.Failures);
     }
 }

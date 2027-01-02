@@ -511,4 +511,195 @@ public sealed class KeptAskTests
 
         Assert.Equal(["Sommerstühle", ""], AnswersTo(hans, "Summer chairs", Unknown));
     }
+
+    /// <summary>
+    /// The first file has the texts that are asked for. The second one stays held, so the reading goes on while these texts are known.
+    /// Each player can cause 5 characters a day, and each text has 5. So who paid for a text shows in what each of them can still get.
+    /// </summary>
+    private sealed record HalfRead(FakeAzure Azure, TextServer Files, HotelFile First, HotelFile Second, FakeHotel Hotel) : IAsyncDisposable
+    {
+        private readonly Dictionary<string, FakePlayer> _players = [];
+        private readonly Queue<string> _others = new(["Bench", "Spoon", "Stool", "Couch"]);
+
+        public static async Task<HalfRead> StartAsync(params string[] inFirst)
+        {
+            var azure = new FakeAzure();
+            var files = new TextServer();
+            var first = Held(files, "/first.json", inFirst);
+            var second = Held(files, "/second.json", "Shelf", "Bench", "Spoon", "Stool", "Couch");
+            var hotel = await ReadingAsync(azure, $"{files.Address("/first.json")} {files.Address("/second.json")}", ("player_text_characters_per_day", "5"));
+
+            return new HalfRead(azure, files, first, second, hotel);
+        }
+
+        public async Task<FakePlayer> PlayerAsync(string name) =>
+            _players.TryGetValue(name, out var player) ? player : _players[name] = await Hotel.JoinAsync(name, "de");
+
+        public async Task AskAsync(string name, params string[] texts) => await Hotel.AskAsync(await PlayerAsync(name), texts);
+
+        public async Task ReadFirstAsync(params string[] texts)
+        {
+            var known = Hotel.Services.GetRequiredService<KnownTexts>();
+            First.Held!.SetResult();
+            await UntilAsync(Hotel, () => texts.All(text => known.Find(HashOf(text)) != null), "the first file");
+        }
+
+        /// <summary>Waits for the first answer of the player, and lets the job run a few times more for answers that come with it.</summary>
+        public async Task AnswerAsync(FakePlayer player)
+        {
+            await UntilAsync(Hotel, () => player.TextAnswers().Count > 0, "the answer");
+
+            for (var step = 0; step < 4; step++) {
+                await Task.Delay(20);
+                await Hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+            }
+        }
+
+        /// <summary>The player still has characters for a text of the second file, which is read by now.</summary>
+        public async Task AssertCanPayAsync(FakePlayer player)
+        {
+            var other = _others.Dequeue();
+            Assert.Equal([Translated(other)], await Hotel.TranslateTextsAsync(player, other));
+        }
+
+        public async Task AssertHasPaidAsync(FakePlayer player) => Assert.Equal([null], await Hotel.TranslateTextsAsync(player, "Shelf"));
+
+        public async ValueTask DisposeAsync()
+        {
+            await Hotel.DisposeAsync();
+            await Files.DisposeAsync();
+            await Azure.DisposeAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("Bob Greta", "Greta")]
+    [InlineData("Bob Greta", "Bob")]
+    [InlineData("Bob Greta", "Dora")]
+    [InlineData("Anna Bob Carl", "Carl")]
+    [InlineData("Anna Bob Carl", "Bob")]
+    [InlineData("Anna Bob Carl", "Carl Bob Anna")]
+    public async Task ARetryOfAKnownTextLetsThePlayerWhoAskedFirstPayForIt(string waiting, string again)
+    {
+        await using var half = await HalfRead.StartAsync("Table");
+        var waited = waiting.Split(' ');
+
+        foreach (var name in waited) {
+            await half.AskAsync(name, "Table");
+        }
+
+        await half.ReadFirstAsync("Table");
+        await half.Hotel.AdvanceAsync(TimeSpan.FromSeconds(5));
+
+        foreach (var name in again.Split(' ')) {
+            await half.AskAsync(name, "Table");
+        }
+
+        var players = new List<FakePlayer>();
+
+        foreach (var name in waited.Union(again.Split(' '))) {
+            players.Add(await half.PlayerAsync(name));
+        }
+
+        // The others do not wait for the end of the reading.
+        await half.AnswerAsync(await half.PlayerAsync(again.Split(' ')[0]));
+        Assert.All(players, player => Assert.Single(player.TextAnswers()));
+        await ReadAsync(half.Hotel, half.Second);
+
+        Assert.All(players, player => Assert.Equal([Translated("Table")], player.TextAnswers().Select(answer => answer.Text)));
+        Assert.Equal(["Table"], half.Azure.SentTexts());
+        await half.AssertHasPaidAsync(players[0]);
+
+        foreach (var player in players.Skip(1)) {
+            await half.AssertCanPayAsync(player);
+        }
+    }
+
+    [Fact]
+    public async Task AnAskForSeveralTextsHandlesTheAsksThatWaitedForEachOfThemFirst()
+    {
+        await using var half = await HalfRead.StartAsync("Table", "Chair");
+        await half.AskAsync("Bob", "Table");
+        await half.AskAsync("Greta", "Chair");
+        await half.ReadFirstAsync("Table", "Chair");
+
+        await half.AskAsync("Carl", "Chair", "Table");
+        var (bob, greta, carl) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"), await half.PlayerAsync("Carl"));
+        await half.AnswerAsync(carl);
+        Assert.Equal((1, 1, 2), (bob.TextAnswers().Count, greta.TextAnswers().Count, carl.TextAnswers().Count));
+        await ReadAsync(half.Hotel, half.Second);
+
+        Assert.Equal([Translated("Table")], bob.TextAnswers().Select(answer => answer.Text));
+        Assert.Equal([Translated("Chair")], greta.TextAnswers().Select(answer => answer.Text));
+        Assert.Equal([Translated("Chair"), Translated("Table")], AnswersTo(carl, "Chair", "Table"));
+        Assert.Equal(2, carl.TextAnswers().Count);
+        await half.AssertHasPaidAsync(bob);
+        await half.AssertHasPaidAsync(greta);
+        await half.AssertCanPayAsync(carl);
+    }
+
+    [Theory]
+    [InlineData("logs out")]
+    [InlineData("logs out and comes back")]
+    [InlineData("picks Italian")]
+    [InlineData("picks the hotel language")]
+    public async Task ARetryLetsTheNextPlayerPayWhenTheFirstOneWhoAskedNoLongerWaits(string change)
+    {
+        await using var half = await HalfRead.StartAsync("Table");
+        await half.AskAsync("Anna", "Table");
+        await half.AskAsync("Bob", "Table");
+        await half.AskAsync("Carl", "Table");
+        var (anna, bob, carl) = (await half.PlayerAsync("Anna"), await half.PlayerAsync("Bob"), await half.PlayerAsync("Carl"));
+        await half.ReadFirstAsync("Table");
+
+        if (change.StartsWith("logs out")) {
+            await half.Hotel.LogoutAsync(anna);
+
+            if (change == "logs out and comes back") {
+                await half.Hotel.LoginAsync(anna);
+                await half.Hotel.ClientReadyAsync(anna);
+            }
+        }
+        else {
+            await half.Hotel.SendFromClientAsync(anna, new PickMessage(change == "picks Italian" ? "it" : "en", true));
+        }
+
+        await half.AskAsync("Carl", "Table");
+        await half.AnswerAsync(carl);
+        Assert.Single(bob.TextAnswers());
+        await ReadAsync(half.Hotel, half.Second);
+
+        Assert.Empty(anna.TextAnswers());
+        Assert.All([bob, carl], player => Assert.Equal([Translated("Table")], player.TextAnswers().Select(answer => answer.Text)));
+        Assert.All(half.Azure.TextCalls(), call => Assert.Equal(["de"], call.To));
+        Assert.Equal(["Table"], half.Azure.SentTexts());
+        await half.AssertHasPaidAsync(bob);
+        await half.AssertCanPayAsync(carl);
+    }
+
+    [Theory]
+    [InlineData("Bob")]
+    [InlineData("Greta")]
+    [InlineData("Dora")]
+    public async Task ARetryOfASavedTextAnswersEveryoneWhoWaitedForItAndNobodyPays(string again)
+    {
+        await using var half = await HalfRead.StartAsync("Table");
+        await half.Hotel.SaveAsync("de", "Table", "Tisch");
+        await half.AskAsync("Bob", "Table");
+        await half.AskAsync("Greta", "Table");
+        await half.ReadFirstAsync("Table");
+
+        await half.AskAsync(again, "Table");
+        var (bob, greta, asker) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"), await half.PlayerAsync(again));
+        var players = new[] { bob, greta, asker }.Distinct().ToList();
+
+        Assert.All(players, player => Assert.Equal(["Tisch"], player.TextAnswers().Select(answer => answer.Text)));
+        await ReadAsync(half.Hotel, half.Second);
+        Assert.All(players, player => Assert.Single(player.TextAnswers()));
+        Assert.Empty(half.Azure.TranslateCalls);
+
+        foreach (var player in players) {
+            await half.AssertCanPayAsync(player);
+        }
+    }
 }

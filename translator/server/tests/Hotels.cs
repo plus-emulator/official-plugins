@@ -63,7 +63,7 @@ internal static class Hotels
         var translations = hotel.Services.GetRequiredService<Translations>();
 
         for (var pass = 0; pass < 2; pass++) {
-            await translations.IdleAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            await hotel.WaitWithQueueAsync(translations.IdleAsync);
 
             // The plugin ignores this event. Publishing it runs the work that waits in the queue.
             await hotel.PublishAsync(new RoomLoaded(Garden));
