@@ -360,7 +360,8 @@ A change of the key, the region or the endpoint ends the pause.
 
 Azure can translate a chat line of which a player then sees no translation. These are the reasons:
 
-- The player left the room, became idle, turned translations off or picked another language before the answer came.
+- The player left the room, became idle, turned translations off or picked another language before the translation went out.
+- You changed the key, the region or the endpoint, or turned off the translation of chat or whispers, before the translation went out.
 - The translation has a word that the hotel bans players for.
 - The word filter of the hotel, or the own word filters of the players, cannot check the line or the translation. The log then has a warning, at most one a minute.
 - The player hides a word of the line with their own word filter. The line then stays as it is, so that the translation does not show the hidden word. When every reader of a language hides a word of the line, the plugin does not ask Azure for this language.
@@ -421,7 +422,7 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 
 The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, when a file or the catalogue failed and it does not know the text, when the catalogue page of the text closed in the meantime, or when the database refuses to give the saved translations. A message that is already on its way still arrives. When the database refuses, no text of the message goes to Azure, and the log has a warning, at most one a minute. The client then asks again later.
 
-While the plugin reads the files or the catalogue, it keeps the hashes that it does not know yet. It handles them within about a second after it has read the texts: a saved translation goes out at once, and a new text goes to Azure first. They count only once in `player_texts_per_minute`. A hash that is then still not known gets an empty translation, or no answer when a file or the catalogue failed. The plugin keeps at most 10,000 hashes for all players together, and does not answer more than that. It drops the hashes of a player who logs out or picks another language, and all hashes when hotel texts are turned off.
+While the plugin reads the files or the catalogue, it keeps the hashes that it does not know yet. It handles them in the order of the asks, within about a second after it has read the texts: a saved translation goes out at once, and a new text goes to Azure first. They count only once in `player_texts_per_minute`. When the client asks for a hash again and the plugin handles that ask, the kept hash goes away, so each hash gets one answer. A hash that is then still not known gets an empty translation, or no answer when a file or the catalogue failed. The plugin keeps at most 10,000 hashes for all players together, and does not answer more than that. It drops the hashes of a player who logs out, and all hashes when hotel texts are turned off. It does not answer the hashes of a player who has another language by then.
 
 No message to a client has the Azure key.
 
