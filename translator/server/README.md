@@ -339,6 +339,7 @@ These lines never go to Azure:
 
 - a line that only players with the language of the speaker hear
 - a line for which every player who hears it and needs a translation is idle
+- a line of which every player who needs a translation hides a word with their own word filter
 - a line with fewer than two letters, such as `?` or a smiley
 - a line that starts with `:`, because it looks like a command
 
@@ -361,11 +362,14 @@ Azure can translate a chat line of which a player then sees no translation. Thes
 
 - The player left the room, became idle, turned translations off or picked another language before the answer came.
 - The translation has a word that the hotel bans players for.
-- The word filter cannot check the translation. The log then has a warning, at most one a minute.
-- The player has an own word filter that hides a word of the line. The client then keeps the line as it is, so that the translation does not show the hidden word.
+- The word filter of the hotel, or the own word filters of the players, cannot check the line or the translation. The log then has a warning, at most one a minute.
+- The player hides a word of the line with their own word filter. The line then stays as it is, so that the translation does not show the hidden word. When every reader of a language hides a word of the line, the plugin does not ask Azure for this language.
+- The player watches the room as a spectator. Spectators see only the original line.
 - The hotel cannot send the message to the client of a player. The log then has a warning, at most one a minute. The other players still get the translation.
 
-The characters of the line count, because Azure translated it.
+When Azure translated the line, its characters count.
+
+When a player hides a word that is only in the translation, the player gets the translation with `Bobba` in the place of the word.
 
 ## Where the data is
 
@@ -411,7 +415,7 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 |---|---|---|
 | `translator.state` | server to client | The mode, the languages that the player can pick, the language of the player, whether the player wants translations of chat, the language of the hotel, whether the player picked a language before, and how many hotel texts the client can ask for in 60 seconds (0 means no limit). |
 | `translator.pick` | client to server | The language that the player picked, and whether the player wants translations of chat. A language that is not offered changes nothing. |
-| `translator.line` | server to client | The player who said the line, the room, the kind of the line (talk, shout or whisper), the line as the room saw it, the translation as plain text, and the language that Azure detected. |
+| `translator.line` | server to client | The player who said the line, the room, the kind of the line (talk, shout or whisper), the line, the translation as plain text, and the language that Azure detected. The line is as the room saw it. For a player who hides a word of the line, it is as this player sees it, and the translation and the language are empty. The client then keeps the line as it is. |
 | `translator.texts.ask` | client to server | The hashes of at most 300 hotel texts. A message with more, or with something that is not a hash, changes nothing. |
 | `translator.texts` | server to client | The language of the hotel that the texts come from, the language of the translations, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
 
