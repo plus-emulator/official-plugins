@@ -13,6 +13,9 @@ public sealed record Reservation(long At, PlayerId? Speaker, UsageRow Month, Day
 
     /// <summary>The characters that Azure counts: those of the line, once for each language.</summary>
     public long Characters { get; set; }
+
+    /// <summary>What Azure said to the call. Any thread may set it.</summary>
+    public TaskCompletionSource<TranslateReply> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
 /// <summary>
@@ -27,7 +30,11 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
+    /// <summary>The time that the stop gives to all open calls together. It has to stay well below the time that the emulator gives to a stop.</summary>
+    private static readonly TimeSpan LongestStop = TimeSpan.FromSeconds(3);
+
     private readonly Queue<Reservation> _lastMinute = new();
+    private readonly HashSet<Reservation> _open = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<UsageRow> _unsavedMonths = [];
     private readonly HashSet<DayUsageRow> _unsavedDays = [];
     private readonly RareWarning _saveWarning = new(clock, log);
@@ -142,9 +149,13 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         return !passesMonth && !passesDay;
     }
 
-    /// <summary>Counts what Azure billed for the call: nothing, the number that Azure gives, or else what was reserved.</summary>
+    /// <summary>Counts what Azure billed for the call: nothing, the number that Azure gives, or else what was reserved. Only the first time counts.</summary>
     public void Settle(Reservation reservation, TranslateReply reply)
     {
+        if (!_open.Remove(reservation)) {
+            return;
+        }
+
         if (reply.Unbilled) {
             reservation.LineCharacters = 0;
             Count(reservation, 0);
@@ -167,6 +178,25 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         catch (PluginCallException) {
             _saveWarning.Write("The count of the characters could not be saved. The plugin tries it again every second. The log shows this at most once a minute.");
         }
+    }
+
+    /// <summary>
+    /// Counts the open calls that get their answer now, and saves. The others count as reserved.
+    /// The answers that the calls post to the queue run only after the stop, so this does not wait for them.
+    /// </summary>
+    public async ValueTask StopAsync(CancellationToken cancellation)
+    {
+        try {
+            await Task.WhenAll(_open.Select(call => call.Reply.Task)).WaitAsync(LongestStop, cancellation);
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException) {
+        }
+
+        foreach (var call in _open.Where(call => call.Reply.Task.IsCompleted).ToList()) {
+            Settle(call, await call.Reply.Task);
+        }
+
+        await SaveAsync();
     }
 
     public async ValueTask SaveAsync()
@@ -227,6 +257,7 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
         Count(reservation, characters);
         reservation.Month.Calls = Add(reservation.Month.Calls, 1);
         _lastMinute.Enqueue(reservation);
+        _open.Add(reservation);
 
         return reservation;
     }

@@ -47,10 +47,10 @@ public sealed class Translations(
     // A timestamp of the clock. Null while Azure is asked and after it gave its languages.
     private long? _languagesFailedAt;
     private IReadOnlyList<string> _droppedCodes = [];
-    private readonly SideWork _calls = new();
+    private readonly SideWork _work = new();
 
-    /// <summary>Ends when the calls that run beside the plugin's queue are done and have handed their results to it.</summary>
-    public Task IdleAsync() => _calls.IdleAsync();
+    /// <summary>Ends when every line and call is done, with the parts that the plugin's queue still has to run.</summary>
+    public Task IdleAsync() => _work.IdleAsync();
 
     /// <summary>Does again what did not work: the question for the languages, and a state that did not reach a player.</summary>
     public ValueTask RunAsync(CancellationToken cancellation) => RefreshAsync();
@@ -58,6 +58,10 @@ public sealed class Translations(
     /// <summary>Follows the settings: at the start, after a change of the owner and when Azure named its languages.</summary>
     public async ValueTask RefreshAsync()
     {
+        if (sender.IsStopped) {
+            return;
+        }
+
         var now = config.Value;
 
         if (now.Connection != _connection) {
@@ -69,7 +73,7 @@ public sealed class Translations(
             && (connection.Endpoint != _languagesFrom || _languagesFailedAt is { } failedAt && clock.GetElapsedTime(failedAt) >= LanguagesRetry)) {
             _languagesFrom = connection.Endpoint;
             _languagesFailedAt = null;
-            _calls.Run(() => AskLanguagesAsync(connection));
+            _work.Run(() => AskLanguagesAsync(connection));
         }
 
         if (now.DroppedCodes.Except(_droppedCodes).ToList() is { Count: > 0 } dropped) {
@@ -80,7 +84,15 @@ public sealed class Translations(
         await picks.AnnounceAsync();
     }
 
-    public async ValueTask HandleAsync(PlayerChatted e, EventContext context)
+    public ValueTask HandleAsync(PlayerChatted e, EventContext context)
+    {
+        var line = HearAsync(e);
+        _work.Add(line);
+
+        return new ValueTask(line);
+    }
+
+    private async Task HearAsync(PlayerChatted e)
     {
         var (now, at) = (config.Value, clock.GetTimestamp());
 
@@ -101,7 +113,7 @@ public sealed class Translations(
         }
 
         // Changes of the players that came during the call wait in the queue, so the rest goes behind them.
-        queue.Post(_ => TranslateAsync(connection, heard, hidden));
+        _work.Add(InQueueAsync(() => TranslateAsync(connection, heard, hidden)));
     }
 
     /// <summary>Gives the line to the players who still need its translation: from memory, or else from Azure.</summary>
@@ -135,11 +147,29 @@ public sealed class Translations(
             }
 
             var keys = unknown.Select(delivery => delivery.Key).ToList();
-            _calls.Run(() => AskAsync(connection, line, keys, reservation, now.Timeout));
+            _work.Run(() => AskAsync(connection, line, keys, reservation, now.Timeout));
         }
 
         await EndWaitAsync(heard, hidden);
         await Task.WhenAll(known.Select(answer => DeliverAsync(answer.Delivery, answer.Translation)));
+    }
+
+    /// <summary>Runs work as a new item of the plugin's queue, behind everything that waits there.</summary>
+    /// <returns>A task that ends after the work. An item of the queue must not wait for it.</returns>
+    private Task InQueueAsync(Func<ValueTask> work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.Post(async _ =>
+        {
+            try {
+                await work();
+            }
+            finally {
+                done.SetResult();
+            }
+        });
+
+        return done.Task;
     }
 
     private static string Shown(string code) => code.Length < ShortestSecret ? code : $"a text of {code.Length} characters";
@@ -186,7 +216,8 @@ public sealed class Translations(
     private async Task AskAsync(Connection connection, string line, List<LineKey> keys, Reservation reservation, TimeSpan timeout)
     {
         var reply = await azure.TranslateAsync(connection, line, keys.Select(key => key.Language).ToList(), timeout);
-        queue.Post(_ => FinishAsync(connection, keys, reservation, reply));
+        reservation.Reply.SetResult(reply);
+        await InQueueAsync(() => FinishAsync(connection, keys, reservation, reply));
     }
 
     private async ValueTask FinishAsync(Connection connection, List<LineKey> keys, Reservation reservation, TranslateReply reply)
@@ -250,7 +281,7 @@ public sealed class Translations(
         }
 
         // The changes that came during the calls go first, as for the line.
-        queue.Post(_ => SendAsync(delivery with { Listeners = listeners }, now.ChatConnection, text, hidden, translation.From));
+        _work.Add(InQueueAsync(() => SendAsync(delivery with { Listeners = listeners }, now.ChatConnection, text, hidden, translation.From)));
     }
 
     /// <param name="connection">The Azure of the settings when the check of the translation began.</param>

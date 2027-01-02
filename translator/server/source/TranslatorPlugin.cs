@@ -47,7 +47,7 @@ public class TranslatorPlugin : PluginBase
         _sender?.Stop();
         _known?.Stop();
 
-        return _budget?.SaveAsync() ?? ValueTask.CompletedTask;
+        return _budget?.StopAsync(cancellation) ?? ValueTask.CompletedTask;
     }
 }
 

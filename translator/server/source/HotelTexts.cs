@@ -207,7 +207,7 @@ public sealed class HotelTexts(
     private void SendWaiting()
     {
         var now = config.Value;
-        var connection = health.Pause == null ? now.TextConnection : null;
+        var connection = health.Pause == null && !sender.IsStopped ? now.TextConnection : null;
         var (ready, later, room) = (new List<Outgoing>(), new List<Outgoing>(), budget.TextRoom);
 
         foreach (var text in _next) {
@@ -296,11 +296,13 @@ public sealed class HotelTexts(
             var reply = KnownOf(texts, text => (text.Key.Hash, text.Source)).Count == texts.Count
                 ? await azure.TranslateTextsAsync(connection, html, from, language, CallTimeout)
                 : new TranslateReply(CallResult.NotSent) { Unbilled = true };
+            reservation.Reply.SetResult(reply);
             var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
             queue.Post(_ => FinishAsync(connection, from, language, texts, reservation, reply, translations));
         }
         catch (Exception e) {
             // The texts would wait for ever for a call that never finishes.
+            reservation.Reply.TrySetResult(new TranslateReply(CallResult.Failed));
             queue.Post(_ =>
             {
                 _callWarning.Write($"A call for hotel texts ended with an unexpected error ({e.GetType().Name}). The log shows this at most once a minute.");
