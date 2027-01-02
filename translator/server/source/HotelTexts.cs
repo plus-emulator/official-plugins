@@ -84,8 +84,9 @@ public sealed class HotelTexts(
     // The part of them that no call has yet, in the order of the asks.
     private List<Outgoing> _next = [];
 
-    // The number of loads when the kept asks were compared with the known texts last.
-    private int _keptFor;
+    // The kept asks that can be handled, found once for each load. The ones of a player who has another language now stay here while texts are read.
+    private List<TextAsk> _ready = [];
+    private (int Loads, bool IsReading) _readyFor;
 
     // Azure gave an empty answer to these texts. They do not go there again until the plugin starts again.
     private readonly HashSet<TextKey> _withoutAnswer = [];
@@ -203,32 +204,45 @@ public sealed class HotelTexts(
     }
 
     /// <summary>Handles the kept asks whose texts are known by now, and all of them when nothing is read any more.</summary>
-    /// <returns>These asks, or null when storage refuses. Then the others stay kept for a later try.</returns>
+    /// <returns>The handled asks, or null when storage refuses. Then the others stay kept for a later try.</returns>
     private async ValueTask<IReadOnlyList<TextAsk>?> AnswerKeptAsync()
     {
-        var (loads, isReading) = (known.Loads, known.IsReading);
+        if (kept.Count == 0) {
+            _ready = [];
 
-        if (kept.Count == 0 || isReading && loads == _keptFor) {
             return [];
         }
 
-        var ready = kept.For(hash => !isReading || known.Find(hash) != null);
+        var state = (known.Loads, known.IsReading);
 
-        foreach (var asks in ready.Chunk(MostHashes)) {
-            var now = config.Value;
-
-            if (now.TextConnection != null && !await AnswerAsync(now, asks.Where(ask => IsWanted(ask, now)))) {
-                return null;
-            }
+        if (state != _readyFor) {
+            _ready = kept.For(hash => !state.IsReading || known.Find(hash) != null);
+            _readyFor = state;
         }
 
-        _keptFor = loads;
+        var handled = new List<TextAsk>();
 
-        if (!isReading) {
+        while (true) {
+            var now = config.Value;
+            var asks = now.TextConnection == null ? [] : _ready.Where(ask => kept.Has(ask) && IsWanted(ask, now)).Take(MostHashes).ToList();
+
+            if (asks.Count == 0) {
+                break;
+            }
+
+            if (!await AnswerAsync(now, asks)) {
+                return null;
+            }
+
+            _ready.RemoveAll(asks.ToHashSet().Contains);
+            handled.AddRange(asks);
+        }
+
+        if (!state.IsReading) {
             kept.Clear();
         }
 
-        return ready;
+        return handled;
     }
 
     /// <summary>

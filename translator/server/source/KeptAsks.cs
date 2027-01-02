@@ -31,7 +31,7 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
     {
         var key = (ask.Player.Id, ask.Hash);
 
-        if (_asks.TryGetValue(key, out var kept) && kept.Ask == ask) {
+        if (Has(ask)) {
             return;
         }
 
@@ -43,7 +43,9 @@ public sealed class KeptAsks : IEventHandler<PlayerLoggedOut>
     }
 
     /// <summary>The asks for some of the hashes, in the order of the asks. They stay kept.</summary>
-    public IReadOnlyList<TextAsk> For(Func<string, bool> isWanted) => InOrder(_asks.Values.Where(kept => isWanted(kept.Ask.Hash))).ToList();
+    public List<TextAsk> For(Func<string, bool> isWanted) => InOrder(_asks.Values.Where(kept => isWanted(kept.Ask.Hash))).ToList();
+
+    public bool Has(TextAsk ask) => _asks.TryGetValue((ask.Player.Id, ask.Hash), out var kept) && kept.Ask == ask;
 
     public int Count => _asks.Count;
 
