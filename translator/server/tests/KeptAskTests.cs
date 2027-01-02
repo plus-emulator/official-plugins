@@ -521,13 +521,16 @@ public sealed class KeptAskTests
         private readonly Dictionary<string, FakePlayer> _players = [];
         private readonly Queue<string> _others = new(["Bench", "Spoon", "Stool", "Couch"]);
 
-        public static async Task<HalfRead> StartAsync(params string[] inFirst)
+        public static Task<HalfRead> StartAsync(params string[] inFirst) => StartAsync<PluginWithSteeredReload>(inFirst);
+
+        public static async Task<HalfRead> StartAsync<TPlugin>(params string[] inFirst) where TPlugin : TranslatorPlugin, new()
         {
             var azure = new FakeAzure();
             var files = new TextServer();
             var first = Held(files, "/first.json", inFirst);
             var second = Held(files, "/second.json", "Shelf", "Bench", "Spoon", "Stool", "Couch");
-            var hotel = await ReadingAsync(azure, $"{files.Address("/first.json")} {files.Address("/second.json")}", ("player_text_characters_per_day", "5"));
+            var hotel = await Hotels.StartAsync<TPlugin>(
+                azure, ("mode", "Both"), ("text_files", $"{files.Address("/first.json")} {files.Address("/second.json")}"), ("player_text_characters_per_day", "5"));
 
             return new HalfRead(azure, files, first, second, hotel);
         }
@@ -789,5 +792,216 @@ public sealed class KeptAskTests
         Assert.Equal(["Lamps", "Table"], half.Azure.SentTexts().Order());
         Assert.All(half.Azure.TextCalls(), call => Assert.Equal(["de"], call.To));
         await half.AssertHasPaidAsync(greta);
+    }
+
+    private static StorageFaults FaultsOf(FakeHotel hotel) => ((RefusingStorage)hotel.Services.GetRequiredService<IStorage>()).Faults;
+
+    /// <summary>Runs the job a few times, and gives work beside the queue the time to hand its result over.</summary>
+    private static async Task PassAsync(FakeHotel hotel)
+    {
+        for (var step = 0; step < 4; step++) {
+            await Task.Delay(20);
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        }
+    }
+
+    /// <summary>Runs the job until this is true, or for 5 seconds. The assertions after it say what is missing.</summary>
+    private static async Task PassUntilAsync(FakeHotel hotel, Func<bool> done)
+    {
+        var clock = Stopwatch.StartNew();
+
+        while (!done() && clock.Elapsed < TimeSpan.FromSeconds(5)) {
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+            await Task.Delay(5);
+        }
+    }
+
+    // Bob asked first. Greta asks while the read for Bob's ask fails, so her ask is not handled and her client asks again.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task ARefusedReadOfAKeptAskDoesNotLetALaterPlayerPayForIt(int refused)
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithRefusingStorage>("Chair");
+        await half.AskAsync("Bob", "Chair");
+        var (bob, greta) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"));
+        await half.ReadFirstAsync("Chair");
+        var faults = FaultsOf(half.Hotel);
+        faults.TextReadsToRefuse = refused;
+
+        for (var ask = 0; ask < 10 && faults.TextReadsToRefuse > 0; ask++) {
+            await half.AskAsync("Greta", "Chair");
+        }
+
+        await PassAsync(half.Hotel);
+        Assert.Empty(bob.TextAnswers());
+        Assert.Empty(greta.TextAnswers());
+        Assert.Empty(half.Azure.TranslateCalls);
+
+        await half.AskAsync("Greta", "Chair");
+        await PassUntilAsync(half.Hotel, () => bob.TextAnswers().Count > 0 && greta.TextAnswers().Count > 0);
+
+        // Both answers come while the second file is still read.
+        Assert.Single(bob.TextAnswers());
+        Assert.Single(greta.TextAnswers());
+        await ReadAsync(half.Hotel, half.Second);
+
+        Assert.All([bob, greta], player => Assert.Equal([Translated("Chair")], player.TextAnswers().Select(answer => answer.Text)));
+        Assert.Equal(["Chair"], half.Azure.SentTexts());
+        await half.AssertHasPaidAsync(bob);
+        await half.AssertCanPayAsync(greta);
+    }
+
+    [Fact]
+    public async Task AReadThatFailsAfterTheReadingEndedKeepsTheAsksUntilAReadWorks()
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithRefusingStorage>("Chair");
+        await half.AskAsync("Bob", "Chair");
+        await half.AskAsync("Greta", "Chair");
+        await half.AskAsync("Carl", "Stool");
+        var (bob, greta, carl) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Greta"), await half.PlayerAsync("Carl"));
+        var dora = await half.PlayerAsync("Dora");
+        var faults = FaultsOf(half.Hotel);
+        faults.RefusedReads.Add(typeof(TextRow));
+        var known = half.Hotel.Services.GetRequiredService<KnownTexts>();
+        half.First.Held!.SetResult();
+        half.Second.Held!.SetResult();
+        await UntilAsync(half.Hotel, () => !known.IsReading, "the files");
+        await PassAsync(half.Hotel);
+
+        // An ask that comes while the read fails is not handled.
+        await half.AskAsync("Dora", "Couch");
+        await PassAsync(half.Hotel);
+        Assert.All([bob, greta, carl, dora], player => Assert.Empty(player.TextAnswers()));
+        Assert.Empty(half.Azure.TranslateCalls);
+
+        faults.RefusedReads.Clear();
+        await PassUntilAsync(half.Hotel, () => new[] { bob, greta, carl }.All(player => player.TextAnswers().Count > 0));
+        await PassAsync(half.Hotel);
+
+        Assert.All([bob, greta], player => Assert.Equal([Translated("Chair")], player.TextAnswers().Select(answer => answer.Text)));
+        Assert.Equal([Translated("Stool")], carl.TextAnswers().Select(answer => answer.Text));
+        Assert.Empty(dora.TextAnswers());
+        Assert.Equal([Translated("Couch")], await half.Hotel.TranslateTextsAsync(dora, "Couch"));
+        await half.AssertHasPaidAsync(bob);
+        await half.AssertCanPayAsync(greta);
+    }
+
+    // Two players ask for 400 known texts. 300 asks are at most 8 reads of 40 rows.
+    [Fact]
+    public async Task WhileStorageRefusesEachStepTriesOnlyOneGroupOfKeptAsks()
+    {
+        const int ReadsOfOneGroup = 8;
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var texts = Numbered(400, 12);
+        var first = Held(files, "/first.json", texts);
+        var second = Held(files, "/second.json", "Text of the second file");
+        await using var hotel = await Hotels.StartAsync<PluginWithRefusingStorage>(
+            azure, ("mode", "Both"), ("text_files", $"{files.Address("/first.json")} {files.Address("/second.json")}"), ("player_texts_per_minute", "0"));
+        var ann = await hotel.JoinAsync("Ann", "de");
+        var ben = await hotel.JoinAsync("Ben", "de");
+        var carl = await hotel.JoinAsync("Carl", "de");
+        await hotel.AskAsync(ann, texts[..200]);
+        await hotel.AskAsync(ben, texts[200..]);
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        first.Held!.SetResult();
+        await UntilAsync(hotel, () => known.Find(HashOf(texts[^1])) != null, "the first file");
+        var faults = FaultsOf(hotel);
+        faults.RefusedReads.Add(typeof(TextRow));
+
+        var before = faults.ReadsOf<TextRow>();
+        await hotel.AskAsync(carl, Unknown);
+        Assert.InRange(faults.ReadsOf<TextRow>() - before, 1, ReadsOfOneGroup);
+
+        second.Held!.SetResult();
+        await UntilAsync(hotel, () => !known.IsReading, "the second file");
+
+        for (var step = 0; step < 3; step++) {
+            before = faults.ReadsOf<TextRow>();
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+            Assert.InRange(faults.ReadsOf<TextRow>() - before, 1, ReadsOfOneGroup);
+        }
+
+        Assert.Empty(ann.TextAnswers());
+        Assert.Empty(ben.TextAnswers());
+
+        faults.RefusedReads.Clear();
+        await PassUntilAsync(hotel, () => ann.TextAnswers().Count + ben.TextAnswers().Count >= 400);
+        await PassAsync(hotel);
+
+        Assert.Equal((200, 200), (ann.TextAnswers().Count, ben.TextAnswers().Count));
+    }
+
+    [Fact]
+    public async Task AnAskWithoutHashesReadsNothingAndHandlesNoKeptAsk()
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithRefusingStorage>("Chair");
+        await half.AskAsync("Bob", "Chair");
+        var (bob, carl) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Carl"));
+        await half.ReadFirstAsync("Chair");
+        var reads = FaultsOf(half.Hotel).ReadsOf<TextRow>();
+
+        await half.Hotel.AskHashesAsync(carl);
+        await PassAsync(half.Hotel);
+
+        Assert.Equal(reads, FaultsOf(half.Hotel).ReadsOf<TextRow>());
+        Assert.Empty(bob.TextAnswers());
+        Assert.Empty(half.Azure.TranslateCalls);
+        await ReadAsync(half.Hotel, half.Second);
+        Assert.Equal([Translated("Chair")], AnswersTo(bob, "Chair"));
+    }
+
+    [Fact]
+    public async Task AnAskOverTheLimitOfThePlayerReadsNothingAndHandlesNoKeptAsk()
+    {
+        await using var half = await HalfRead.StartAsync<PluginWithRefusingStorage>("Chair", "Lamps");
+        await half.Hotel.ChangeAsync("player_texts_per_minute", "1");
+        await half.AskAsync("Bob", "Chair");
+        var (bob, carl) = (await half.PlayerAsync("Bob"), await half.PlayerAsync("Carl"));
+
+        // The one hash of Carl's minute.
+        await half.Hotel.AskAsync(carl, Unknown);
+        await half.ReadFirstAsync("Chair", "Lamps");
+        var reads = FaultsOf(half.Hotel).ReadsOf<TextRow>();
+
+        await half.Hotel.AskAsync(carl, "Lamps");
+        await PassAsync(half.Hotel);
+
+        Assert.Equal(reads, FaultsOf(half.Hotel).ReadsOf<TextRow>());
+        Assert.Empty(bob.TextAnswers());
+        Assert.Empty(carl.TextAnswers());
+        Assert.Empty(half.Azure.TranslateCalls);
+    }
+
+    [Fact]
+    public async Task TheKeptAsksAreLookedAtAgainAfterEachFileThatIsRead()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var chair = Held(files, "/chair.json", "Chair");
+        var stool = Held(files, "/stool.json", "Stool");
+        var last = Held(files, "/last.json", "Text of the last file");
+        await using var hotel = await ReadingAsync(azure, $"{files.Address("/chair.json")} {files.Address("/stool.json")} {files.Address("/last.json")}");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        var carl = await hotel.JoinAsync("Carl", "de");
+        await hotel.AskAsync(bob, "Chair");
+        await hotel.AskAsync(greta, "Stool");
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+
+        chair.Held!.SetResult();
+        await UntilAsync(hotel, () => known.Find(HashOf("Chair")) != null, "the first file");
+        await hotel.AskAsync(carl, Unknown);
+        await PassUntilAsync(hotel, () => bob.TextAnswers().Count > 0);
+        Assert.Equal([Translated("Chair")], AnswersTo(bob, "Chair"));
+        Assert.Empty(greta.TextAnswers());
+
+        stool.Held!.SetResult();
+        await UntilAsync(hotel, () => known.Find(HashOf("Stool")) != null, "the second file");
+        await hotel.AskAsync(carl, Unknown);
+        await PassUntilAsync(hotel, () => greta.TextAnswers().Count > 0);
+        Assert.Equal([Translated("Stool")], AnswersTo(greta, "Stool"));
+        last.Held!.SetResult();
     }
 }

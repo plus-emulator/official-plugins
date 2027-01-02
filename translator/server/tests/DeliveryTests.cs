@@ -307,4 +307,38 @@ public sealed class DeliveryTests
 
         Assert.Empty(hans.Lines());
     }
+
+    [Theory]
+    [InlineData("Azure")]
+    [InlineData("the word filter")]
+    public async Task ALineOfASpeakerWhoLogsOutDuringTheWaitIsStillTranslated(string waitsFor)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await Hotels.StartAsync<PluginWithFailingWordFilter>(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var filter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        if (waitsFor == "Azure") {
+            azure.Hold();
+        }
+        else {
+            ((FailingWordFilter)hotel.Services.GetRequiredService<IWordFilter>()).DuringHide = asked => asked == "Hello" ? filter.Task : Task.CompletedTask;
+        }
+
+        var said = hotel.SayAsync(frank, "Hello");
+
+        if (waitsFor == "Azure") {
+            await azure.WaitForTranslateCallsAsync(1);
+        }
+
+        await hotel.LogoutAsync(frank);
+        azure.Release();
+        filter.SetResult();
+        await said.WaitAsync(TimeSpan.FromSeconds(30));
+        await hotel.SettleAsync();
+
+        Assert.Equal(["[de] Hello"], hans.Translated());
+        Assert.Empty(hotel.Failures);
+    }
 }

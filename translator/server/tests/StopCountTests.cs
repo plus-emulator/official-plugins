@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using Microsoft.Extensions.DependencyInjection;
 using Plus.Plugin;
 using Plus.Plugin.Testing;
@@ -103,6 +104,41 @@ public sealed class HeldWork
         while (Volatile.Read(ref _waiting) == 0) {
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "The plugin started no work beside its queue.");
             await Task.Delay(1);
+        }
+    }
+}
+
+/// <summary>
+/// Runs an action while the stop of the plugin cancels a download: .NET closes the connection of that download on the thread that
+/// cancels, and says so. It has to listen before the download starts.
+/// </summary>
+public sealed class CancelledDownload : EventListener
+{
+    private volatile int _thread;
+    private Action? _then;
+
+    public bool Ran { get; private set; }
+
+    /// <summary>The action runs when a connection closes on the thread of the caller.</summary>
+    public void Then(Action then)
+    {
+        _then = then;
+        _thread = Environment.CurrentManagedThreadId;
+    }
+
+    protected override void OnEventSourceCreated(EventSource source)
+    {
+        if (source.Name == "System.Net.Http") {
+            EnableEvents(source, EventLevel.Verbose);
+        }
+    }
+
+    protected override void OnEventWritten(EventWrittenEventArgs written)
+    {
+        if (written.EventName == "ConnectionClosed" && Environment.CurrentManagedThreadId == _thread) {
+            _thread = 0;
+            Ran = true;
+            _then!();
         }
     }
 }
@@ -537,6 +573,129 @@ public sealed class StopCountTests
         await (isAskedBeforeTheStop ? askedBefore : translations.IdleAsync()).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(new SavedCount(5, 0, 1, 5, 0), SavedAtTheStop(hotel));
         Assert.Empty(hans.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+
+    // A file is still read, so the stop cancels a download. The work runs at that moment.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WorkThatRunsWhileTheStopCancelsTheFileLoadSendsNothingAndCostsNothing(bool isHotelText)
+    {
+        using var download = new CancelledDownload();
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var slow = files.Add("/slow.json", HotelJson.Flat(Window));
+        slow.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var hotel = await Hotels.StartAsync<PluginWatchingItsStop>(
+            azure, ("mode", "Both"), ("text_files", $"{files.Texts("/texts.json", Door)} {files.Address("/slow.json")}"));
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        var clock = Stopwatch.StartNew();
+
+        while (files.RequestsFor("/slow.json") == 0 || known.Find(TextHotels.HashOf(Door)) == null) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The files were not read.");
+            await hotel.PublishAsync(new RoomLoaded(Hotels.Garden));
+            await Task.Delay(1);
+        }
+
+        var frank = await hotel.JoinAsync("Frank");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var work = new HeldWork();
+        work.HoldNew();
+
+        if (isHotelText) {
+            await hotel.AskAsync(hans, Door);
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        }
+        else {
+            await hotel.SayAsync(frank, "Hello");
+        }
+
+        work.HoldNoMore();
+        await work.WaitForHeldWorkAsync();
+        download.Then(() =>
+        {
+            work.Release();
+
+            // The stop stays here until the work has sent its request, or had the time for it.
+            SpinWait.SpinUntil(() => azure.TranslateCalls.Count > 0, TimeSpan.FromSeconds(2));
+        });
+
+        await hotel.StopAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        var nothing = new SavedCount(0, 0, 0, 0, 0);
+        Assert.True(download.Ran, "The stop cancelled no download on its own thread.");
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Equal(nothing, SavedAtTheStop(hotel));
+        AssertCountedOnce(hotel, nothing);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AScheduledQuestionForTheLanguagesDoesNotGoOutAfterTheStop(bool runsAfterTheStop)
+    {
+        await using var azure = new FakeAzure();
+        await using var other = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await StartAsync<PluginWatchingItsStop>(azure, files);
+        var work = new HeldWork();
+        work.HoldNew();
+
+        // A new endpoint is asked for its languages.
+        await hotel.ChangeSettingAsync("azure_endpoint", other.Url);
+        work.HoldNoMore();
+        await work.WaitForHeldWorkAsync();
+
+        var stop = hotel.StopAsync();
+
+        if (!runsAfterTheStop) {
+            work.Release();
+        }
+
+        await stop.WaitAsync(TimeSpan.FromSeconds(30));
+        work.Release();
+        await Task.Delay(500);
+
+        Assert.Empty(other.Calls);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task AJobThatRunsAfterTheStopStartsNoCall()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await StartAsync<PluginWatchingItsStop>(azure, files);
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        // The text waits for the next run of the job.
+        await hotel.AskAsync(hans, Door);
+        await hotel.StopAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await hotel.Services.GetRequiredService<HotelTexts>().RunAsync(CancellationToken.None);
+        await Task.Delay(500);
+
+        var nothing = new SavedCount(0, 0, 0, 0, 0);
+        Assert.Empty(azure.TranslateCalls);
+        AssertCountedOnce(hotel, nothing);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task TheLanguagesAreNotAskedAgainAfterTheStop()
+    {
+        await using var azure = new FakeAzure { FailLanguagesWith = 500 };
+        await using var hotel = await Hotels.StartAsync<PluginWithSteeredReload>(azure, ("mode", "Both"));
+        Assert.Single(azure.LanguageCalls);
+        await hotel.StopAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        // The plugin asks again a minute after a question that failed.
+        ((JumpingClock)hotel.Services.GetRequiredService<TimeProvider>()).Jump = TimeSpan.FromMinutes(2);
+        await hotel.Services.GetRequiredService<Translations>().RefreshAsync();
+        await Task.Delay(500);
+
+        Assert.Single(azure.LanguageCalls);
         Assert.Empty(hotel.Failures);
     }
 }

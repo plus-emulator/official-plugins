@@ -11,6 +11,7 @@ namespace Translator.Tests;
 public sealed class StorageFaults
 {
     private readonly List<Type> _writes = [];
+    private readonly List<Type> _reads = [];
 
     /// <summary>The row classes whose reads fail.</summary>
     public HashSet<Type> RefusedReads { get; } = [];
@@ -20,10 +21,27 @@ public sealed class StorageFaults
 
     public CallError Error { get; set; } = CallError.Unavailable;
 
+    /// <summary>This many reads of saved hotel texts from now on fail.</summary>
+    public int TextReadsToRefuse { get; set; }
+
+    /// <summary>The reads of this row class, also those that failed.</summary>
+    public int ReadsOf<TRow>() => _reads.Count(row => row == typeof(TRow));
+
     /// <summary>The writes of this row class, also those that failed.</summary>
     public int WritesOf<TRow>() => _writes.Count(row => row == typeof(TRow));
 
-    public ValueTask<T> Read<TRow, T>(Func<ValueTask<T>> read) => RefusedReads.Contains(typeof(TRow)) ? ValueTask.FromException<T>(Refusal()) : read();
+    public ValueTask<T> Read<TRow, T>(Func<ValueTask<T>> read)
+    {
+        _reads.Add(typeof(TRow));
+
+        if (typeof(TRow) == typeof(TextRow) && TextReadsToRefuse > 0) {
+            TextReadsToRefuse--;
+
+            return ValueTask.FromException<T>(Refusal());
+        }
+
+        return RefusedReads.Contains(typeof(TRow)) ? ValueTask.FromException<T>(Refusal()) : read();
+    }
 
     public ValueTask<T> Write<TRow, T>(Func<ValueTask<T>> write)
     {
