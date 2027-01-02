@@ -201,7 +201,7 @@ Hotel texts are the texts that your hotel has itself: the interface, the names a
 
 4. Type `:update settings` in the hotel chat, and then `:translator`. The last line must say `Hotel texts: on` with the number of known texts.
 
-The catalogue needs no address. The plugin gets it from the emulator, and reads it again within about a minute after you update it. From the moment the plugin sees the update until it has read the new catalogue, it does not know the texts that only the catalogue has. This is short, and the log has no warning about it. The clients ask for these texts again later. The texts of the files work all the time.
+The catalogue needs no address. The plugin gets it from the emulator, and reads it again within about a minute after you update it. From the moment the plugin sees the update until it has read the new catalogue, it does not know the texts that only the catalogue has. This is short, and the log has no warning about it. When a player asks for such a text in this time, the plugin answers it within about a second after it has read the catalogue. The texts of the files work all the time.
 
 The plugin does not translate the texts of every page:
 
@@ -419,7 +419,9 @@ The tables `plg_translator_*` stay in the database. Delete them when you do not 
 | `translator.texts.ask` | client to server | The hashes of at most 300 hotel texts. A message with more, or with something that is not a hash, changes nothing. |
 | `translator.texts` | server to client | The language of the hotel that the texts come from, the language of the translations, and for each hash the translation. An empty translation means that there is none, so the client does not ask again. |
 
-The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, while it reads the files or the catalogue, when a file or the catalogue failed and it does not know the text, when the catalogue page of the text closed in the meantime, or when the database refuses to give the saved translations. A message that is already on its way still arrives. When the database refuses, no text of the message goes to Azure, and the log has a warning, at most one a minute. The client then asks again later.
+The plugin does not answer a hash when it cannot translate the text now, for example at a limit, when too many texts wait, when a file or the catalogue failed and it does not know the text, when the catalogue page of the text closed in the meantime, or when the database refuses to give the saved translations. A message that is already on its way still arrives. When the database refuses, no text of the message goes to Azure, and the log has a warning, at most one a minute. The client then asks again later.
+
+While the plugin reads the files or the catalogue, it keeps the hashes that it does not know yet. It answers them within about a second after it has read them, and they count only once in `player_texts_per_minute`. A hash that is then still not known gets an empty translation, or no answer when a file or the catalogue failed. The plugin keeps at most 10,000 hashes for all players together, and does not answer more than that. It drops the hashes of a player who logs out or picks another language, and all hashes when hotel texts are turned off.
 
 No message to a client has the Azure key.
 
