@@ -203,6 +203,111 @@ public sealed class ReaderFilterTests
         Assert.Equal([("A Bobba", ""), ("A Bobba", "[de] A Bobba")], Seen(bob));
     }
 
+    /// <summary>502 readers of German. The first and the last hide a word of the translation, the one before the last a word of the line.</summary>
+    private static async Task<List<FakePlayer>> MoreReadersThanOneCallTakesAsync(FakeHotel hotel)
+    {
+        var readers = new List<FakePlayer>();
+
+        for (var number = 1; number <= 502; number++) {
+            readers.Add(await hotel.JoinAsync($"Reader{number}", "de"));
+        }
+
+        readers[0].HideWords("Kürbis");
+        readers[500].HideWords("pumpkin");
+        readers[501].HideWords("Kürbis");
+
+        return readers;
+    }
+
+    [Fact]
+    public async Task MoreThan500ReadersAreAskedAboutInGroupsAndEveryReaderGetsTheirOwnLine()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var readers = await MoreReadersThanOneCallTakesAsync(hotel);
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.All(readers, (reader, index) => Assert.Equal(
+            [index switch { 0 or 501 => ("A pumpkin", "Ein Bobba"), 500 => ("A Bobba", ""), _ => ("A pumpkin", "Ein Kürbis") }],
+            Seen(reader)));
+        var asked = FilterOf(hotel).Hides.ToList();
+        Assert.All(asked, ask => Assert.InRange(ask.Readers.Length, 1, 500));
+        Assert.Equal(
+            readers.Select(reader => reader.Id.Value).Order(),
+            asked.Where(ask => ask.Text == "A pumpkin").SelectMany(ask => ask.Readers).Select(id => id.Value).Order());
+        Assert.Equal(
+            readers.Where((_, index) => index != 500).Select(reader => reader.Id.Value).Order(),
+            asked.Where(ask => ask.Text == "Ein Kürbis").SelectMany(ask => ask.Readers).Select(id => id.Value).Order());
+    }
+
+    [Theory]
+    [InlineData("A pumpkin")]
+    [InlineData("Ein Kürbis")]
+    public async Task WhenTheCallForOneGroupOfReadersFailsNobodyGetsTheTranslation(string failingText)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var readers = await MoreReadersThanOneCallTakesAsync(hotel);
+        var calls = 0;
+        // The second call for the text is the one for the readers after the first 500.
+        FilterOf(hotel).DuringHide = asked => asked == failingText && ++calls == 2
+            ? throw new PluginCallException(CallError.RateLimited, "The word filter is busy.")
+            : Task.CompletedTask;
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Equal(2, calls);
+        Assert.All(readers, reader => Assert.All(reader.Lines(), line => Assert.Empty(line.Translation)));
+        Assert.Single(Warnings(hotel));
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task ALanguageWhoseReadersAllHideAWordOfTheLineIsNotAskedFor()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var luca = await hotel.JoinAsync("Luca", "it");
+        var paolo = await hotel.JoinAsync("Paolo", "it");
+        luca.HideWords("pumpkin");
+        paolo.HideWords("pump");
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Equal(["de"], Assert.Single(azure.TranslateCalls).To);
+        Assert.Equal([("A pumpkin", "Ein Kürbis")], Seen(hans));
+        Assert.Equal([("A Bobba", "")], Seen(luca));
+        Assert.Equal([("A Bobbakin", "")], Seen(paolo));
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal((9, 1), await hotel.UsageAsync());
+    }
+
+    [Fact]
+    public async Task ATranslationThatIsLongerAfterAWordIsHiddenIsCutToTheLongestTranslation()
+    {
+        // 250 words of 3 letters are 999 characters. With "Bobba" for each of them they are 1,499.
+        var translation = string.Join(' ', Enumerable.Repeat("abc", 250));
+        await using var azure = new FakeAzure();
+        azure.Translate("A long line", "de", translation);
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        bob.HideWords("abc");
+
+        await hotel.ChatAsync(frank, "A long line");
+
+        var hidden = Assert.Single(bob.Translated());
+        Assert.Equal(1000, hidden.Length);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("Bobba", 250))[..1000], hidden);
+        Assert.Equal([translation], greta.Translated());
+    }
+
     [Fact]
     public async Task ATranslationThatTheReaderFiltersCannotRunOnGoesToNobodyAndTheOtherLanguagesStillGo()
     {
