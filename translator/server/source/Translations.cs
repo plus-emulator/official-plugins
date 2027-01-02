@@ -220,9 +220,9 @@ public sealed class Translations(
 
     private async Task AskAsync(Connection connection, string line, List<LineKey> keys, Reservation reservation, TimeSpan timeout)
     {
-        var reply = sender.IsStopped
-            ? new TranslateReply(CallResult.NotSent) { Unbilled = true }
-            : await azure.TranslateAsync(connection, line, keys.Select(key => key.Language).ToList(), timeout);
+        var reply = reservation.TryTake()
+            ? await azure.TranslateAsync(connection, line, keys.Select(key => key.Language).ToList(), timeout)
+            : TranslateReply.Unsent;
         reservation.Answer(reply);
         await InQueueAsync(() => FinishAsync(connection, keys, reservation, reply));
     }

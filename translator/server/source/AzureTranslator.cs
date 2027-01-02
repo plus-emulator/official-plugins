@@ -22,6 +22,9 @@ public enum CallResult
 /// <summary>What Azure said to one call. It has no error text of Azure, because that could repeat the key.</summary>
 public sealed record TranslateReply(CallResult Result)
 {
+    /// <summary>For a call that the plugin did not make after all.</summary>
+    public static TranslateReply Unsent { get; } = new(CallResult.NotSent) { Unbilled = true };
+
     public string DetectedLanguage { get; init; } = "";
 
     /// <summary>The text for each asked language that Azure answered. Empty when the call is not <see cref="CallResult.Done"/>.</summary>

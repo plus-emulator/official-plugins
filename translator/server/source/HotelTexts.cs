@@ -298,9 +298,9 @@ public sealed class HotelTexts(
         try {
             // A page can be closed since the job started this call. The clients ask again for the other texts.
             var html = texts.Select(text => text.Html).ToList();
-            var reply = !sender.IsStopped && KnownOf(texts, text => (text.Key.Hash, text.Source)).Count == texts.Count
+            var reply = reservation.TryTake() && KnownOf(texts, text => (text.Key.Hash, text.Source)).Count == texts.Count
                 ? await azure.TranslateTextsAsync(connection, html, from, language, CallTimeout)
-                : new TranslateReply(CallResult.NotSent) { Unbilled = true };
+                : TranslateReply.Unsent;
             reservation.Answer(reply);
             var translations = reply.HotelTexts.Select((answer, index) => string.IsNullOrWhiteSpace(answer) ? null : HotelText.Read(texts[index].Source, answer) ?? "").ToList();
             queue.Post(_ => FinishAsync(connection, from, language, texts, reservation, reply, translations));

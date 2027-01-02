@@ -15,9 +15,13 @@ public sealed record Reservation(long At, PlayerId? Speaker, UsageRow Month, Day
     public long Characters { get; set; }
 
     private readonly TaskCompletionSource<TranslateReply> _bill = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _isTaken;
 
     /// <summary>What counts of the answer of Azure, without the translations, because a reservation stays for a minute.</summary>
     public Task<TranslateReply> Bill => _bill.Task;
+
+    /// <summary>True for the first caller only: the work that sends the call, or the stop that gives the reservation back. Any thread may call this.</summary>
+    public bool TryTake() => Interlocked.Exchange(ref _isTaken, 1) == 0;
 
     /// <summary>Any thread may call this. Only the first answer counts.</summary>
     public void Answer(TranslateReply reply) => _bill.TrySetResult(new TranslateReply(reply.Result) { Metered = reply.Metered, Unbilled = reply.Unbilled });
@@ -186,11 +190,15 @@ public sealed class Budget(CurrentConfig config, IStorage storage, TimeProvider 
     }
 
     /// <summary>
-    /// Counts the open calls that get their answer now, and saves. The others count as reserved, also when the emulator ends the process during the wait.
+    /// Gives back the calls that did not start, counts the open calls that get their answer now, and saves. The others count as reserved, also when the emulator ends the process during the wait.
     /// The answers that the calls post to the queue run only after the stop, so this does not wait for them.
     /// </summary>
     public async ValueTask StopAsync(CancellationToken cancellation)
     {
+        foreach (var call in _open.Where(call => call.TryTake()).ToList()) {
+            Settle(call, TranslateReply.Unsent);
+        }
+
         await RunAsync(cancellation);
 
         try {
