@@ -7,6 +7,7 @@ public class TranslatorPlugin : PluginBase
 {
     private Budget? _budget;
     private KnownTexts? _known;
+    private ClientSender? _sender;
 
     public override void Configure(IPluginBuilder builder) => builder.Services
         .AddSingleton<CurrentConfig>()
@@ -23,6 +24,7 @@ public class TranslatorPlugin : PluginBase
         var kept = context.Services.GetRequiredService<KeptAsks>();
         var config = context.Services.GetRequiredService<CurrentConfig>();
         var queue = context.Services.GetRequiredService<IPluginQueue>();
+        _sender = context.Services.GetRequiredService<ClientSender>();
         _budget = context.Services.GetRequiredService<Budget>();
         await _budget.LoadAsync();
         await FollowSettingsAsync();
@@ -42,6 +44,7 @@ public class TranslatorPlugin : PluginBase
 
     public override ValueTask StopAsync(CancellationToken cancellation)
     {
+        _sender?.Stop();
         _known?.Stop();
 
         return _budget?.SaveAsync() ?? ValueTask.CompletedTask;

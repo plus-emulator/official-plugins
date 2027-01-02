@@ -35,7 +35,8 @@ public sealed class Translations(
 
     /// <summary>A line for the players who read the same language.</summary>
     /// <param name="At">When the line came in, as a timestamp of the clock.</param>
-    private sealed record Delivery(PlayerChatted Chat, long At, LineKey Key, IReadOnlyList<IPlayer> Listeners);
+    /// <param name="Spoken">The language of the speaker at that time.</param>
+    private sealed record Delivery(PlayerChatted Chat, long At, string Spoken, LineKey Key, IReadOnlyList<IPlayer> Listeners);
 
     // The key of each running call, with the deliveries that wait for its answer.
     private readonly Dictionary<LineKey, List<Delivery>> _underWay = [];
@@ -83,32 +84,36 @@ public sealed class Translations(
     {
         var (now, at) = (config.Value, clock.GetTimestamp());
 
-        if (now.ChatConnection is not { } connection || e.Kind == ChatKind.Whisper && !now.TranslateWhispers || !LineText.HasWords(e.Text)) {
+        if (now.ChatConnection is not { } connection || !LineText.HasWords(e.Text)) {
             return;
         }
 
-        var hearers = e.HeardBy.Where(id => e.Kind != ChatKind.Whisper || id == e.Target?.Id).Select(players.Find).OfType<IPlayer>();
-        var line = LineText.OneSpaced(e.Text);
-        var heard = DeliveriesOf(e, at, line, hearers, now).ToList();
+        var (line, spoken) = (LineText.OneSpaced(e.Text), now.LanguageOf(e.Player));
+        var heard = e.HeardBy.Where(id => e.Kind != ChatKind.Whisper || id == e.Target?.Id).Select(players.Find).OfType<IPlayer>()
+            .Where(player => Listens(player, e))
+            .GroupBy(now.LanguageOf)
+            .Where(group => !LineText.SameLanguage(group.Key, spoken))
+            .Select(group => new Delivery(e, at, spoken, new LineKey(line, group.Key), group.ToList()))
+            .ToList();
 
         if (heard.Count == 0 || await HiddenAsync(e.Text, heard.SelectMany(delivery => delivery.Listeners)) is not { } hidden) {
             return;
         }
 
-        // The owner can change the settings while the filters run.
-        now = config.Value;
+        // Changes of the players that came during the call wait in the queue, so the rest goes behind them.
+        queue.Post(_ => TranslateAsync(connection, heard, hidden));
+    }
 
-        if (now.ChatConnection != connection || e.Kind == ChatKind.Whisper && !now.TranslateWhispers) {
-            await EndWaitAsync(heard, hidden);
-
-            return;
-        }
-
+    /// <summary>Gives the line to the players who still need its translation: from memory, or else from Azure.</summary>
+    /// <param name="hidden">The line as the listeners see it who hide a word of it. They get no translation.</param>
+    private async ValueTask TranslateAsync(Connection connection, List<Delivery> heard, Dictionary<PlayerId, string> hidden)
+    {
+        var (now, speaker, line) = (config.Value, heard[0].Chat.Player.Id, heard[0].Key.Line);
         var known = new List<(Delivery Delivery, Translation? Translation)>();
         var unknown = new List<Delivery>();
 
-        foreach (var delivery in heard.Select(delivery => delivery with { Listeners = delivery.Listeners.Where(player => !hidden.ContainsKey(player.Id) && StillListens(player, delivery)).ToList() })) {
-            if (delivery.Listeners.Count == 0) {
+        foreach (var delivery in heard.Select(delivery => delivery with { Listeners = delivery.Listeners.Where(player => !hidden.ContainsKey(player.Id) && Needs(player, delivery)).ToList() })) {
+            if (delivery.Listeners.Count == 0 || now.ChatConnection != connection) {
                 continue;
             }
 
@@ -124,7 +129,7 @@ public sealed class Translations(
         }
 
         // The call goes out first, so the answers from memory do not hold it up.
-        if (unknown.Count > 0 && health.Pause == null && budget.Reserve(e.Player.Id, line.Length, unknown.Count) is { } reservation) {
+        if (unknown.Count > 0 && health.Pause == null && budget.Reserve(speaker, line.Length, unknown.Count) is { } reservation) {
             foreach (var delivery in unknown) {
                 _underWay[delivery.Key] = [delivery];
             }
@@ -139,20 +144,22 @@ public sealed class Translations(
 
     private static string Shown(string code) => code.Length < ShortestSecret ? code : $"a text of {code.Length} characters";
 
-    private IEnumerable<Delivery> DeliveriesOf(PlayerChatted chat, long at, string line, IEnumerable<IPlayer> hearers, Config now)
+    /// <summary>A player or the owner can change all of this while the plugin waits.</summary>
+    private bool Needs(IPlayer player, Delivery delivery)
     {
-        var spoken = now.LanguageOf(chat.Player);
+        var (now, speaker, language) = (config.Value, delivery.Chat.Player, delivery.Key.Language);
 
-        return hearers.Where(player => player.Id != chat.Player.Id && Listens(player, chat.RoomId))
-            .GroupBy(now.LanguageOf)
-            .Where(group => !LineText.SameLanguage(group.Key, spoken))
-            .Select(group => new Delivery(chat, at, new LineKey(line, group.Key), group.ToList()));
+        // The data of a player is gone after the logout.
+        return Listens(player, delivery.Chat) && now.LanguageOf(player) == language && !LineText.SameLanguage(language, speaker.IsOnline ? now.LanguageOf(speaker) : delivery.Spoken);
     }
 
-    /// <summary>A listener can leave the room or pick another language while the plugin waits.</summary>
-    private bool StillListens(IPlayer player, Delivery delivery) => Listens(player, delivery.Chat.RoomId) && config.Value.LanguageOf(player) == delivery.Key.Language;
+    private bool Listens(IPlayer player, PlayerChatted chat)
+    {
+        var now = config.Value;
 
-    private bool Listens(IPlayer player, RoomId room) => player.IsOnline && player.RoomId == room && !player.IsIdle && client.IsReady(player) && player.Data<Choice>().Chat;
+        return !sender.IsStopped && now.ChatConnection != null && (chat.Kind != ChatKind.Whisper || now.TranslateWhispers)
+            && player.Id != chat.Player.Id && player.IsOnline && player.RoomId == chat.RoomId && !player.IsIdle && client.IsReady(player) && player.Data<Choice>().Chat;
+    }
 
     private async Task AskLanguagesAsync(Connection connection)
     {
@@ -215,11 +222,11 @@ public sealed class Translations(
         var now = config.Value;
         var chat = delivery.Chat;
 
-        if (translation == null || now.ChatConnection == null || clock.GetElapsedTime(delivery.At) > now.Timeout + Grace) {
+        if (translation == null || clock.GetElapsedTime(delivery.At) > now.Timeout + Grace) {
             return;
         }
 
-        var listeners = delivery.Listeners.Where(player => StillListens(player, delivery)).ToList();
+        var listeners = delivery.Listeners.Where(player => Needs(player, delivery)).ToList();
 
         if (listeners.Count == 0) {
             return;
@@ -238,14 +245,27 @@ public sealed class Translations(
 
         var text = LineText.Clean(filtered.Text);
 
-        if (filtered.HasBannedWord || !LineText.IsVisible(text) || await HiddenAsync(text, listeners) is not { } hidden || config.Value.ChatConnection == null) {
+        if (filtered.HasBannedWord || !LineText.IsVisible(text) || await HiddenAsync(text, listeners) is not { } hidden) {
             return;
         }
 
-        foreach (var player in listeners.Where(player => StillListens(player, delivery))) {
+        // The changes that came during the calls go first, as for the line.
+        queue.Post(_ => SendAsync(delivery with { Listeners = listeners }, now.ChatConnection, text, hidden, translation.From));
+    }
+
+    /// <param name="connection">The Azure of the settings when the check of the translation began.</param>
+    private async ValueTask SendAsync(Delivery delivery, Connection? connection, string text, Dictionary<PlayerId, string> hidden, string from)
+    {
+        if (config.Value.ChatConnection != connection) {
+            return;
+        }
+
+        var chat = delivery.Chat;
+
+        foreach (var player in delivery.Listeners.Where(player => Needs(player, delivery))) {
             // The text can be longer after a word is hidden.
             var shown = LineText.Clean(hidden.GetValueOrDefault(player.Id, text));
-            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, chat.Text, shown, translation.From));
+            await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, chat.Text, shown, from));
         }
     }
 
@@ -259,7 +279,7 @@ public sealed class Translations(
         foreach (var delivery in heard) {
             var chat = delivery.Chat;
 
-            foreach (var player in delivery.Listeners.Where(player => hidden.ContainsKey(player.Id) && StillListens(player, delivery))) {
+            foreach (var player in delivery.Listeners.Where(player => hidden.ContainsKey(player.Id) && Needs(player, delivery))) {
                 await sender.TrySendAsync(player, new LineMessage(chat.Player.Id, chat.RoomId, chat.Kind, hidden[player.Id], "", ""));
             }
         }

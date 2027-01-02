@@ -46,9 +46,18 @@ public sealed class ClientSender(IClientMessages client, TimeProvider clock, IPl
 {
     private readonly RareWarning _warning = new(clock, log);
 
+    /// <summary>The queue still runs after the stop of the plugin, but no client gets a message then.</summary>
+    public bool IsStopped { get; private set; }
+
+    public void Stop() => IsStopped = true;
+
     /// <summary>Sends a message and says whether it went out, so that one player who cannot be reached does not stop the others.</summary>
     public async ValueTask<bool> TrySendAsync(IPlayer player, object message)
     {
+        if (IsStopped) {
+            return false;
+        }
+
         try {
             await client.SendAsync(player, message);
 
