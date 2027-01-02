@@ -46,10 +46,64 @@ public class PluginWatchingItsStop : TranslatorPlugin
 
         await base.StopAsync(less?.Token ?? cancellation);
 
-        var storage = _context.Services.GetRequiredService<IStorage>();
+        notes.Saved = await ReadAsync(_context.Services.GetRequiredService<IStorage>());
+    }
+
+    /// <summary>What the tables have now.</summary>
+    public static async Task<SavedCount> ReadAsync(IStorage storage)
+    {
         var month = await storage.Table<UsageRow>().GetAsync("2026-12") ?? new UsageRow();
         var day = await storage.Table<DayUsageRow>().GetAsync("2026-12-07") ?? new DayUsageRow();
-        notes.Saved = new SavedCount(month.Characters, month.TextCharacters, month.Calls, day.Characters, day.TextCharacters);
+
+        return new SavedCount(month.Characters, month.TextCharacters, month.Calls, day.Characters, day.TextCharacters);
+    }
+}
+
+/// <summary>
+/// Holds work that the plugin starts beside its queue, before that work runs. .NET carries the execution context from the code
+/// that starts work to the thread that runs it, and tells an <see cref="AsyncLocal{T}"/> before the work runs. So a test needs no
+/// name of the plugin for this.
+/// </summary>
+public sealed class HeldWork
+{
+    private readonly ManualResetEventSlim _released = new();
+    private readonly AsyncLocal<bool> _marked;
+    private volatile bool _holding;
+    private int _waiting;
+
+    public HeldWork() => _marked = new(change =>
+    {
+        // The threads of the test have a synchronization context. A thread that runs work beside the queue has none.
+        if (change is { ThreadContextChanged: true, CurrentValue: true } && _holding && SynchronizationContext.Current == null) {
+            Interlocked.Increment(ref _waiting);
+            _released.Wait(TimeSpan.FromSeconds(30));
+        }
+    });
+
+    /// <summary>Work that the caller starts from now on waits. This is not async, so that the mark stays with the caller.</summary>
+    public void HoldNew()
+    {
+        _holding = true;
+        _marked.Value = true;
+    }
+
+    /// <summary>Work that the caller starts from now on runs as always.</summary>
+    public void HoldNoMore() => _marked.Value = false;
+
+    public void Release()
+    {
+        _holding = false;
+        _released.Set();
+    }
+
+    public async Task WaitForHeldWorkAsync()
+    {
+        var clock = Stopwatch.StartNew();
+
+        while (Volatile.Read(ref _waiting) == 0) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "The plugin started no work beside its queue.");
+            await Task.Delay(1);
+        }
     }
 }
 
@@ -347,6 +401,142 @@ public sealed class StopCountTests
 
         Assert.InRange(elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
         Assert.Equal(expected, SavedAtTheStop(hotel));
+        Assert.Empty(hotel.Failures);
+    }
+
+    // The line has 11 characters and the text 13. Azure counts 17 for each call.
+    [Fact]
+    public async Task TheReservedCountIsSavedWhileTheStopStillWaitsForAzure()
+    {
+        await using var azure = new FakeAzure { MeteredUsage = "17" };
+        await using var files = new TextServer();
+        await using var hotel = await StartAsync<PluginWatchingItsStop>(azure, files);
+        var frank = await hotel.JoinAsync("Frank");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        azure.Hold();
+        await hotel.SayAsync(frank, "Hello there");
+        await hotel.AskAsync(hans, Door);
+        await hotel.FlushTextsAsync(azure, 2);
+        var reserved = new SavedCount(24, 13, 2, 24, 13);
+
+        var stop = hotel.StopAsync();
+        var clock = Stopwatch.StartNew();
+
+        // The host can end the process at any moment of the wait.
+        while (await PluginWatchingItsStop.ReadAsync(hotel.Storage) != reserved && clock.Elapsed < TimeSpan.FromSeconds(2)) {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(reserved, await PluginWatchingItsStop.ReadAsync(hotel.Storage));
+        Assert.False(stop.IsCompleted);
+        azure.Release();
+        await stop.WaitAsync(TimeSpan.FromSeconds(30));
+
+        var counted = new SavedCount(34, 17, 2, 34, 17);
+        Assert.Equal(counted, SavedAtTheStop(hotel));
+        AssertCountedOnce(hotel, counted);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task WorkThatDidNotStartWhenTheStopBeginsSendsNoRequestAndCostsNothing(bool isHotelText, bool runsAfterTheStop)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await StartAsync<PluginWatchingItsStop>(azure, files);
+        var frank = await hotel.JoinAsync("Frank");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var work = new HeldWork();
+        work.HoldNew();
+
+        if (isHotelText) {
+            await hotel.AskAsync(hans, Door);
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+        }
+        else {
+            await hotel.SayAsync(frank, "Hello");
+        }
+
+        work.HoldNoMore();
+        await work.WaitForHeldWorkAsync();
+
+        var stop = hotel.StopAsync();
+
+        if (!runsAfterTheStop) {
+            await Task.Delay(200);
+            work.Release();
+        }
+
+        await stop.WaitAsync(TimeSpan.FromSeconds(30));
+        work.Release();
+        await Task.Delay(500);
+
+        var nothing = new SavedCount(0, 0, 0, 0, 0);
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Equal(nothing, SavedAtTheStop(hotel));
+        AssertCountedOnce(hotel, nothing);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Fact]
+    public async Task OnlyTheCallThatWasSentBeforeTheStopCounts()
+    {
+        await using var azure = new FakeAzure { MeteredUsage = "17" };
+        await using var files = new TextServer();
+        await using var hotel = await StartAsync<PluginWatchingItsStop>(azure, files);
+        var frank = await hotel.JoinAsync("Frank");
+        await hotel.JoinAsync("Hans", "de");
+        azure.Hold();
+        await hotel.SayAsync(frank, "Hello there");
+        await azure.WaitForTranslateCallsAsync(1);
+        var work = new HeldWork();
+        work.HoldNew();
+        await hotel.SayAsync(frank, "Second line");
+        work.HoldNoMore();
+        await work.WaitForHeldWorkAsync();
+
+        var stop = hotel.StopAsync();
+        await Task.Delay(200);
+        work.Release();
+        azure.Release();
+        await stop.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Delay(500);
+
+        var first = new SavedCount(17, 0, 1, 17, 0);
+        Assert.Single(azure.TranslateCalls);
+        Assert.Equal(first, SavedAtTheStop(hotel));
+        AssertCountedOnce(hotel, first);
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IdleAsyncEndsWhenTheAnswerComesAfterTheStopHasEnded(bool isAskedBeforeTheStop)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        await using var hotel = await StartAsync<PluginWatchingItsStop>(azure, files);
+        var frank = await hotel.JoinAsync("Frank");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        hotel.Services.GetRequiredService<StopNotes>().LessTime = TimeSpan.FromMilliseconds(200);
+        azure.Hold();
+        await hotel.SayAsync(frank, "Hello");
+        await azure.WaitForTranslateCallsAsync(1);
+        var translations = hotel.Services.GetRequiredService<Translations>();
+        var askedBefore = translations.IdleAsync();
+
+        // The fake hotel runs nothing of the queue after the stop, as a plugin process that ended.
+        await hotel.StopAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        azure.Release();
+
+        await (isAskedBeforeTheStop ? askedBefore : translations.IdleAsync()).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(new SavedCount(5, 0, 1, 5, 0), SavedAtTheStop(hotel));
+        Assert.Empty(hans.Lines());
         Assert.Empty(hotel.Failures);
     }
 }
