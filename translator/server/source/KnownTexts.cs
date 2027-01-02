@@ -323,6 +323,12 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             loading.Token.ThrowIfCancellationRequested();
             var closings = See(revision.Value);
 
+            if (revision == _tooLarge) {
+                await OnQueueAsync(loading, () => End(files));
+
+                return;
+            }
+
             var pages = await catalog.PagesAsync();
             loading.Token.ThrowIfCancellationRequested();
             closings = SeePages(pages.Revision, closings);
