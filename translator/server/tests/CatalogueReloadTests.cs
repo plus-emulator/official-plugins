@@ -40,7 +40,8 @@ public sealed class SteeredCatalog(ICatalog hotel) : ICatalog
     }
 
     /// <summary>The revision calls from now on are answered after <see cref="ReleaseRevision"/>, with what is true then.</summary>
-    public void HoldRevisions() => _heldRevision = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <param name="inline">The caller takes the answer on the thread that releases it, before the release returns.</param>
+    public void HoldRevisions(bool inline = false) => _heldRevision = new(inline ? TaskCreationOptions.None : TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void ReleaseRevision()
     {

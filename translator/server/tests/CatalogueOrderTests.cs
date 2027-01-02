@@ -31,6 +31,9 @@ public sealed class ScriptedCatalog(ICatalog hotel, IPluginQueue queue) : ICatal
 
     public bool HoldsPages { get; set; }
 
+    /// <summary>Runs on the queue before an answer that can close the catalogue reaches the plugin there.</summary>
+    public Action BeforeClosingOnTheQueue { get; set; } = () => { };
+
     /// <summary>Holds the revision calls of loads. The job calls on the plugin's queue, so its call cannot be held.</summary>
     public bool HoldsRevisions { get; set; }
 
@@ -127,6 +130,10 @@ public sealed class ScriptedCatalog(ICatalog hotel, IPluginQueue queue) : ICatal
 
         var fails = false;
 
+        if (isOfTheJob) {
+            BeforeClosingOnTheQueue();
+        }
+
         if (held != null) {
             fails = await held.Task;
         }
@@ -218,6 +225,7 @@ public sealed class ScriptedCatalog(ICatalog hotel, IPluginQueue queue) : ICatal
             SynchronizationContext.SetSynchronizationContext(null);
 
             try {
+                BeforeClosingOnTheQueue();
                 Interlocked.Decrement(ref _undelivered);
                 delivered.SetResult();
             }
@@ -496,14 +504,15 @@ public sealed class CatalogueOrderTests
         // A step of the plugin's queue that waits for storage or for a message to go out.
         private Task? _step;
 
-        // What was open when the step began that runs now. The job of that step can see a new catalogue after it sent a call.
-        private int? _usableBefore;
-
         private Run(FakeHotel hotel, HeldFiles files, FakePlayer staff)
         {
             (_hotel, _files, _staff) = (hotel, files, staff);
             Gates.Sent = CheckMessage;
             Azure.Called = CheckCall;
+            var budget = hotel.Services.GetRequiredService<Budget>();
+            // A closing on the queue must not come between the last check of a call and its begin, which is on another thread. A call
+            // that the plugin counted and then did not make never begins, so this wait ends after a while.
+            Catalogue.BeforeClosingOnTheQueue = () => SpinWait.SpinUntil(() => Azure.Entered >= budget.Month.Calls, TimeSpan.FromMilliseconds(100));
         }
 
         private ScriptedCatalog Catalogue => (ScriptedCatalog)_hotel.Services.GetRequiredService<ICatalog>();
@@ -562,7 +571,7 @@ public sealed class CatalogueOrderTests
             var usable = Catalogue.Usable;
 
             foreach (var text in texts.Where(text => PageOf(text) >= 0)) {
-                if (!IsOpen(usable, PageOf(text)) && !IsOpen(_usableBefore, PageOf(text))) {
+                if (!IsOpen(usable, PageOf(text))) {
                     _violations.Enqueue($"The closed text '{text}' went to Azure.");
                 }
             }
@@ -613,7 +622,6 @@ public sealed class CatalogueOrderTests
 
         private async Task DriveAsync(Func<Task> start)
         {
-            _usableBefore = Catalogue.Usable;
             await StartStepAsync(start);
             await SettleAsync();
         }
@@ -641,8 +649,6 @@ public sealed class CatalogueOrderTests
                 Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "The plugin did not go on after an answer.");
                 await Task.Delay(1);
             }
-
-            _usableBefore = null;
 
             if (_step == null) {
                 await SettleAsync();
@@ -722,7 +728,6 @@ public sealed class CatalogueOrderTests
                     Gates.Sends.Holds = true;
                     break;
                 case Event.Unblock:
-                    _usableBefore = null;
                     Gates.Release();
                     await SettleAsync();
                     await SendWaitingTextsAsync();
@@ -790,7 +795,6 @@ public sealed class CatalogueOrderTests
 
             for (var run = 0; run < 4; run++) {
                 while (Gates.Waiting > 0 || HeldByLoad > 0 || Azure.Held > 0) {
-                    _usableBefore = null;
                     Gates.Release();
                     await SettleAsync();
                     await AnswerAsync(Azure.Held, Azure.Release, () => false);

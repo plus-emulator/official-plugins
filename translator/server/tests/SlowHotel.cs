@@ -77,6 +77,9 @@ public sealed class Gates
     /// <summary>Called at the moment when the plugin sends hotel texts to a player, before the message is held.</summary>
     public Action<IPlayer, TextsMessage>? Sent { get; set; }
 
+    /// <summary>Called when the plugin asks whether the client of a player is there.</summary>
+    public Action ReadyAsked { get; set; } = () => { };
+
     public void Release()
     {
         Reads.Release();
@@ -132,7 +135,12 @@ public sealed class GatedTexts(ITable<TextRow> table, Gates gates) : ITable<Text
 
 public sealed class GatedClients(IClientMessages hotel, Gates gates) : IClientMessages
 {
-    public bool IsReady(IPlayer player) => hotel.IsReady(player);
+    public bool IsReady(IPlayer player)
+    {
+        gates.ReadyAsked();
+
+        return hotel.IsReady(player);
+    }
 
     public async ValueTask SendAsync(IPlayer player, object message)
     {

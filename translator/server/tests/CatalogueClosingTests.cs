@@ -8,7 +8,7 @@ using static Translator.Tests.TextHotels;
 namespace Translator.Tests;
 
 /// <summary>The plugin in a hotel whose catalogue, storage and messages a test can hold.</summary>
-public sealed class PluginWithSlowHotel : TranslatorPlugin
+public class PluginWithSlowHotel : TranslatorPlugin
 {
     public override void Configure(IPluginBuilder builder)
     {
