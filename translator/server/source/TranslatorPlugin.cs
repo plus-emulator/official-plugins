@@ -66,7 +66,7 @@ public sealed class StatusCommand(CurrentConfig config, ServiceHealth health, Bu
 
     private string KnownNow(Config now, UsageRow month, DayUsageRow day)
     {
-        var found = known.IsLoading ? "The texts are being read" : $"{known.Count} texts are known, from {known.FileCount} files{(known.IsCatalogueMissing ? "" : " and the catalogue")}";
+        var found = known.IsLoading ? "The texts are being read" : $"{known.Count} texts are known, from {known.FileCount} files{(known.IsCatalogueInUse ? " and the catalogue" : "")}";
         var unread = string.Join(", ", known.IsCatalogueMissing ? known.UnreadFiles.Append("the catalogue") : known.UnreadFiles);
         var ofMonth = now.MonthlyCharacters == 0 ? "no limit" : $"limit {now.TextCharactersPerMonth}";
 
