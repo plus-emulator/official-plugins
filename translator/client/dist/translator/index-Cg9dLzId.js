@@ -15,7 +15,7 @@ f = 500, p = 14, m = (e) => {
 			value: e,
 			ticks: t + 1
 		})).filter(({ ticks: e }) => e < p), r();
-	};
+	}, a = (e) => e < 0 ? void 0 : t.splice(e, 1)[0].value;
 	return {
 		add: (e) => {
 			t.push({
@@ -23,10 +23,8 @@ f = 500, p = 14, m = (e) => {
 				ticks: 0
 			}), r();
 		},
-		take: (e) => {
-			let n = t.findIndex(({ value: t }) => e(t));
-			return n < 0 ? void 0 : t.splice(n, 1)[0].value;
-		},
+		take: (e) => a(t.findIndex(({ value: t }) => e(t))),
+		takeNewest: (e) => a(t.findLastIndex(({ value: t }) => e(t))),
 		clear: () => {
 			t = [];
 		}
@@ -51,8 +49,8 @@ f = 500, p = 14, m = (e) => {
 		},
 		translate: (a) => {
 			if (!r || a.room !== e.state.room.get()?.roomId) return;
-			let o = t.take((e) => g(e, a));
-			o ? i(o, a) : n.add(a);
+			let o = (e) => g(e, a), s = a.translation ? t.take(o) : t.takeNewest(o);
+			s ? i(s, a) : n.add(a);
 		}
 	};
 }, 
@@ -125,75 +123,70 @@ te = 300, D = 500, O = [
 			});
 		}
 	};
-}, j = /^[a-zA-Z\d*]+(?:_[a-zA-Z\d*]+)+ (?:desc|name)$/, M = (e, t, n, r, i) => {
-	let a = `${r}>${i}`, o = /* @__PURE__ */ new Map(), s = [[], ...O.map(() => [])], c = /* @__PURE__ */ new Set(), l = !1, u = (t, n) => {
+}, j = /^[a-zA-Z\d*]+(?:_[a-zA-Z\d*]+)+ (?:desc|name)$/, M = (e, t, n, r, i, a) => {
+	let o = `${i}>${a}`, s = /* @__PURE__ */ new Map(), c = [[], ...O.map(() => [])], l = /* @__PURE__ */ new Set(), u = !1, d = (t, n) => {
 		let r = e.timers.after(t, () => {
-			c.delete(r), n();
+			l.delete(r), n();
 		});
-		c.add(r);
-	}, d = () => {
-		if (l) return;
-		s.forEach((e, t) => {
-			s[t] = e.filter((e) => o.has(e));
+		l.add(r);
+	}, f = () => {
+		if (u) return;
+		c.forEach((e, t) => {
+			c[t] = e.filter((e) => s.has(e));
 		});
-		let t = s.findIndex((e) => e.length > 0), r = n.room(t > 0);
-		if (t < 0 || r === 0) return;
-		let i = s[t].splice(0, Math.min(te, r));
-		n.take(i.length), e.messages.send(b.textsAsk, { hashes: i }), l = !0, u(D, () => {
-			l = !1, d();
-		}), t !== O.length && u(O[t], () => {
-			s[t + 1].push(...i), d();
+		let t = c.findIndex((e) => e.length > 0), i = n.room(t > 0);
+		if (t < 0 || i === 0) return;
+		let a = c[t].splice(0, Math.min(te, i));
+		n.take(a.length), a.forEach((e) => r.add(e)), e.messages.send(b.textsAsk, { hashes: a }), u = !0, d(D, () => {
+			u = !1, f();
+		}), t !== O.length && d(O[t], () => {
+			c[t + 1].push(...a), f();
 		});
-	}, f = (t) => {
+	}, p = (t) => {
 		t.length && e.hotelTexts.replace(Object.fromEntries(t));
 	};
 	return {
-		hotelLanguage: r,
-		language: i,
-		askNext: d,
-		add: (e, n = !1) => {
-			let r = [];
+		hotelLanguage: i,
+		language: a,
+		askNext: f,
+		add: (e) => {
+			let n = [];
 			for (let i of e) {
 				if (j.test(i)) continue;
-				let e = y(i), c = t.get(a, e);
-				c === void 0 ? o.has(e) || (o.set(e, i), s[+!!n].push(e)) : r.push([i, c]);
+				let e = y(i), a = t.get(o, e);
+				a === void 0 ? s.has(e) || (s.set(e, i), c[+!!r.has(e)].push(e)) : n.push([i, a]);
 			}
-			f(r);
+			p(n);
 		},
-		answer: ({ hotelLanguage: e, language: n, texts: s }) => {
-			if (e !== r || n !== i) return;
+		answer: ({ hotelLanguage: e, language: n, texts: r }) => {
+			if (e !== i || n !== a) return;
 			let c = [];
-			for (let { hash: e, text: n } of s) {
-				let r = o.get(e);
-				r !== void 0 && (o.delete(e), n && (t.put(a, e, n), c.push([r, n])));
+			for (let { hash: e, text: n } of r) {
+				let r = s.get(e);
+				r !== void 0 && (s.delete(e), n && (t.put(o, e, n), c.push([r, n])));
 			}
-			f(c);
+			p(c);
 		},
 		stop: () => {
-			for (let e of c) e.cancel();
-			e.hotelTexts.clear();
-			let t = new Set(s[0]), n = [...o];
-			return {
-				drawn: n.filter(([e]) => t.has(e)).map(([, e]) => e),
-				asked: n.filter(([e]) => !t.has(e)).map(([, e]) => e)
-			};
+			for (let e of l) e.cancel();
+			return e.hotelTexts.clear(), [...s.values()];
 		}
 	};
 }, N = (e) => {
-	let t = ee(e), n = A(e, () => r?.askNext()), r = null, i = [], a = [];
+	let t = ee(e), n = A(e, () => r?.askNext()), r = null, i = /* @__PURE__ */ new Set(), a = [];
 	return e.hotelTexts.onMissing((e) => {
-		r ? (r.add(e), r.askNext()) : i.push(...e);
+		r ? (r.add(e), r.askNext()) : a.push(...e);
 	}), {
 		setState: ({ mode: o, language: s, hotelLanguage: c, textsPerMinute: l }) => {
 			n.limit(l);
 			let u = (o === "Ui" || o === "Both") && c !== "" && s !== c ? s : null;
-			if (r && (r.language !== u || r.hotelLanguage !== c) && ({drawn: i, asked: a} = r.stop(), r = null), u === null) return;
+			if (r && (r.language !== u || r.hotelLanguage !== c) && (a = r.stop(), r = null), u === null) return;
 			if (r) {
 				r.askNext();
 				return;
 			}
-			let d = i.reverse(), f = a.reverse();
-			i = [], a = [], r = M(e, t, n, c, u), r.add(f, !0), r.add(d), r.askNext();
+			let d = a.reverse();
+			a = [], r = M(e, t, n, i, c, u), r.add(d), r.askNext();
 		},
 		answer: (e) => r?.answer(e)
 	};

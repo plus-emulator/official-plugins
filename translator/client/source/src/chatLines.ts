@@ -5,7 +5,7 @@ const TICK_MS = 500;
 /** Seven seconds: the server part sends a translation up to its longest timeout plus one second after the line. Ticks stand still while the page is frozen, so a slow device does not lose what arrives in that time. */
 const MOST_TICKS = 14;
 
-/** Values that wait for their other half. The oldest one that fits goes first, and each one is given once. */
+/** Values that wait for their other half. Each one is given once. */
 const createWaiting = <T>(volt: VoltPluginApi) => {
     let items: { value: T; ticks: number }[] = [];
     let timer: PluginTimer | null = null;
@@ -20,16 +20,15 @@ const createWaiting = <T>(volt: VoltPluginApi) => {
         startTick();
     };
 
+    const takeAt = (index: number) => (index < 0 ? undefined : items.splice(index, 1)[0].value);
+
     return {
         add: (value: T) => {
             items.push({ value, ticks: 0 });
             startTick();
         },
-        take: (fits: (value: T) => boolean) => {
-            const index = items.findIndex(({ value }) => fits(value));
-
-            return index < 0 ? undefined : items.splice(index, 1)[0].value;
-        },
+        take: (fits: (value: T) => boolean) => takeAt(items.findIndex(({ value }) => fits(value))),
+        takeNewest: (fits: (value: T) => boolean) => takeAt(items.findLastIndex(({ value }) => fits(value))),
         clear: () => {
             items = [];
         }
@@ -80,7 +79,9 @@ export const createChatLines = (volt: VoltPluginApi) => {
         translate: (translation: Translation) => {
             if (!isOn || translation.room !== volt.state.room.get()?.roomId) return;
 
-            const line = lines.take((waiting) => belongTogether(waiting, translation));
+            const fits = (waiting: Line) => belongTogether(waiting, translation);
+            // An empty translation comes directly after its line, while an older line that looks the same can still wait for Azure.
+            const line = translation.translation ? lines.take(fits) : lines.takeNewest(fits);
 
             if (line) show(line, translation);
             else translations.add(translation);

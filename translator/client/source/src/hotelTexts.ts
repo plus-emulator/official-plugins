@@ -40,11 +40,11 @@ type Pace = ReturnType<typeof createPace>;
 const PLACEHOLDER = /^[a-zA-Z\d*]+(?:_[a-zA-Z\d*]+)+ (?:desc|name)$/;
 
 /** The work for one language. A change of the language or of the hotel language ends it, and a new one starts with nothing in memory. */
-const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLanguage: string, language: string) => {
+const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, askedBefore: Set<string>, hotelLanguage: string, language: string) => {
     // A translation belongs to the language that it was made from.
     const saved = `${hotelLanguage}>${language}`;
     const waiting = new Map<string, string>();
-    /** The hashes to ask for. Those in the first list were never asked, those in the second list once, and so on. */
+    /** The hashes to ask for. Those in the first list were never asked, and those in the other lists go out after them. */
     const queues: string[][] = [[], ...ASK_AGAIN_AFTER_MS.map(() => [])];
     const timers = new Set<PluginTimer>();
     let isPausing = false;
@@ -74,6 +74,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
         const hashes = queues[asked].splice(0, Math.min(MOST_HASHES, room));
 
         pace.take(hashes.length);
+        hashes.forEach((hash) => askedBefore.add(hash));
         volt.messages.send(messages.textsAsk, { hashes });
         isPausing = true;
         after(SEND_EVERY_MS, () => {
@@ -97,8 +98,8 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
         hotelLanguage,
         language,
         askNext,
-        /** Takes the texts to translate, for the next `askNext`. `isAgain` is for texts that an earlier session asked for. */
-        add: (sources: string[], isAgain = false) => {
+        /** Takes the texts to translate, for the next `askNext`. */
+        add: (sources: string[]) => {
             const known: [string, string][] = [];
 
             for (const source of sources) {
@@ -110,7 +111,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
                 if (text !== undefined) known.push([source, text]);
                 else if (!waiting.has(hash)) {
                     waiting.set(hash, source);
-                    queues[isAgain ? 1 : 0].push(hash);
+                    queues[askedBefore.has(hash) ? 1 : 0].push(hash);
                 }
             }
 
@@ -137,19 +138,13 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
 
             show(translations);
         },
-        /** Gives the texts that still have no answer: those that were never asked and those that were. */
+        /** Gives the texts that still have no answer. */
         stop: () => {
             for (const timer of timers) timer.cancel();
 
             volt.hotelTexts.clear();
 
-            const isNew = new Set(queues[0]);
-            const open = [...waiting];
-
-            return {
-                drawn: open.filter(([hash]) => isNew.has(hash)).map(([, source]) => source),
-                asked: open.filter(([hash]) => !isNew.has(hash)).map(([, source]) => source)
-            };
+            return [...waiting.values()];
         }
     };
 };
@@ -159,8 +154,9 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
     const cache = createTextCache(volt);
     const pace = createPace(volt, () => session?.askNext());
     let session: ReturnType<typeof startSession> | null = null;
+    /** Volt can report a text again after a change of the mode, also one that had an answer. Such a text may not hold up one that is new on the screen. */
+    const askedBefore = new Set<string>();
     let drawn: string[] = [];
-    let asked: string[] = [];
 
     // Volt reports a text once, so the texts that come while nothing is translated are kept for later.
     volt.hotelTexts.onMissing((texts) => {
@@ -182,7 +178,7 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
 
             if (session && (session.language !== wanted || session.hotelLanguage !== hotelLanguage)) {
                 // Volt draws again only when a translation was on the screen, so the open texts go to the next language.
-                ({ drawn, asked } = session.stop());
+                drawn = session.stop();
                 session = null;
             }
 
@@ -194,13 +190,9 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
             }
 
             const newestFirst = drawn.reverse();
-            const again = asked.reverse();
 
             drawn = [];
-            asked = [];
-            session = startSession(volt, cache, pace, hotelLanguage, wanted);
-            // Volt can report a text again that was asked for before, so those go first.
-            session.add(again, true);
+            session = startSession(volt, cache, pace, askedBefore, hotelLanguage, wanted);
             session.add(newestFirst);
             session.askNext();
         },
