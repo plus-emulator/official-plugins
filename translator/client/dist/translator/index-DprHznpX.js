@@ -116,7 +116,7 @@ te = 300, D = 500, O = [
 		limit: (e) => {
 			n = e;
 		},
-		room: (e) => n === 0 ? 1e400 : Math.max(Math.ceil(e ? n * 2 / 3 : n) - r, 0),
+		room: (e) => n === 0 ? 1e400 : Math.max((e ? Math.max(Math.floor(n * 2 / 3), 1) : n) - r, 0),
 		take: (n) => {
 			r += n, e.timers.after(k, () => {
 				r -= n, t();
@@ -149,14 +149,14 @@ te = 300, D = 500, O = [
 		hotelLanguage: r,
 		language: i,
 		askNext: d,
-		add: (e) => {
-			let n = [];
-			for (let r of e) {
-				if (j.test(r)) continue;
-				let e = y(r), i = t.get(a, e);
-				i === void 0 ? o.has(e) || (o.set(e, r), s[0].push(e)) : n.push([r, i]);
+		add: (e, n = !1) => {
+			let r = [];
+			for (let i of e) {
+				if (j.test(i)) continue;
+				let e = y(i), c = t.get(a, e);
+				c === void 0 ? o.has(e) || (o.set(e, i), s[+!!n].push(e)) : r.push([i, c]);
 			}
-			f(n), d();
+			f(r), d();
 		},
 		answer: ({ hotelLanguage: e, language: n, texts: s }) => {
 			if (e !== r || n !== i) return;
@@ -169,22 +169,27 @@ te = 300, D = 500, O = [
 		},
 		stop: () => {
 			for (let e of c) e.cancel();
-			return e.hotelTexts.clear(), [...o.values()];
+			e.hotelTexts.clear();
+			let t = new Set(s[0]), n = [...o];
+			return {
+				drawn: n.filter(([e]) => t.has(e)).map(([, e]) => e),
+				asked: n.filter(([e]) => !t.has(e)).map(([, e]) => e)
+			};
 		}
 	};
 }, N = (e) => {
-	let t = ee(e), n = A(e, () => r?.askNext()), r = null, i = [];
+	let t = ee(e), n = A(e, () => r?.askNext()), r = null, i = [], a = [];
 	return e.hotelTexts.onMissing((e) => r ? r.add(e) : i.push(...e)), {
-		setState: ({ mode: a, language: o, hotelLanguage: s, textsPerMinute: c }) => {
-			n.limit(c);
-			let l = (a === "Ui" || a === "Both") && s !== "" && o !== s ? o : null;
-			if (r && (r.language !== l || r.hotelLanguage !== s) && (i = r.stop(), r = null), l === null) return;
+		setState: ({ mode: o, language: s, hotelLanguage: c, textsPerMinute: l }) => {
+			n.limit(l);
+			let u = (o === "Ui" || o === "Both") && c !== "" && s !== c ? s : null;
+			if (r && (r.language !== u || r.hotelLanguage !== c) && ({drawn: i, asked: a} = r.stop(), r = null), u === null) return;
 			if (r) {
 				r.askNext();
 				return;
 			}
-			let u = i.reverse();
-			i = [], r = M(e, t, n, s, l), r.add(u);
+			let d = i.reverse(), f = a.reverse();
+			i = [], a = [], r = M(e, t, n, c, u), r.add(d), r.add(f, !0);
 		},
 		answer: (e) => r?.answer(e)
 	};

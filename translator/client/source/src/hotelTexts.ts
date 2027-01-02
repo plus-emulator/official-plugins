@@ -23,7 +23,7 @@ const createPace = (volt: VoltPluginApi, onRoom: () => void) => {
             most = textsPerMinute;
         },
         /** The hashes that can go now. Asking again leaves the last third of the minute for texts that were never asked. */
-        room: (isAgain: boolean) => (most === 0 ? Infinity : Math.max(Math.ceil(isAgain ? (most * 2) / 3 : most) - sent, 0)),
+        room: (isAgain: boolean) => (most === 0 ? Infinity : Math.max((isAgain ? Math.max(Math.floor((most * 2) / 3), 1) : most) - sent, 0)),
         take: (hashes: number) => {
             sent += hashes;
             volt.timers.after(MINUTE_MS, () => {
@@ -97,7 +97,8 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
         hotelLanguage,
         language,
         askNext,
-        add: (sources: string[]) => {
+        /** Takes the texts to translate. `isAgain` is for texts that an earlier session asked for. */
+        add: (sources: string[], isAgain = false) => {
             const known: [string, string][] = [];
 
             for (const source of sources) {
@@ -109,7 +110,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
                 if (text !== undefined) known.push([source, text]);
                 else if (!waiting.has(hash)) {
                     waiting.set(hash, source);
-                    queues[0].push(hash);
+                    queues[isAgain ? 1 : 0].push(hash);
                 }
             }
 
@@ -137,13 +138,19 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
 
             show(translations);
         },
-        /** Gives the texts that still have no answer. */
+        /** Gives the texts that still have no answer: those that were never asked and those that were. */
         stop: () => {
             for (const timer of timers) timer.cancel();
 
             volt.hotelTexts.clear();
 
-            return [...waiting.values()];
+            const isNew = new Set(queues[0]);
+            const open = [...waiting];
+
+            return {
+                drawn: open.filter(([hash]) => isNew.has(hash)).map(([, source]) => source),
+                asked: open.filter(([hash]) => !isNew.has(hash)).map(([, source]) => source)
+            };
         }
     };
 };
@@ -154,6 +161,7 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
     const pace = createPace(volt, () => session?.askNext());
     let session: ReturnType<typeof startSession> | null = null;
     let drawn: string[] = [];
+    let asked: string[] = [];
 
     // Volt reports a text once, so the texts that come while nothing is translated are kept for later.
     volt.hotelTexts.onMissing((texts) => (session ? session.add(texts) : drawn.push(...texts)));
@@ -167,7 +175,7 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
 
             if (session && (session.language !== wanted || session.hotelLanguage !== hotelLanguage)) {
                 // Volt draws again only when a translation was on the screen, so the open texts go to the next language.
-                drawn = session.stop();
+                ({ drawn, asked } = session.stop());
                 session = null;
             }
 
@@ -179,10 +187,13 @@ export const createHotelTexts = (volt: VoltPluginApi) => {
             }
 
             const newestFirst = drawn.reverse();
+            const again = asked.reverse();
 
             drawn = [];
+            asked = [];
             session = startSession(volt, cache, pace, hotelLanguage, wanted);
             session.add(newestFirst);
+            session.add(again, true);
         },
         answer: (message: TextsMessage) => session?.answer(message)
     };
