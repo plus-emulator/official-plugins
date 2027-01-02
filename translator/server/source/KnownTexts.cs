@@ -17,18 +17,15 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
 
     /// <summary>What one load found. It never changes, so the queue can use it while the next load runs.</summary>
     /// <param name="Texts">A part for each file, and then the part of the catalogue.</param>
-    /// <param name="Revision">The newest load of the catalogue that the plugin knows of, or null when it must be read again.</param>
-    /// <param name="IsCatalogueRead">False while that load is not read. Then the part of the catalogue is empty.</param>
-    private sealed record Loaded(TextCollection Texts, int? Revision, bool IsCatalogueRead, IReadOnlyList<FailedFile> Failed)
+    /// <param name="IsCatalogueRead">False while the newest catalogue is not read. Then the part of the catalogue is empty.</param>
+    private sealed record Loaded(TextCollection Texts, bool IsCatalogueRead, IReadOnlyList<FailedFile> Failed)
     {
-        public static readonly Loaded Nothing = new(new TextCollection([new TextIndex()]), null, false, []);
+        public static readonly Loaded Nothing = new(new TextCollection([new TextIndex()]), false, []);
 
-        /// <summary>The same without the texts of the catalogue, because a page that was open can be closed in a catalogue that is not read.</summary>
-        public Loaded WithoutCatalogue(int? revision) =>
-            this with { Texts = new TextCollection([.. Texts.Parts.SkipLast(1), new TextIndex()]), Revision = revision, IsCatalogueRead = false };
+        public Loaded WithoutCatalogue() => WithCatalogueOf(Nothing);
 
         public Loaded WithCatalogueOf(Loaded other) =>
-            other with { Texts = new TextCollection([.. Texts.Parts.SkipLast(1), other.Texts.Parts[^1]]), Failed = Failed };
+            this with { Texts = new TextCollection([.. Texts.Parts.SkipLast(1), other.Texts.Parts[^1]]), IsCatalogueRead = other.IsCatalogueRead };
     }
 
     private readonly SideWork _loads = new();
@@ -37,6 +34,19 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
     private IReadOnlyList<TextFile>? _files;
     private Loaded _loaded = Loaded.Nothing;
     private CancellationTokenSource? _loading;
+
+    /// <summary>
+    /// Goes up when the plugin sees another revision of the catalogue, and when a call for the catalogue fails. A page can be closed from then
+    /// on, so the texts of the catalogue go, and pages that were asked for earlier are not used.
+    /// </summary>
+    private int _closings;
+
+    /// <summary>The revision that the plugin saw last.</summary>
+    private int? _revision;
+
+    /// <summary>The revision with a page that is too large to read. It stays too large until the hotel loads another catalogue.</summary>
+    private int? _tooLarge;
+
     private long _filesReadAt;
     private long _filesTriedAt;
     private bool _isFull;
@@ -74,8 +84,8 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             return;
         }
 
-        _loading?.Cancel();
-        (_files, _loaded, _loading, _isFull) = (files, Loaded.Nothing, null, false);
+        Stop();
+        (_files, _loaded, _isFull) = (files, Loaded.Nothing, false);
 
         if (files == null) {
             return;
@@ -92,18 +102,28 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         Load(ReadableFiles);
     }
 
-    /// <summary>Reads the catalogue again when the hotel loaded a new one, reads the files again after a day, and tries the failed files again.</summary>
+    /// <summary>Ends the load that runs. What it still hands over is not used.</summary>
+    public void Stop()
+    {
+        _loading?.Cancel();
+        _loading = null;
+    }
+
+    /// <summary>Reads the catalogue again when the newest one is not read, reads the files again after a day, and tries the failed files again.</summary>
     public async ValueTask RunAsync(CancellationToken cancellation)
     {
         if (_files == null) {
             return;
         }
 
-        var revision = await RevisionAsync();
-        var isNewCatalogue = revision != null && revision != _loaded.Revision;
+        var isCatalogueDue = false;
 
-        if (isNewCatalogue) {
-            _loaded = _loaded.WithoutCatalogue(revision);
+        try {
+            See(await catalog.RevisionAsync());
+            isCatalogueDue = !_loaded.IsCatalogueRead && _revision != _tooLarge;
+        }
+        catch (Exception) {
+            Miss();
         }
 
         if (IsLoading) {
@@ -114,7 +134,7 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             : clock.GetElapsedTime(_filesTriedAt) >= FileRetry ? _loaded.Failed.Select(failed => failed.File).ToList()
             : [];
 
-        if (isNewCatalogue || files.Count > 0) {
+        if (isCatalogueDue || files.Count > 0) {
             Load(files);
         }
     }
@@ -126,31 +146,55 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         _loads.Run(async () =>
         {
             try {
-                // The queue takes over each file at once, so that the memory never has the old and the new texts of all files together.
-                foreach (var file in files) {
-                    loaded = await ReadAsync(loaded, file, loading.Token);
-                    Post(loaded, null);
-                }
-
-                // The catalogue has only the texts that no file has, so it is read again after the files.
-                Post(await ReadCatalogueAsync(loaded), files);
+                await ReadAllAsync(loading, loaded, files);
             }
-            catch (Exception e) {
-                queue.Post(_ =>
-                {
-                    Fail(loading, files, e.GetType().Name);
-
-                    return ValueTask.CompletedTask;
-                });
+            catch (Exception) when (loading.IsCancellationRequested) {
             }
         });
+    }
 
-        void Post(Loaded next, IReadOnlyList<TextFile>? done) => queue.Post(_ =>
+    private async Task ReadAllAsync(CancellationTokenSource loading, Loaded loaded, IReadOnlyList<TextFile> files)
+    {
+        try {
+            // The queue takes over each file at once, so that the memory never has the old and the new texts of all files together.
+            foreach (var file in files) {
+                loaded = await ReadAsync(loaded, file, loading.Token);
+                await OnQueueAsync(loading, () =>
+                {
+                    WarnOf(loaded);
+                    _loaded = loaded.WithCatalogueOf(_loaded);
+                });
+            }
+
+            // The catalogue has only the texts that no file has, so it is read again after the files.
+            await ReadCatalogueAsync(loading, loaded, files);
+        }
+        catch (Exception e) when (!loading.IsCancellationRequested) {
+            await OnQueueAsync(loading, () => Fail(files, e.GetType().Name));
+        }
+    }
+
+    /// <summary>Lets the queue run a step of the load, and waits for it. The wait ends when the load is cancelled.</summary>
+    private Task OnQueueAsync(CancellationTokenSource loading, Action step)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.Post(_ =>
         {
-            Take(loading, next, done);
+            try {
+                if (loading == _loading) {
+                    step();
+                }
+
+                done.SetResult();
+            }
+            catch (Exception e) {
+                done.SetException(e);
+            }
 
             return ValueTask.CompletedTask;
         });
+
+        return done.Task.WaitAsync(loading.Token);
     }
 
     /// <summary>Reads the file again. Its earlier texts stay only when it fails.</summary>
@@ -171,14 +215,8 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         return before with { Texts = texts, Failed = failed };
     }
 
-    /// <param name="done">The files that the load read, or null when it still goes on.</param>
-    private void Take(CancellationTokenSource loading, Loaded loaded, IReadOnlyList<TextFile>? done)
+    private void WarnOf(Loaded loaded)
     {
-        // The owner can change the settings while a load runs.
-        if (loading != _loading) {
-            return;
-        }
-
         foreach (var failed in loaded.Failed.Where(failed => _loaded.Failed.All(earlier => earlier.File != failed.File))) {
             log.Warning($"The text file {failed.File.Shown} could not be read: {failed.Reason}. The plugin tries it again about every {FileRetry.TotalMinutes} minutes.");
         }
@@ -187,38 +225,16 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
             _isFull = true;
             log.Warning($"The hotel has more texts than the plugin can hold. The limit is {TextCollection.MostTexts} texts with {TextCollection.MostCharacters} characters. The other texts are not translated.");
         }
-
-        if (done == null) {
-            _loaded = loaded.WithCatalogueOf(_loaded);
-
-            return;
-        }
-
-        // Only the end of a load brings texts of the catalogue, and only when the plugin knows of no newer catalogue.
-        var isOld = loaded.Revision < _loaded.Revision;
-        _loaded = isOld ? loaded.WithCatalogueOf(_loaded) : loaded;
-        End(done);
-
-        if (isOld) {
-            Load([]);
-        }
-        else {
-            FollowCatalogue();
-        }
     }
 
     /// <summary>Ends a load that stopped with an unexpected error. All its files count as failed, so they are tried again.</summary>
-    private void Fail(CancellationTokenSource loading, IReadOnlyList<TextFile> files, string error)
+    private void Fail(IReadOnlyList<TextFile> files, string error)
     {
-        if (loading != _loading) {
-            return;
-        }
-
         log.Warning($"Reading the hotel texts ended with an unexpected error ({error}). The plugin tries it again within about {FileRetry.TotalMinutes} minutes.");
         var failed = files.Except(_loaded.Failed.Select(earlier => earlier.File)).Select(file => new FailedFile(file, "an unexpected error"));
-        _loaded = _loaded.WithoutCatalogue(null) with { Failed = [.. _loaded.Failed, .. failed] };
+        _loaded = _loaded with { Failed = [.. _loaded.Failed, .. failed] };
+        Miss();
         End(files);
-        FollowCatalogue();
     }
 
     private void End(IReadOnlyList<TextFile> files)
@@ -234,37 +250,47 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
         }
     }
 
-    private void FollowCatalogue()
+    /// <returns>The number of closings after it.</returns>
+    private int See(int revision)
     {
-        if (!_loaded.IsCatalogueRead && !IsCatalogueMissing) {
+        if (revision != _revision) {
+            _revision = revision;
+            Close();
+        }
+
+        return _closings;
+    }
+
+    private void Close()
+    {
+        _closings++;
+        _loaded = _loaded.WithoutCatalogue();
+    }
+
+    private void Miss()
+    {
+        Close();
+
+        if (!IsCatalogueMissing) {
             log.Warning("The catalogue could not be read. Its texts are not translated until the plugin can read it.");
         }
 
-        IsCatalogueMissing = !_loaded.IsCatalogueRead;
+        IsCatalogueMissing = true;
     }
 
-    private async Task<int?> RevisionAsync()
+    /// <summary>Reads the catalogue again and ends the load.</summary>
+    /// <param name="files">The files that the load read.</param>
+    private async Task ReadCatalogueAsync(CancellationTokenSource loading, Loaded before, IReadOnlyList<TextFile> files)
     {
-        try {
-            return await catalog.RevisionAsync();
-        }
-        catch (Exception) {
-            // A load that runs reads the catalogue anyway, and must not bring an older one than this.
-            _loaded = _loaded.WithoutCatalogue(IsLoading ? _loaded.Revision : null);
-            FollowCatalogue();
-
-            return null;
-        }
-    }
-
-    /// <summary>Reads the catalogue again. When it cannot be read, its earlier texts go too.</summary>
-    private async Task<Loaded> ReadCatalogueAsync(Loaded before)
-    {
-        int? revision = null;
+        var (revision, closings) = ((int?)null, 0);
 
         try {
             revision = await catalog.RevisionAsync();
+            await OnQueueAsync(loading, () => closings = See(revision.Value));
             var pages = await catalog.PagesAsync();
+
+            // The pages can be the first to show a newer catalogue. Then they are its pages, and only the earlier texts go.
+            await OnQueueAsync(loading, () => closings = closings == _closings ? See(pages.Revision) : closings);
             var texts = new TextCollection(before.Texts.Parts.SkipLast(1));
             texts.Start(null);
 
@@ -272,11 +298,29 @@ public sealed class KnownTexts(CurrentConfig config, ICatalog catalog, IPluginQu
                 texts.Add(text);
             }
 
-            return before with { Texts = texts, Revision = pages.Revision, IsCatalogueRead = true };
+            await OnQueueAsync(loading, () => End(before with { Texts = texts, IsCatalogueRead = true }, pages.Revision, closings, files));
         }
-        catch (Exception e) {
-            // A page that is too large stays too large until the hotel loads another catalogue.
-            return before.WithoutCatalogue(e is PluginCallException { Error: CallError.Invalid } ? revision : null);
+        catch (Exception e) when (!loading.IsCancellationRequested) {
+            await OnQueueAsync(loading, () =>
+            {
+                _tooLarge = e is PluginCallException { Error: CallError.Invalid } ? revision : _tooLarge;
+                Miss();
+                End(files);
+            });
+        }
+    }
+
+    /// <summary>Ends a load that read the pages. They are used only when nothing closed the catalogue since the plugin asked for them.</summary>
+    private void End(Loaded loaded, int revision, int closings, IReadOnlyList<TextFile> files)
+    {
+        End(files);
+
+        if (closings == _closings) {
+            WarnOf(loaded);
+            (_loaded, IsCatalogueMissing) = (loaded, false);
+        }
+        else if (revision != _revision) {
+            Load([]);
         }
     }
 

@@ -6,6 +6,7 @@ namespace Translator;
 public class TranslatorPlugin : PluginBase
 {
     private Budget? _budget;
+    private KnownTexts? _known;
 
     public override void Configure(IPluginBuilder builder) => builder.Services
         .AddSingleton<CurrentConfig>()
@@ -18,7 +19,7 @@ public class TranslatorPlugin : PluginBase
     public override async ValueTask StartAsync(IPluginContext context, CancellationToken cancellation)
     {
         var translations = context.Services.GetRequiredService<Translations>();
-        var known = context.Services.GetRequiredService<KnownTexts>();
+        var known = _known = context.Services.GetRequiredService<KnownTexts>();
         var queue = context.Services.GetRequiredService<IPluginQueue>();
         _budget = context.Services.GetRequiredService<Budget>();
         await _budget.LoadAsync();
@@ -33,7 +34,12 @@ public class TranslatorPlugin : PluginBase
         }
     }
 
-    public override ValueTask StopAsync(CancellationToken cancellation) => _budget?.SaveAsync() ?? ValueTask.CompletedTask;
+    public override ValueTask StopAsync(CancellationToken cancellation)
+    {
+        _known?.Stop();
+
+        return _budget?.SaveAsync() ?? ValueTask.CompletedTask;
+    }
 }
 
 public static class Permissions
