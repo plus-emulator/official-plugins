@@ -22,7 +22,8 @@ const createPace = (volt: VoltPluginApi, onRoom: () => void) => {
         limit: (textsPerMinute: number) => {
             most = textsPerMinute;
         },
-        room: () => (most === 0 ? Infinity : Math.max(most - sent, 0)),
+        /** The hashes that can go now. Asking again leaves the last third of the minute for texts that were never asked. */
+        room: (isAgain: boolean) => (most === 0 ? Infinity : Math.max(Math.ceil(isAgain ? (most * 2) / 3 : most) - sent, 0)),
         take: (hashes: number) => {
             sent += hashes;
             volt.timers.after(MINUTE_MS, () => {
@@ -58,11 +59,19 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
     };
 
     const askNext = () => {
+        if (isPausing) return;
+
+        // An answer can come while its hash waits here to be asked again.
+        queues.forEach((queue, index) => {
+            queues[index] = queue.filter((hash) => waiting.has(hash));
+        });
+
         const asked = queues.findIndex((queue) => queue.length > 0);
+        const room = pace.room(asked > 0);
 
-        if (isPausing || asked < 0 || pace.room() === 0) return;
+        if (asked < 0 || room === 0) return;
 
-        const hashes = queues[asked].splice(0, Math.min(MOST_HASHES, pace.room()));
+        const hashes = queues[asked].splice(0, Math.min(MOST_HASHES, room));
 
         pace.take(hashes.length);
         volt.messages.send(messages.textsAsk, { hashes });
@@ -75,7 +84,7 @@ const startSession = (volt: VoltPluginApi, cache: TextCache, pace: Pace, hotelLa
         if (asked === ASK_AGAIN_AFTER_MS.length) return;
 
         after(ASK_AGAIN_AFTER_MS[asked], () => {
-            queues[asked + 1].push(...hashes.filter((hash) => waiting.has(hash)));
+            queues[asked + 1].push(...hashes);
             askNext();
         });
     };

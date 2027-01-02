@@ -116,7 +116,7 @@ te = 300, D = 500, O = [
 		limit: (e) => {
 			n = e;
 		},
-		room: () => n === 0 ? 1e400 : Math.max(n - r, 0),
+		room: (e) => n === 0 ? 1e400 : Math.max(Math.ceil(e ? n * 2 / 3 : n) - r, 0),
 		take: (n) => {
 			r += n, e.timers.after(k, () => {
 				r -= n, t();
@@ -130,13 +130,17 @@ te = 300, D = 500, O = [
 		});
 		c.add(r);
 	}, d = () => {
-		let t = s.findIndex((e) => e.length > 0);
-		if (l || t < 0 || n.room() === 0) return;
-		let r = s[t].splice(0, Math.min(te, n.room()));
-		n.take(r.length), e.messages.send(b.textsAsk, { hashes: r }), l = !0, u(D, () => {
+		if (l) return;
+		s.forEach((e, t) => {
+			s[t] = e.filter((e) => o.has(e));
+		});
+		let t = s.findIndex((e) => e.length > 0), r = n.room(t > 0);
+		if (t < 0 || r === 0) return;
+		let i = s[t].splice(0, Math.min(te, r));
+		n.take(i.length), e.messages.send(b.textsAsk, { hashes: i }), l = !0, u(D, () => {
 			l = !1, d();
 		}), t !== O.length && u(O[t], () => {
-			s[t + 1].push(...r.filter((e) => o.has(e))), d();
+			s[t + 1].push(...i), d();
 		});
 	}, f = (t) => {
 		t.length && e.hotelTexts.replace(Object.fromEntries(t));
