@@ -351,4 +351,164 @@ public sealed class KeptAskTests
         Assert.All(AnswersTo(hans, "Summer chairs", "For warm days."), answer => Assert.Equal("", answer));
         Assert.Equal(["Beach chairs"], azure.SentTexts());
     }
+
+    /// <summary>Runs the queue and the job that sends the waiting texts until something is true, without waiting for the load.</summary>
+    private static async Task UntilAsync(FakeHotel hotel, Func<bool> done, string what)
+    {
+        var clock = Stopwatch.StartNew();
+
+        while (!done()) {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"Waited too long for {what}.");
+            await hotel.AdvanceAsync(TimeSpan.FromMilliseconds(250));
+            await Task.Delay(1);
+        }
+    }
+
+    /// <summary>
+    /// Each player can cause 10 characters a day, and each text has 5. So who paid for "Table" shows in what each of them can still
+    /// get translated.
+    /// </summary>
+    [Theory]
+    [InlineData("Alice:Chair Bob:Table Alice:Table", false)]
+    [InlineData("Alice:Chair Bob:Table Alice:Table", true)]
+    [InlineData("Bob:Table Alice:Chair Alice:Table Bob:Table", false)]
+    [InlineData("Bob:Table Alice:Chair Alice:Table Bob:Table", true)]
+    public async Task TheFirstPlayerWhoAskedForATextPaysForItAlsoWhenTheAsksWaited(string asks, bool isRead)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var file = Held(files, "/slow.json", "Chair", "Table", "Shelf", "Bench", "Spoon");
+
+        if (isRead) {
+            file.Held!.SetResult();
+        }
+
+        await using var hotel = await ReadingAsync(azure, files.Address("/slow.json"), ("player_text_characters_per_day", "10"));
+
+        if (isRead) {
+            await hotel.SettleTextsAsync();
+        }
+
+        var players = new Dictionary<string, FakePlayer> { ["Alice"] = await hotel.JoinAsync("Alice", "de"), ["Bob"] = await hotel.JoinAsync("Bob", "de") };
+
+        foreach (var ask in asks.Split(' ').Select(ask => ask.Split(':'))) {
+            await hotel.AskAsync(players[ask[0]], ask[1]);
+        }
+
+        await ReadAsync(hotel, file);
+        var (alice, bob) = (players["Alice"], players["Bob"]);
+
+        Assert.Equal([Translated("Chair"), Translated("Table")], AnswersTo(alice, "Chair", "Table"));
+        Assert.Equal([Translated("Table")], AnswersTo(bob, "Table"));
+        Assert.Equal([Translated("Shelf")], await hotel.TranslateTextsAsync(alice, "Shelf"));
+        Assert.Equal([Translated("Bench")], await hotel.TranslateTextsAsync(bob, "Bench"));
+        Assert.Equal([null], await hotel.TranslateTextsAsync(bob, "Spoon"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AHashThatIsAskedAgainAndHandledBeforeTheReadingEndsGetsOneAnswer(bool isSaved)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var first = Held(files, "/first.json", "Blue chair");
+        var second = Held(files, "/second.json", "Text of the second file");
+        await using var hotel = await ReadingAsync(azure, $"{files.Address("/first.json")} {files.Address("/second.json")}");
+
+        if (isSaved) {
+            await hotel.SaveAsync("de", "Blue chair", Translated("Blue chair"));
+        }
+
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.AskAsync(hans, "Blue chair");
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        first.Held!.SetResult();
+        await UntilAsync(hotel, () => known.Find(HashOf("Blue chair")) != null, "the first file");
+
+        // The client asks again while the second file is still read.
+        await hotel.AskAsync(hans, "Blue chair");
+        await UntilAsync(hotel, () => hans.TextAnswers().Count > 0, "the answer");
+        await ReadAsync(hotel, second);
+
+        Assert.Equal([Translated("Blue chair")], AnswersTo(hans, "Blue chair"));
+        Assert.Single(hans.TextAnswers());
+        Assert.Equal(isSaved ? 0 : 1, azure.TextCalls().Count);
+    }
+
+    [Fact]
+    public async Task AHashThatIsAskedAgainOverTheLimitStillWaits()
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var first = Held(files, "/first.json", "Blue chair");
+        var second = Held(files, "/second.json", "Text of the second file");
+        await using var hotel = await ReadingAsync(azure, $"{files.Address("/first.json")} {files.Address("/second.json")}", ("player_texts_per_minute", "1"));
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.AskAsync(hans, "Blue chair");
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        first.Held!.SetResult();
+        await UntilAsync(hotel, () => known.Find(HashOf("Blue chair")) != null, "the first file");
+
+        // The one hash of this minute is used, so the plugin does not handle this ask.
+        await hotel.AskAsync(hans, "Blue chair");
+        await ReadAsync(hotel, second);
+
+        Assert.Equal([Translated("Blue chair")], AnswersTo(hans, "Blue chair"));
+    }
+
+    [Theory]
+    [InlineData("it")]
+    [InlineData("en")]
+    public async Task APlayerWhoPicksAnotherLanguageCausesNoCallForTheHashesThatWaited(string language)
+    {
+        await using var azure = new FakeAzure();
+        await using var files = new TextServer();
+        var file = Held(files, "/slow.json", InFile);
+        await using var hotel = await ReadingAsync(azure, files.Address("/slow.json"));
+        var hans = await hotel.JoinAsync("Hans", "de");
+        await hotel.AskAsync(hans, InFile);
+
+        await hotel.SendFromClientAsync(hans, new PickMessage(language, true));
+        await ReadAsync(hotel, file);
+
+        Assert.Empty(azure.TranslateCalls);
+        Assert.Empty(hans.TextAnswers());
+        var month = hotel.Services.GetRequiredService<Budget>().Month;
+        Assert.Equal((0, 0), (month.TextCharacters, month.Calls));
+    }
+
+    [Fact]
+    public async Task ATextThatIsAskedWhileAClosedCatalogueWaitsForItsNextReadIsAnsweredThen()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await TextHotels.StartAsync<PluginWithSteeredReload>(azure, "");
+        var catalogue = CatalogueOf(hotel);
+        hotel.LoadCatalog(Summer());
+        await hotel.PassMinutesAsync(2);
+        await hotel.SaveAsync("de", "Summer chairs", "Sommerstühle");
+        var hans = await hotel.JoinAsync("Hans", "de");
+
+        // The check sees the new catalogue before the pages of it arrive, which were asked for earlier. So the catalogue stays
+        // closed after this read, until the next one.
+        catalogue.ReadsAtRelease = true;
+        catalogue.Hold();
+        hotel.LoadCatalog(Summer());
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        await HeldReadAsync(hotel, catalogue);
+        hotel.LoadCatalog(Summer());
+        await hotel.AdvanceAsync(TimeSpan.FromMinutes(1));
+        catalogue.Release();
+        var known = hotel.Services.GetRequiredService<KnownTexts>();
+        await hotel.WaitWithQueueAsync(known.IdleAsync);
+        Assert.False(known.IsLoading);
+        Assert.False(known.IsCatalogueInUse);
+
+        await hotel.AskAsync(hans, "Summer chairs", Unknown);
+        await hotel.AdvanceAsync(TimeSpan.FromSeconds(1));
+        Assert.Empty(hans.TextAnswers());
+        await hotel.PassMinutesAsync(1);
+
+        Assert.Equal(["Sommerstühle", ""], AnswersTo(hans, "Summer chairs", Unknown));
+    }
 }
