@@ -1,0 +1,366 @@
+using Microsoft.Extensions.DependencyInjection;
+using Plus.Plugin;
+using Plus.Plugin.Testing;
+using Xunit;
+
+namespace Translator.Tests;
+
+/// <summary>A translation never shows a word that its reader hides with their own word filter.</summary>
+public sealed class ReaderFilterTests
+{
+    private static FailingWordFilter FilterOf(FakeHotel hotel) => (FailingWordFilter)hotel.Services.GetRequiredService<IWordFilter>();
+
+    private static List<string> Warnings(FakeHotel hotel) =>
+        hotel.Log.Where(line => line.Level == PluginLogLevel.Warning).Select(line => line.Message).ToList();
+
+    private static List<(string Text, string Translation)> Seen(FakePlayer player) => player.Lines().Select(line => (line.Text, line.Translation)).ToList();
+
+    private static FakeAzure Pumpkins()
+    {
+        var azure = new FakeAzure();
+        azure.Translate("A pumpkin", "de", "Ein Kürbis");
+        azure.Translate("A pumpkin", "it", "Una zucca");
+
+        return azure;
+    }
+
+    private static Task<FakeHotel> StartAsync(FakeAzure azure) => Hotels.StartAsync<PluginWithFailingWordFilter>(azure);
+
+    [Fact]
+    public async Task AReaderWhoHidesAWordOfTheTranslationGetsItWithTheWordHidden()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        bob.HideWords("kürbis");
+
+        await hotel.ChatAsync(frank, "A pumpkin", ChatKind.Shout);
+
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, ChatKind.Shout, "A pumpkin", "Ein Bobba", "en")], bob.Lines());
+        Assert.Equal([new LineMessage(frank.Id, Hotels.Lobby.Id, ChatKind.Shout, "A pumpkin", "Ein Kürbis", "en")], greta.Lines());
+    }
+
+    [Fact]
+    public async Task AReaderWhoHidesAWordOfTheLineGetsTheLineAsTheySeeItAndNoTranslation()
+    {
+        // The translation has the hidden word too: such a reader still gets no translation.
+        await using var azure = new FakeAzure();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        bob.HideWords("pumpkin");
+
+        await hotel.ChatAsync(frank, "A    pumpkin", ChatKind.Shout);
+
+        var line = Assert.Single(bob.Lines());
+        Assert.Equal((frank.Id, Hotels.Lobby.Id, ChatKind.Shout, "A    Bobba", ""), (line.Sender, line.Room, line.Kind, line.Text, line.Translation));
+        Assert.Equal([("A    pumpkin", "[de] A pumpkin")], Seen(greta));
+    }
+
+    [Fact]
+    public async Task ALineFromMemoryIsHiddenForTheReadersWhoGetItThen()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        await hotel.ChatAsync(frank, "A pumpkin");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var paul = await hotel.JoinAsync("Paul", "de");
+        bob.HideWords("Kürbis");
+        paul.HideWords("pumpkin");
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Equal([("A pumpkin", "Ein Bobba")], Seen(bob));
+        Assert.Equal([("A Bobba", "")], Seen(paul));
+        Assert.Equal([("A pumpkin", "Ein Kürbis"), ("A pumpkin", "Ein Kürbis")], Seen(greta));
+        Assert.Single(azure.TranslateCalls);
+    }
+
+    [Theory]
+    [InlineData("Kürbis", "A pumpkin", "Ein Bobba")]
+    [InlineData("pumpkin", "A Bobba", "")]
+    public async Task AWhisperIsHiddenForItsTargetAndGoesToNobodyElse(string hidden, string text, string translation)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        bob.HideWords(hidden);
+        greta.HideWords(hidden);
+
+        await hotel.WhisperAsync(frank, bob, "A pumpkin");
+        await hotel.SettleAsync();
+
+        var line = Assert.Single(bob.Lines());
+        Assert.Equal((ChatKind.Whisper, text, translation), (line.Kind, line.Text, line.Translation));
+        Assert.Empty(greta.Lines());
+        Assert.NotEmpty(FilterOf(hotel).Hides);
+        Assert.All(FilterOf(hotel).Hides, asked => Assert.Equal([bob.Id], asked.Readers));
+    }
+
+    [Fact]
+    public async Task AReaderHidesAWordInTheTranslationAfterTheFilterOfTheHotel()
+    {
+        await using var azure = new FakeAzure();
+        azure.Translate("This pumpkin", "de", "Dieser Kürbis ist Mist");
+        await using var hotel = await StartAsync(azure);
+        hotel.AddFilteredWord("Mist", "***");
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        bob.HideWords("Kürbis");
+
+        await hotel.ChatAsync(frank, "This pumpkin");
+
+        Assert.Equal(["Dieser Bobba ist ***"], bob.Translated());
+    }
+
+    [Fact]
+    public async Task EachLanguageIsHiddenForItsOwnReaders()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var bob = await hotel.JoinAsync("Bob", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        var luca = await hotel.JoinAsync("Luca", "it");
+        bob.HideWords("Kürbis", "zucca");
+        luca.HideWords("pumpkin");
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Equal([("A pumpkin", "Ein Bobba")], Seen(bob));
+        Assert.Equal([("A pumpkin", "Ein Kürbis")], Seen(greta));
+        Assert.Equal([("A Bobba", "")], Seen(luca));
+        var asked = FilterOf(hotel).Hides.ToList();
+        Assert.Equal(new[] { bob.Id, greta.Id }.ToHashSet(), Assert.Single(asked, ask => ask.Text == "Ein Kürbis").Readers.ToHashSet());
+        Assert.Equal(new[] { bob.Id, greta.Id, luca.Id }.ToHashSet(), asked.Where(ask => ask.Text == "A pumpkin").SelectMany(ask => ask.Readers).ToHashSet());
+    }
+
+    [Fact]
+    public async Task OneCallForATextCarriesAllTheReadersWhoWouldGetIt()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var readers = new List<FakePlayer>();
+
+        for (var number = 1; number <= 5; number++) {
+            readers.Add(await hotel.JoinAsync($"Reader{number}", "de"));
+        }
+
+        await hotel.JoinAsync("Anna", "en");
+        await hotel.JoinAsync("Carl", "de", chat: false);
+        await hotel.JoinAsync("Dora", "de", room: Hotels.Garden);
+        frank.HideWords("pumpkin");
+        readers[0].HideWords("zebra");
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.All(readers, reader => Assert.Equal([("A pumpkin", "Ein Kürbis")], Seen(reader)));
+        Assert.Empty(frank.Lines());
+        var asked = FilterOf(hotel).Hides.ToList();
+        Assert.Equal(["A pumpkin", "Ein Kürbis"], asked.Select(ask => ask.Text).Order());
+        Assert.All(asked, ask => Assert.Equal(readers.Select(reader => reader.Id).OrderBy(id => id.Value), ask.Readers.OrderBy(id => id.Value)));
+    }
+
+    // Two lines can look the same to a reader. The client gives a translation to the oldest of them that still waits, so the
+    // message that ends the wait of the first line comes before the translation of the second.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheLineWithoutTranslationComesBeforeTheTranslationOfALaterLineThatLooksTheSame(bool laterLineFromMemory)
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        await hotel.JoinAsync("Greta", "de");
+
+        if (laterLineFromMemory) {
+            await hotel.ChatAsync(frank, "A Bobba");
+        }
+
+        var bob = await hotel.JoinAsync("Bob", "de");
+        bob.HideWords("pumpkin");
+
+        if (laterLineFromMemory) {
+            azure.Hold();
+            await hotel.SayAsync(frank, "A pumpkin");
+            await hotel.SayAsync(frank, "A Bobba");
+            azure.Release();
+            await hotel.SettleAsync();
+        }
+        else {
+            await hotel.ChatAsync(frank, "A pumpkin");
+            await hotel.ChatAsync(frank, "A Bobba");
+        }
+
+        Assert.Equal([("A Bobba", ""), ("A Bobba", "[de] A Bobba")], Seen(bob));
+    }
+
+    [Fact]
+    public async Task ATranslationThatTheReaderFiltersCannotRunOnGoesToNobodyAndTheOtherLanguagesStillGo()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var greta = await hotel.JoinAsync("Greta", "de");
+        var luca = await hotel.JoinAsync("Luca", "it");
+        FilterOf(hotel).FailingHide.Add("[de]");
+
+        await hotel.ChatAsync(frank, "Purple giraffe");
+        await hotel.ChatAsync(frank, "Purple giraffe");
+
+        Assert.Empty(hans.Lines());
+        Assert.Empty(greta.Lines());
+        Assert.Equal(["[it] Purple giraffe", "[it] Purple giraffe"], luca.Translated());
+        Assert.DoesNotContain("giraffe", Assert.Single(Warnings(hotel)), StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(hotel.Failures);
+
+        FilterOf(hotel).FailingHide.Clear();
+        await hotel.ChatAsync(frank, "Purple giraffe");
+        Assert.Equal(["[de] Purple giraffe"], hans.Translated());
+    }
+
+    [Fact]
+    public async Task ALineThatTheReaderFiltersCannotRunOnGetsNoTranslationAtAll()
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var hans = await hotel.JoinAsync("Hans", "de");
+        var luca = await hotel.JoinAsync("Luca", "it");
+        FilterOf(hotel).FailingHide.Add("pumpkin");
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Empty(hans.Lines());
+        Assert.Empty(luca.Lines());
+        Assert.Single(Warnings(hotel));
+        Assert.Empty(hotel.Failures);
+
+        FilterOf(hotel).FailingHide.Clear();
+        await hotel.ChatAsync(frank, "A pumpkin");
+        Assert.Equal(["Ein Kürbis"], hans.Translated());
+        Assert.Equal(["Una zucca"], luca.Translated());
+    }
+
+    [Fact]
+    public async Task TheHotelFilterAndTheReaderFiltersShareOneWarningAMinute()
+    {
+        await using var azure = new FakeAzure();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        await hotel.JoinAsync("Hans", "de");
+        await hotel.JoinAsync("Luca", "it");
+        FilterOf(hotel).Failing.Add("[it]");
+        FilterOf(hotel).FailingHide.Add("[de]");
+
+        await hotel.ChatAsync(frank, "Hello");
+
+        Assert.Single(Warnings(hotel));
+        Assert.Empty(hotel.Failures);
+    }
+
+    public static TheoryData<string, string> Changes()
+    {
+        var data = new TheoryData<string, string>();
+
+        foreach (var call in new[] { "the check", "the filters for the line", "the filters for the translation" }) {
+            foreach (var change in new[] { "leaves", "moves", "logs out", "turns the chat off", "picks another language", "goes idle" }) {
+                data.Add(call, change);
+            }
+        }
+
+        return data;
+    }
+
+    private static async Task ChangeAsync(FakeHotel hotel, FakePlayer player, string change)
+    {
+        switch (change) {
+            case "leaves":
+                await hotel.LeaveRoomAsync(player);
+                break;
+            case "moves":
+                await hotel.EnterRoomAsync(player, Hotels.Garden);
+                break;
+            case "logs out":
+                await hotel.LogoutAsync(player);
+                break;
+            case "turns the chat off":
+                player.Data<Choice>().Chat = false;
+                break;
+            case "picks another language":
+                player.Data<Choice>().Language = "it";
+                break;
+            default:
+                player.IsIdle = true;
+                break;
+        }
+    }
+
+    /// <summary>Makes the change once, while the named call runs for the line "A pumpkin" or for its translation.</summary>
+    private static void While(FakeHotel hotel, string call, Func<Task> change)
+    {
+        var done = false;
+        Func<string, Task> Once(string text) => async asked =>
+        {
+            if (!done && asked == text) {
+                done = true;
+                await change();
+            }
+        };
+
+        if (call == "the check") {
+            FilterOf(hotel).DuringCheck = Once("Ein Kürbis");
+        }
+        else {
+            FilterOf(hotel).DuringHide = Once(call == "the filters for the line" ? "A pumpkin" : "Ein Kürbis");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public async Task APlayerWhoNoLongerReadsAfterTheLastCallGetsNothing(string call, string change)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        var stays = await hotel.JoinAsync("Hans", "de");
+        var changes = await hotel.JoinAsync("Bob", "de");
+        changes.HideWords("Kürbis");
+        While(hotel, call, () => ChangeAsync(hotel, changes, change));
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Equal(["Ein Kürbis"], stays.Translated());
+        Assert.Empty(changes.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+
+    [Theory]
+    [InlineData("leaves")]
+    [InlineData("turns the chat off")]
+    public async Task APlayerWhoNoLongerReadsGetsNoLineWithoutTranslationEither(string change)
+    {
+        await using var azure = Pumpkins();
+        await using var hotel = await StartAsync(azure);
+        var frank = await hotel.JoinAsync("Frank", "en");
+        await hotel.JoinAsync("Hans", "de");
+        var changes = await hotel.JoinAsync("Bob", "de");
+        changes.HideWords("pumpkin");
+        While(hotel, "the filters for the line", () => ChangeAsync(hotel, changes, change));
+
+        await hotel.ChatAsync(frank, "A pumpkin");
+
+        Assert.Empty(changes.Lines());
+        Assert.Empty(hotel.Failures);
+    }
+}

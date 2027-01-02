@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Plus.Plugin;
 
@@ -49,14 +50,37 @@ public sealed class PluginWithUnreachablePlayers : TranslatorPlugin
     }
 }
 
-/// <summary>The word filter of the hotel, which fails for a text with one of these parts.</summary>
+/// <summary>The word filter of the hotel, which fails for a text with one of these parts, and which a test can watch.</summary>
 public sealed class FailingWordFilter(IWordFilter hotel) : IWordFilter
 {
     public HashSet<string> Failing { get; } = [];
 
-    public ValueTask<FilteredText> CheckAsync(string text, RoomId? room = null) => Failing.Any(text.Contains)
-        ? ValueTask.FromException<FilteredText>(new PluginCallException(CallError.RateLimited, "The word filter is busy."))
-        : hotel.CheckAsync(text, room);
+    /// <summary>The own word filters of the readers fail for a text with one of these parts.</summary>
+    public HashSet<string> FailingHide { get; } = [];
+
+    /// <summary>The texts and readers that the plugin asked <see cref="HideForAsync"/> about, in order.</summary>
+    public ConcurrentQueue<(string Text, PlayerId[] Readers)> Hides { get; } = new();
+
+    /// <summary>What happens while a check of this text runs.</summary>
+    public Func<string, Task> DuringCheck { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>What happens while the own word filters of readers run on this text.</summary>
+    public Func<string, Task> DuringHide { get; set; } = _ => Task.CompletedTask;
+
+    public async ValueTask<FilteredText> CheckAsync(string text, RoomId? room = null)
+    {
+        await DuringCheck(text);
+
+        return Failing.Any(text.Contains) ? throw new PluginCallException(CallError.RateLimited, "The word filter is busy.") : await hotel.CheckAsync(text, room);
+    }
+
+    public async ValueTask<IReadOnlyDictionary<PlayerId, string>> HideForAsync(string text, IReadOnlyCollection<PlayerId> readers)
+    {
+        Hides.Enqueue((text, [.. readers]));
+        await DuringHide(text);
+
+        return FailingHide.Any(text.Contains) ? throw new PluginCallException(CallError.RateLimited, "The word filter is busy.") : await hotel.HideForAsync(text, readers);
+    }
 }
 
 public sealed class PluginWithFailingWordFilter : TranslatorPlugin
